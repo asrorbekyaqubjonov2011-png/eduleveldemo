@@ -12,3 +12,4 @@
 - IndexNow preview domenidan yuborilmaydi. SEO sahifa muvaffaqiyatli saqlangandan keyingina xabar beriladi. SEO manager sinovi CI ga qo‘shildi.
 - EduBek chatidan chiqishda ovozli xabar recorderi, mikrofon track’lari va speech recognition yopiladi. Ruxsat dialogi kech qaytsa yangi ochilgan stream darhol yopiladi.
 - Mock imtihonida browser storage vaqtincha ishlamasa, mehmon identifikatori joriy sahifa davomida barqaror saqlanadi.
+- Mock imtihon autosave so‘rovlari navbat bilan yuboriladi; kech javob eski holatni qaytarmaydi. Internet qaytganda yoki “Qayta urinish” bosilganda oxirgi javob yuboriladi. Mobil imtihon headeri 320/390 px ekranda ikki qatorga o‘tkazildi.

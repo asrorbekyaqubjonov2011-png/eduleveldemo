@@ -40,6 +40,16 @@ export function guestKey(): string {
   }
 }
 
+/** Preserve save order even when an earlier request is slow or fails. */
+export function createExamSaveQueue() {
+  let tail: Promise<void> = Promise.resolve();
+  return (send: () => Promise<void>): Promise<void> => {
+    const task = tail.then(send);
+    tail = task.catch(() => {});
+    return task;
+  };
+}
+
 /**
  * Timed exam session backed by the server:
  * - the deadline comes from the server (refresh-safe, cannot be extended client-side);
@@ -49,6 +59,7 @@ export function guestKey(): string {
  */
 export function useExamSession(testId: string | null, opts: { onExpire?: () => void } = {}) {
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string | number>>({});
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [status, setStatus] = useState<'idle' | 'starting' | 'active' | 'submitting' | 'done' | 'error'>('idle');
@@ -57,6 +68,11 @@ export function useExamSession(testId: string | null, opts: { onExpire?: () => v
   const endsAtRef = useRef<number>(0);
   const offsetRef = useRef<number>(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveQueue = useRef(createExamSaveQueue());
+  const latestAnswers = useRef<Record<string, string | number>>({});
+  const saveRevision = useRef(0);
+  const savedRevision = useRef(0);
+  const pendingRestore = useRef(false);
   const expiredRef = useRef(false);
   const onExpireRef = useRef(opts.onExpire);
   useEffect(() => {
@@ -68,6 +84,7 @@ export function useExamSession(testId: string | null, opts: { onExpire?: () => v
   const start = useCallback(
     async (isGuest: boolean) => {
       if (!testId) return null;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
       isGuestRef.current = isGuest;
       setStatus('starting');
       setError(null);
@@ -87,6 +104,12 @@ export function useExamSession(testId: string | null, opts: { onExpire?: () => v
         if (local && typeof local === 'object') restored = { ...restored, ...local };
       } catch {}
       setSessionId(s.id);
+      sessionIdRef.current = s.id;
+      latestAnswers.current = restored;
+      saveRevision.current = 0;
+      pendingRestore.current = JSON.stringify(restored) !== JSON.stringify(s.answers || {});
+      savedRevision.current = pendingRestore.current ? -1 : 0;
+      setSaveState(pendingRestore.current ? 'saving' : 'saved');
       setAnswers(restored);
       setStatus('active');
       return { sessionId: s.id as string, transcripts: res.transcripts as { sectionId: string; transcript: string }[] | undefined, restored };
@@ -111,38 +134,70 @@ export function useExamSession(testId: string | null, opts: { onExpire?: () => v
   }, [status]);
 
   const flush = useCallback(
-    async (next: Record<string, string | number>) => {
+    async (next: Record<string, string | number>, revision: number) => {
       if (!testId || !sessionId) return;
       setSaveState('saving');
-      const res = await api.saveExam(testId, sessionId, next, isGuestRef.current ? guestKey() : undefined).catch(() => null);
-      setSaveState(res?.success ? 'saved' : 'offline');
+      // A slower old request must never reach the server after a newer answer.
+      // Keep saves for this browser session in one queue and take the latest
+      // answers when each queued request actually starts.
+      await saveQueue.current(async () => {
+        if (sessionIdRef.current !== sessionId) return;
+        const current = revision === saveRevision.current ? next : latestAnswers.current;
+        const currentRevision = saveRevision.current;
+        const res = await api.saveExam(testId, sessionId, current, isGuestRef.current ? guestKey() : undefined).catch(() => null);
+        if (sessionIdRef.current === sessionId && currentRevision === saveRevision.current) {
+          if (res?.success) savedRevision.current = currentRevision;
+          setSaveState(res?.success ? 'saved' : 'offline');
+        }
+      });
     },
     [testId, sessionId]
   );
 
+  useEffect(() => {
+    if (!pendingRestore.current || !sessionId) return;
+    pendingRestore.current = false;
+    void flush(latestAnswers.current, saveRevision.current);
+  }, [sessionId, flush]);
+
   const setAnswer = useCallback(
     (qid: string, value: string | number) => {
-      setAnswers((prev) => {
-        const next = { ...prev, [qid]: value };
-        if (sessionId) {
-          try {
-            localStorage.setItem('exam:' + sessionId, JSON.stringify(next));
-          } catch {}
-          if (saveTimer.current) clearTimeout(saveTimer.current);
-          saveTimer.current = setTimeout(() => flush(next), 1200);
-        }
-        return next;
-      });
+      const next = { ...latestAnswers.current, [qid]: value };
+      latestAnswers.current = next;
+      const revision = ++saveRevision.current;
+      setAnswers(next);
+      if (sessionId) {
+        setSaveState('saving');
+        try {
+          localStorage.setItem('exam:' + sessionId, JSON.stringify(next));
+        } catch {}
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(() => flush(next, revision), 1200);
+      }
     },
     [sessionId, flush]
   );
+
+  useEffect(() => {
+    if (saveState !== 'offline' || !sessionId) return;
+    const retry = () => void flush(latestAnswers.current, saveRevision.current);
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [saveState, sessionId, flush]);
+
+  const saveNow = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (sessionId && saveRevision.current !== savedRevision.current) {
+      await flush(latestAnswers.current, saveRevision.current);
+    }
+  }, [sessionId, flush]);
 
   const submit = useCallback(
     async (override?: Record<string, string | number>) => {
       if (!testId) return null;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       setStatus('submitting');
-      const finalAnswers = override || answers;
+      const finalAnswers = override || latestAnswers.current;
       const res = await api
         .submitExam(testId, sessionId || undefined, finalAnswers, 0, isGuestRef.current ? guestKey() : undefined)
         .catch(() => null);
@@ -154,21 +209,32 @@ export function useExamSession(testId: string | null, opts: { onExpire?: () => v
       try {
         if (sessionId) localStorage.removeItem('exam:' + sessionId);
       } catch {}
+      sessionIdRef.current = null;
       setStatus('done');
       return res as { attempt: any; review: ExamReviewItem[]; result: ExamResultSummary; late?: boolean; duplicate?: boolean };
     },
-    [testId, sessionId, answers]
+    [testId, sessionId]
   );
 
   const reset = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     setSessionId(null);
+    sessionIdRef.current = null;
+    latestAnswers.current = {};
+    saveRevision.current = 0;
+    savedRevision.current = 0;
+    pendingRestore.current = false;
     setAnswers({});
     setSecondsLeft(null);
     setStatus('idle');
     setError(null);
   }, []);
 
-  return { sessionId, answers, setAnswer, setAnswers, secondsLeft, status, error, saveState, start, submit, reset };
+  useEffect(() => () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+  }, []);
+
+  return { sessionId, answers, setAnswer, secondsLeft, status, error, saveState, start, submit, reset, saveNow };
 }
 
 /** Index the server review by question id. */

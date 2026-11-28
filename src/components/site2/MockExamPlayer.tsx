@@ -374,9 +374,10 @@ const MockExamInner: React.FC<MockExamPlayerProps> = ({ testId, onClose }) => {
       candidate={currentUser ? `${currentUser.name} ${currentUser.surname || ''}`.trim() : 'Mehmon'}
       secondsLeft={exam.secondsLeft}
       saveState={exam.saveState}
+      onRetrySave={() => void exam.saveNow()}
       onFinish={() => setShowReview(true)}
       finishLabel="Topshirish"
-      onExit={onClose}
+      onExit={() => { void exam.saveNow(); onClose(); }}
       footer={footer}
       textScale={textScale}
       onTextScale={setTextScale}

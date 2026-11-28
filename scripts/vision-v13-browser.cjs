@@ -128,6 +128,89 @@ async function voice(browser) {
   } finally { await context.close(); }
 }
 
+async function mockAutosave(browser) {
+  const owner = await browser.newContext({ ignoreHTTPSErrors: true });
+  const student = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  let testId;
+  try {
+    const ownerLogin = await owner.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(ownerLogin.status(), 200);
+    const title = 'Mock autosave ' + randomUUID();
+    const created = await owner.request.post(new URL('/api/tests', base).href, {
+      data: { title, track: 'cefr', type: 'mock', published: true, durationMinutes: 3, requiredVIP: 'free' },
+    });
+    assert.equal(created.status(), 200);
+    testId = (await created.json()).test.id;
+    const question = await owner.request.post(new URL('/api/questions', base).href, {
+      data: { testId, prompt: 'The answer is B.', options: ['A', 'B'], correctAnswerIndex: 1 },
+    });
+    assert.equal(question.status(), 200);
+    const questionId = (await question.json()).question.id;
+    const email = 'mock-save-' + randomUUID() + '@test.local';
+    const signup = await student.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Mock', surname: 'Fixture', email, identifier: email, track: 'cefr', password: 'MockFixture-123!' },
+    });
+    assert.equal(signup.status(), 200);
+    const page = await student.newPage();
+    await page.goto(new URL('/#/student', base).href);
+    await page.locator('main > div.lg\\:hidden > button').click();
+    await page.getByRole('button', { name: 'Mock imtihonlar', exact: true }).click();
+    await page.getByText(title, { exact: true }).waitFor();
+    await page.getByText(title, { exact: true }).locator('..').locator('..').getByRole('button', { name: 'Boshlash' }).click();
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Imtihonni boshlash' }).click();
+    const radios = page.getByRole('radiogroup', { name: '1-savol javoblari' }).getByRole('radio');
+    await radios.first().waitFor();
+    let releaseFirst;
+    const gate = new Promise(resolve => { releaseFirst = resolve; });
+    let saves = 0;
+    let failNext = false;
+    await page.route('**/api/exams/save', async route => {
+      saves++;
+      if (saves === 1) await gate;
+      if (failNext) {
+        failNext = false;
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Fixture outage' }) });
+        return;
+      }
+      await route.continue();
+    });
+    await radios.first().click();
+    await page.waitForFunction(() => document.body.textContent.includes('Saqlanmoqda'));
+    for (let i = 0; i < 30 && saves === 0; i++) await page.waitForTimeout(100);
+    assert.equal(saves, 1, 'first autosave request reached the browser route');
+    await radios.nth(1).click();
+    await page.waitForTimeout(1400);
+    assert.equal(saves, 1, 'second save waits for the first request');
+    releaseFirst();
+    await page.waitForFunction(() => document.body.textContent.includes('Saqlandi'));
+    assert.equal(saves, 2);
+    const resumed = await student.request.post(new URL('/api/exams/start', base).href, { data: { testId } });
+    assert.equal((await resumed.json()).session.answers[questionId], 1);
+    failNext = true;
+    await radios.first().click();
+    await page.getByText('Saqlanmadi', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Qayta urinish' }).click();
+    await page.getByText('Saqlandi', { exact: true }).waitFor();
+    const retried = await student.request.post(new URL('/api/exams/start', base).href, { data: { testId } });
+    assert.equal((await retried.json()).session.answers[questionId], 0);
+    await shot(page, 'v13-mock-autosave-390');
+    await page.setViewportSize({ width: 320, height: 720 });
+    assert.equal(await page.getByRole('button', { name: 'Topshirish', exact: true }).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth;
+    }), true);
+    await shot(page, 'v13-mock-autosave-320');
+    console.log('PASS Mock autosave keeps the latest answer after a delayed request and retries an outage on mobile');
+  } finally {
+    if (testId) await owner.request.delete(new URL('/api/tests/' + testId, base).href);
+    await student.close();
+    await owner.close();
+  }
+}
+
 async function miniApp(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 768, height: 1024 } });
   try {
@@ -294,5 +377,6 @@ async function navigation(browser) {
     await motion(browser);
     await miniApp(browser);
     await voice(browser);
+    await mockAutosave(browser);
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error.message); process.exitCode = 1; });
