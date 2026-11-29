@@ -559,6 +559,31 @@ async function teacherProfile(browser) {
   } finally { await context.close(); }
 }
 
+async function dailyWord(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  try {
+    const email = 'word-' + randomUUID() + '@test.local';
+    const registered = await context.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Word', surname: 'Fixture', email, identifier: email, password: 'WordFixture-123!' },
+    });
+    assert.equal(registered.status(), 200);
+    const page = await context.newPage();
+    await page.goto(new URL('/#/student', base).href);
+    await page.locator('main > div.lg\\:hidden > button').click();
+    await page.getByRole('button', { name: 'AI', exact: true }).click();
+    await page.getByRole('button', { name: /Vositalar/ }).click();
+    await page.getByRole('tab', { name: 'Kunlik so‘z' }).click();
+    const panel = page.getByRole('tabpanel');
+    await panel.getByRole('button', { name: 'Keyingi so‘z' }).waitFor();
+    const before = await panel.locator('.font-display').textContent();
+    await panel.getByRole('button', { name: 'Keyingi so‘z' }).click();
+    assert.notEqual(await panel.locator('.font-display').textContent(), before);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-daily-word-390');
+    console.log('PASS daily word hydrates, advances, and fits mobile');
+  } finally { await context.close(); }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -579,8 +604,13 @@ async function teacherProfile(browser) {
       await motion(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'word') {
+      await dailyWord(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
+    await dailyWord(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);

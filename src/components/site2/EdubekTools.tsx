@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { overallBand, countWords, WRITING_SECONDS, WRITING_TARGET, SPEAKING_SECONDS, MINIMAL_PAIRS, DAILY_WORDS, CUE_TOPICS } from '../../lib/edubekTools';
 import { api } from '../../services/api';
 
@@ -17,6 +17,13 @@ const TOOLS: { id: ToolId; title: string; hint: string }[] = [
   { id: 'idiom', title: 'Ibora · AI', hint: 'So‘z yoki iboraning ma’nosi va misoli' },
   { id: 'practice', title: 'Mashq · AI', hint: 'Mavzu bo‘yicha 3 ta savol va javoblar' }
 ];
+
+const subscribeDay = (notify: () => void) => {
+  const interval = setInterval(notify, 60_000);
+  return () => clearInterval(interval);
+};
+const tashkentDay = () => Math.floor((Date.now() + 5 * 3600_000) / 86400_000);
+const serverDay = () => null;
 
 /** A countdown that ticks once a second and stops when the tool is closed. */
 function useCountdown(seconds: number) {
@@ -256,10 +263,14 @@ const PronounceTool: React.FC = () => {
 };
 
 const WordTool: React.FC = () => {
-  const day = Math.floor(Date.now() / 86400000);
-  const [i, setI] = useState(day % DAILY_WORDS.length);
+  // A stable server snapshot avoids hydration drift; the word changes at
+  // Tashkent midnight and never depends on the server's timezone.
+  const day = useSyncExternalStore<number | null>(subscribeDay, tashkentDay, serverDay);
+  const [offset, setOffset] = useState(0);
+  const i = day === null ? 0 : (day + offset) % DAILY_WORDS.length;
   const w = DAILY_WORDS[i];
   const [canSpeak, setCanSpeak] = useState(true);
+  if (day === null) return <Card><p role="status" className="text-[13px] text-ink-muted dark:text-stone-400">Kunlik so‘z yuklanmoqda…</p></Card>;
   return (
     <Card>
       <div className="font-display text-[34px] font-extrabold tracking-[-0.03em] text-ink dark:text-white">{w.en}</div>
@@ -268,7 +279,7 @@ const WordTool: React.FC = () => {
       <div className="mt-4 flex flex-wrap gap-2">
         <Btn onClick={() => setCanSpeak(speak(w.en))}>Tinglash</Btn>
         <Btn onClick={() => setCanSpeak(speak(w.example))}>Misolni tinglash</Btn>
-        <Btn primary onClick={() => setI((v) => (v + 1) % DAILY_WORDS.length)}>Keyingi so‘z</Btn>
+        <Btn primary onClick={() => setOffset((v) => (v + 1) % DAILY_WORDS.length)}>Keyingi so‘z</Btn>
       </div>
       {!canSpeak ? <p className="mt-3 text-[12.5px] text-amber-700 dark:text-amber-300">Bu brauzerda ovoz chiqarish yo‘q.</p> : null}
     </Card>

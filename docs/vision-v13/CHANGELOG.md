@@ -21,3 +21,4 @@
 - Published Listening mashqining transkripti `db/all` katalogida javob topshirishdan oldin oshkor bo‘lishi tuzatildi. Endi u faqat o‘sha o‘quvchining urinishidan so‘ng ko‘rinadi; owner ko‘rishi saqlandi.
 - Boshqa o‘quvchilarning `db/all` profili endi faqat reyting maydonlari bilan proyeksiya qilinadi. Telefon/email, balans, dars IDlari, moderatsiya va xarid tarixi chiqarilmaydi; dars soni alohida hisob sifatida beriladi. O‘z profilini to‘liq o‘qish va Owner ko‘rinishi saqlandi.
 - Reduced-motion rejimida scroll reveal bandlari yashirin navbatda kutmaydi. Profil tanlovi va OS media o‘zgarishi sahifani yangilamasdan qo‘llanadi; faol animatsiyalar yopiladi.
+- EduBek “Kunlik so‘z” vositasi server/client sanasi farqi sabab noto‘g‘ri so‘z ko‘rsatmasligi uchun barqaror hydration snapshot bilan ishlaydi; so‘z Toshkent yarim tunida almashadi va ochiq panelda ham yangilanadi.
