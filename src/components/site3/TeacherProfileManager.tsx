@@ -4,6 +4,7 @@ import { Camera, Save, CheckCircle, User, Phone, Send, Image as ImageIcon, Uploa
 import { Glass, Button, Pill } from '../ui';
 import { Reveal, Counter } from '../ui/motion-primitives';
 import { field, label, cn } from '../ui/styles';
+import { api } from '../../services/api';
 
 export const TeacherProfileManager: React.FC = () => {
   const { db, updateTeacherProfile } = useApp();
@@ -15,12 +16,16 @@ export const TeacherProfileManager: React.FC = () => {
   const [bio, setBio] = useState(current.bio || '');
   const [phone, setPhone] = useState(current.phone || '+998 (90) 876-54-32');
   const [telegram, setTelegram] = useState(current.telegram || 'https://t.me/edulevel');
-  const [experienceYears, setExperienceYears] = useState(current.experienceYears || 7);
-  const [studentsCount, setStudentsCount] = useState(current.studentsCount || 0);
-  const [nationalCertCount, setNationalCertCount] = useState(current.nationalCertCount || 480);
+  const [experienceYears, setExperienceYears] = useState(current.experienceYears ?? 7);
+  const [studentsCount, setStudentsCount] = useState(current.studentsCount ?? 0);
+  const [nationalCertCount, setNationalCertCount] = useState(current.nationalCertCount ?? 480);
 
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [error, setError] = useState('');
+  const successTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => { if (successTimer.current) clearTimeout(successTimer.current); }, []);
 
   // High-definition preset educator portraits for quick selection
   const photoPresets = [
@@ -44,22 +49,37 @@ export const TeacherProfileManager: React.FC = () => {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setPhotoUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    setError('');
+    if (!file.type.startsWith('image/') || file.size > 6 * 1024 * 1024) {
+      setError('PNG, JPG, WEBP yoki GIF rasm tanlang. Hajmi 6 MB dan oshmasin.');
+      return;
     }
+    setUploading(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        if (typeof reader.result !== 'string') throw new Error('Rasmni o‘qib bo‘lmadi.');
+        const result = await api.uploadAsset(reader.result, file.name);
+        if (!result?.success || typeof result.url !== 'string') throw new Error(result?.message || 'Rasm yuklanmadi.');
+        setPhotoUrl(result.url);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Rasm yuklanmadi.');
+      } finally {
+        setUploading(false);
+      }
+    };
+    reader.onerror = () => { setError('Rasmni o‘qib bo‘lmadi.'); setUploading(false); };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = async () => {
+    if (uploading) return;
     setSaving(true);
     setSavedSuccess(false);
+    setError('');
     try {
-      await updateTeacherProfile({
+      const result = await updateTeacherProfile({
         name,
         title,
         photoUrl,
@@ -70,10 +90,12 @@ export const TeacherProfileManager: React.FC = () => {
         studentsCount: Number(studentsCount),
         nationalCertCount: Number(nationalCertCount)
       });
+      if (!result?.success) throw new Error(result?.message || 'Profilni saqlab bo‘lmadi.');
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
-    } catch (e) {
-      console.error(e);
+      if (successTimer.current) clearTimeout(successTimer.current);
+      successTimer.current = setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Profilni saqlab bo‘lmadi.');
     } finally {
       setSaving(false);
     }
@@ -102,14 +124,15 @@ export const TeacherProfileManager: React.FC = () => {
             variant="ember"
             size="md"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || uploading}
             className="shrink-0 self-start sm:self-end"
             iconLeft={savedSuccess ? <CheckCircle className="h-4 w-4" /> : <Save className="h-4 w-4" />}
           >
-            {savedSuccess ? 'Muvaffaqiyatli Saqlandi!' : saving ? 'Saqlanmoqda...' : 'O‘zgarishlarni Saqlash'}
+            {savedSuccess ? 'Muvaffaqiyatli Saqlandi!' : uploading ? 'Rasm yuklanmoqda...' : saving ? 'Saqlanmoqda...' : 'O‘zgarishlarni Saqlash'}
           </Button>
         </header>
       </Reveal>
+      {error ? <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{error}</p> : null}
 
       {/* Stat strip */}
       <Reveal delay={60}>
@@ -189,6 +212,7 @@ export const TeacherProfileManager: React.FC = () => {
                 type="file"
                 accept="image/*"
                 onChange={handleFileUpload}
+                disabled={uploading || saving}
                 className="block w-full cursor-pointer text-[11.5px] text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-ember-500/10 file:px-3.5 file:py-2 file:text-[11px] file:font-bold file:text-ember-700 hover:file:bg-ember-500/15 dark:text-stone-400 dark:file:text-ember-300"
               />
             </div>

@@ -478,6 +478,51 @@ async function navigation(browser) {
   } finally { await context.close(); }
 }
 
+async function teacherProfile(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const login = await context.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(login.status(), 200);
+    const original = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.teacherProfile;
+    const page = await context.newPage();
+    try {
+      await page.goto(new URL('/#/admin', base).href);
+      await page.getByRole('button', { name: 'Ustoz profili', exact: true }).click();
+      const photo = page.locator('input[placeholder^="https://images"]');
+      await photo.fill('data:image/png;base64,invalid');
+      await page.getByRole('button', { name: 'O‘zgarishlarni Saqlash' }).click();
+      await page.getByRole('alert').filter({ hasText: 'https://' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Muvaffaqiyatli Saqlandi!' }).count(), 0);
+      const afterReject = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.teacherProfile;
+      assert.deepEqual(afterReject, original, 'rejected profile must not mutate the database');
+      await shot(page, 'v13-teacher-profile-error-1440');
+
+      await page.locator('input[type="file"][accept="image/*"]').setInputFiles(path.join(__dirname, '../public/assets/aistudio/image_384403f3.png'));
+      await page.waitForFunction(() => {
+        const input = document.querySelector('input[placeholder^="https://images"]');
+        return input && input.value.startsWith('/api/uploads/');
+      });
+      const uploadedUrl = await photo.inputValue();
+      await page.getByRole('button', { name: 'O‘zgarishlarni Saqlash' }).click();
+      await page.getByRole('button', { name: 'Muvaffaqiyatli Saqlandi!' }).waitFor();
+      const saved = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.teacherProfile;
+      assert.equal(saved.photoUrl, uploadedUrl);
+      const image = await context.request.get(new URL(uploadedUrl, base).href);
+      assert.equal(image.status(), 200);
+      await shot(page, 'v13-teacher-profile-upload-1440');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await shot(page, 'v13-teacher-profile-upload-390');
+      console.log('PASS Owner teacher photo upload, save, rejected validation, and mobile layout');
+    } finally {
+      const restored = await context.request.post(new URL('/api/owner/teacher-profile', base).href, { data: original });
+      assert.equal(restored.status(), 200);
+      await page.close();
+    }
+  } finally { await context.close(); }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -490,7 +535,12 @@ async function navigation(browser) {
       await voice(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'teacher') {
+      await teacherProfile(browser);
+      return;
+    }
     await navigation(browser);
+    await teacherProfile(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);

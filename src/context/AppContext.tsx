@@ -719,11 +719,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateTeacherProfile = async (profile: Partial<TeacherProfile>) => {
-    setDb((prev) => ({
-      ...prev,
-      teacherProfile: { ...prev.teacherProfile, ...profile }
-    }));
-    return await api.updateTeacherProfile(profile);
+    const result = await api.updateTeacherProfile(profile);
+    if (result?.success && result.teacherProfile) {
+      setDb((prev) => ({ ...prev, teacherProfile: result.teacherProfile }));
+    }
+    return result;
   };
 
   const updateSiteTheme = async (themeConfig: { activeBackground: BackgroundThemeId; allowUserThemeOverride?: boolean }) => {
