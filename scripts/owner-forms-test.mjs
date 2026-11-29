@@ -56,5 +56,24 @@ if (created) check('promo deleted', (await call(O, 'POST', '/api/owner/promo-cod
 const audit = (await call(O, 'GET', '/api/db/all')).b.data.auditLogs || [];
 check('audit log records owner actions', audit.some((a) => /FAQ|REPLY|PROMO/i.test(a.action)));
 check('students get no audit log', ((await call(S, 'GET', '/api/db/all')).b.data.auditLogs || []).length === 0);
+
+// VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
+const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
+if (plansBefore.length) {
+  const invalidPrice = await call(O, 'PUT', '/api/vip-plans', plansBefore.map((plan, index) => index === 0 ? { ...plan, priceMonthly: -1 } : plan));
+  check('negative VIP price is rejected', invalidPrice.s === 400);
+  const unknownTier = await call(O, 'PUT', '/api/vip-plans', [...plansBefore, { ...plansBefore[0], id: 'super_vip' }]);
+  check('unsupported VIP tier is rejected', unknownTier.s === 400);
+  check('student cannot edit VIP plans', (await call(S, 'PUT', '/api/vip-plans', plansBefore)).s === 403);
+  const savedPrices = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans.map((plan) => [plan.id, plan.priceMonthly]);
+  check('invalid VIP edits do not mutate saved prices', JSON.stringify(savedPrices) === JSON.stringify(plansBefore.map((plan) => [plan.id, plan.priceMonthly])));
+  const spareId = ['start', 'plus', 'pro', 'gold', 'platinum', 'premium', 'legend', 'individual'].find((id) => !plansBefore.some((plan) => plan.id === id));
+  if (spareId) {
+    const created = await call(O, 'PUT', '/api/vip-plans', [...plansBefore, { ...plansBefore[0], id: spareId, name: 'Fixture ' + spareId, priceMonthly: 99000 }]);
+    check('supported VIP tier can be saved', created.s === 200 && created.b.vipPlans.some((plan) => plan.id === spareId));
+    const restored = await call(O, 'PUT', '/api/vip-plans', plansBefore);
+    check('original VIP tariffs restored in fixture', restored.s === 200 && restored.b.vipPlans.length === plansBefore.length);
+  }
+}
 if (failures) { console.error(`${failures} FAILED`); process.exit(1); }
 console.log('All owner form checks passed');

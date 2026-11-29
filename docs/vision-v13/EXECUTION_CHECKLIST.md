@@ -21,7 +21,7 @@
 | 17 | Mock Test | IMPLEMENTED | Draft, sessiya, grading, general track ruxsati, mehmon identifikatori, tartibli autosave va Chromium mobil brauzer sinovi | Expiry va barcha ochiq/cheklangan testlar |
 | 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash va serverda kontentni cheklash | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |
 | 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi | Haqiqiy YouTube va video playback |
-| 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori va manual balansdagi stale update sinovlari | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
+| 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori, stale update; Owner tarif narxi/ID validatsiyasi, mobil create/reject sinovi | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
 | 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish; boshqa o‘quvchi proyeksiyasi reyting maydonlari bilan cheklangan | Google OAuth, Telegram account link va barcha profil amallari |
 | 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi, logout, viewport tasvirlari, server sessiyasiz kirishni taqiqlash, barqaror auto-refresh; ustoz rasmi upload/save/reject Chromium sinovi | Barcha boshqaruv amallari |
 | 23 | Telegram bot | BLOCKED | 20 Telegram fake API tekshiruvi, jumladan sayt bilan parallel depozit tasdiqlash | BotFather, haqiqiy opt-in chat va webhook |

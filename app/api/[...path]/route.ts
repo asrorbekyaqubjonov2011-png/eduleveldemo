@@ -1,5 +1,6 @@
 import { canReadBook } from '@/src/lib/bookAccess';
 import { VIP_TIER_RANK } from '@/src/lib/vipAccess';
+import { validateVipPlans } from '@/src/lib/vipPlans';
 import { NextRequest, NextResponse } from 'next/server';
 import { answerTelegramQuestion } from '@/src/lib/telegramTutor';
 import { availableFallbacks } from '@/src/lib/aiRouter';
@@ -42,7 +43,6 @@ import {
   ReadingTest,
   StudentResult,
   SiteSection,
-  VIPPlan,
   TeacherProfile,
   DepositTransaction,
   AppDatabase,
@@ -3853,7 +3853,9 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
 
   // 2. PUT /api/vip-plans
   if (fullPath === 'vip-plans') {
-    db.vipPlans = body as VIPPlan[];
+    const checked = validateVipPlans(body);
+    if (!checked.ok) return NextResponse.json({ success: false, message: checked.message }, { status: 400 });
+    db.vipPlans = checked.plans;
     logAudit('Owner', 'UPDATE', 'VIPPlans', 'VIP tariflar yangilandi');
     
     return NextResponse.json({ success: true, vipPlans: db.vipPlans });

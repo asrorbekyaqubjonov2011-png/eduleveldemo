@@ -584,6 +584,46 @@ async function dailyWord(browser) {
   } finally { await context.close(); }
 }
 
+async function vipTariffs(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  let original;
+  try {
+    const login = await context.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(login.status(), 200);
+    original = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.vipPlans;
+    const page = await context.newPage();
+    await page.goto(new URL('/#/admin', base).href);
+    await page.getByRole('button', { name: 'VIP tariflar', exact: true }).click();
+    const price = page.locator('input[type=number]').first();
+    await price.fill('0');
+    await page.getByRole('button', { name: 'Barchasini Saqlash' }).click();
+    await page.getByRole('alert').filter({ hasText: 'narxi 0' }).waitFor();
+    const rejected = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.vipPlans;
+    assert.equal(rejected[0].priceMonthly, original[0].priceMonthly);
+    await shot(page, 'v13-vip-validation-1440');
+    await price.fill(String(original[0].priceMonthly));
+    await page.getByRole('button', { name: /Yangi VIP Tarif Qo‘shish/ }).click();
+    const newTier = await page.locator('div.fixed form select').inputValue();
+    assert.ok(newTier && !original.some((plan) => plan.id === newTier));
+    await page.getByRole('button', { name: 'Tarifni Yaratish' }).click();
+    await page.getByText('VIP Tariflar va imtiyozlar darhol butun platformada yangilandi!').waitFor();
+    const created = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.vipPlans;
+    assert.ok(created.some((plan) => plan.id === newTier));
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-vip-created-390');
+    console.log('PASS Owner VIP validation, supported tier creation, and mobile layout');
+  } finally {
+    if (original) {
+      const restored = await context.request.put(new URL('/api/vip-plans', base).href, { data: original });
+      assert.equal(restored.status(), 200);
+    }
+    await context.close();
+  }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -608,9 +648,14 @@ async function dailyWord(browser) {
       await dailyWord(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'vip') {
+      await vipTariffs(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
+    await vipTariffs(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);
