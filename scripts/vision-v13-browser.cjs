@@ -624,6 +624,47 @@ async function vipTariffs(browser) {
   }
 }
 
+async function siteBuilder(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  let original;
+  try {
+    const login = await context.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(login.status(), 200);
+    original = (await (await context.request.get(new URL('/api/db/all', base).href)).json()).data.siteSections;
+    const page = await context.newPage();
+    await page.goto(new URL('/#/admin', base).href);
+    await page.getByRole('button', { name: 'Sayt konstruktori', exact: true }).click();
+    const endpoint = new URL('/api/site-sections', base).href;
+    await page.route(endpoint, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"message":"Fixture service unavailable"}' }), { times: 1 });
+    const save = page.getByRole('button', { name: 'O‘zgarishlarni Saytda Nashr Qilish' });
+    await save.click();
+    await page.getByRole('alert').filter({ hasText: 'Fixture service unavailable' }).waitFor();
+    assert.equal(await page.getByText('Bo‘limlar tartibi va matnlari Sayt 1 da darhol yangilandi!').count(), 0);
+    await shot(page, 'v13-site-builder-error-1440');
+    let submitted;
+    page.on('request', (request) => {
+      if (request.url() === endpoint && request.method() === 'PUT') submitted = request.postDataJSON();
+    });
+    await save.click();
+    await page.getByText('Bo‘limlar tartibi va matnlari Sayt 1 da darhol yangilandi!').waitFor();
+    assert.equal(submitted.length, original.length);
+    assert.ok(submitted.some((section) => section.key === 'books'));
+    assert.ok(submitted.some((section) => section.key === 'news'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-site-builder-390');
+    console.log('PASS Site Builder rejects failed save and keeps News/Books on mobile publish');
+  } finally {
+    if (original) {
+      const restored = await context.request.put(new URL('/api/site-sections', base).href, { data: original });
+      assert.equal(restored.status(), 200);
+    }
+    await context.close();
+  }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -652,10 +693,15 @@ async function vipTariffs(browser) {
       await vipTariffs(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'builder') {
+      await siteBuilder(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
     await vipTariffs(browser);
+    await siteBuilder(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);

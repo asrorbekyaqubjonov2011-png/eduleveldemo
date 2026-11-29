@@ -1,6 +1,7 @@
 import { canReadBook } from '@/src/lib/bookAccess';
 import { VIP_TIER_RANK } from '@/src/lib/vipAccess';
 import { validateVipPlans } from '@/src/lib/vipPlans';
+import { validateSiteSections } from '@/src/lib/siteSections';
 import { NextRequest, NextResponse } from 'next/server';
 import { answerTelegramQuestion } from '@/src/lib/telegramTutor';
 import { availableFallbacks } from '@/src/lib/aiRouter';
@@ -42,7 +43,6 @@ import {
   TestAttempt,
   ReadingTest,
   StudentResult,
-  SiteSection,
   TeacherProfile,
   DepositTransaction,
   AppDatabase,
@@ -3845,7 +3845,9 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
 
   // 1. PUT /api/site-sections
   if (fullPath === 'site-sections') {
-    db.siteSections = body as SiteSection[];
+    const checked = validateSiteSections(body, db.siteSections);
+    if (!checked.ok) return NextResponse.json({ success: false, message: checked.message }, { status: 400 });
+    db.siteSections = checked.sections;
     logAudit('Owner', 'UPDATE', 'SiteBuilder', "Sayt konstruktori bo'limlari yangilandi");
     
     return NextResponse.json({ success: true, sections: db.siteSections });

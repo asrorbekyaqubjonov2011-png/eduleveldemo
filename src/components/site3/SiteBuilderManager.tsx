@@ -1,17 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { SiteSection } from '../../types';
 import { ArrowUp, ArrowDown, Eye, EyeOff, Save, CheckCircle, Edit3 } from 'lucide-react';
 
 export const SiteBuilderManager: React.FC = () => {
   const { db, updateSiteSections } = useApp();
+  const managedElsewhere = new Set(['books', 'calendar', 'news', 'achievements']);
   const [sections, setSections] = useState<SiteSection[]>(
     [...db.siteSections]
-      .filter(s => s.key !== 'books' && s.key !== 'calendar' && s.key !== 'news' && s.key !== 'achievements')
+      .filter(s => !managedElsewhere.has(s.key))
       .sort((a, b) => a.orderIndex - b.orderIndex)
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (successTimer.current) clearTimeout(successTimer.current); }, []);
 
   const handleToggleVisible = (id: string) => {
     setSections(prev =>
@@ -23,14 +28,11 @@ export const SiteBuilderManager: React.FC = () => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= sections.length) return;
 
-    const copy = [...sections];
-    const temp = copy[index];
-    copy[index] = copy[targetIndex];
-    copy[targetIndex] = temp;
-
-    // re-assign orderIndex
-    copy.forEach((s, i) => (s.orderIndex = i + 1));
-    setSections(copy);
+    setSections((previous) => {
+      const copy = [...previous];
+      [copy[index], copy[targetIndex]] = [copy[targetIndex], copy[index]];
+      return copy;
+    });
   };
 
   const handleEditChange = (id: string, field: 'title' | 'subtitle' | 'ctaText', value: string) => {
@@ -40,9 +42,33 @@ export const SiteBuilderManager: React.FC = () => {
   };
 
   const handleSaveAll = async () => {
-    await updateSiteSections(sections);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+    if (saving) return;
+    setSaving(true);
+    setSaveSuccess(false);
+    setError('');
+    try {
+      // Keep sections managed by News/Library and legacy keys in their original
+      // slots. Only the editor's visible subset is reordered.
+      const edited = new Set(sections.map((section) => section.id));
+      const latest = [...db.siteSections].sort((a, b) => a.orderIndex - b.orderIndex);
+      if (latest.filter((section) => edited.has(section.id)).length !== sections.length) {
+        throw new Error('Bo‘limlar boshqa joyda o‘zgargan. Sahifani yangilab qayta urinib ko‘ring.');
+      }
+      let cursor = 0;
+      const all = latest.map((section, index) => ({
+          ...(edited.has(section.id) ? sections[cursor++] : section),
+          orderIndex: index + 1
+        }));
+      const result = await updateSiteSections(all);
+      if (!result?.success) throw new Error(result?.message || 'Bo‘limlar saqlanmadi.');
+      setSaveSuccess(true);
+      if (successTimer.current) clearTimeout(successTimer.current);
+      successTimer.current = setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Bo‘limlar saqlanmadi.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -59,12 +85,15 @@ export const SiteBuilderManager: React.FC = () => {
 
         <button
           onClick={handleSaveAll}
-          className="px-5 py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-xs transition-colors shrink-0"
+          disabled={saving}
+          className="px-5 py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-xs transition-colors shrink-0 disabled:cursor-wait disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          <span>O‘zgarishlarni Saytda Nashr Qilish</span>
+          <span>{saving ? 'Nashr qilinmoqda…' : 'O‘zgarishlarni Saytda Nashr Qilish'}</span>
         </button>
       </div>
+
+      {error ? <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{error}</p> : null}
 
       {saveSuccess && (
         <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-2xl text-xs sm:text-sm flex items-center gap-2">

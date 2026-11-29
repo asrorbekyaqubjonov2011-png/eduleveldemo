@@ -57,6 +57,18 @@ const audit = (await call(O, 'GET', '/api/db/all')).b.data.auditLogs || [];
 check('audit log records owner actions', audit.some((a) => /FAQ|REPLY|PROMO/i.test(a.action)));
 check('students get no audit log', ((await call(S, 'GET', '/api/db/all')).b.data.auditLogs || []).length === 0);
 
+// Site Builder must not delete News/Books and other rows that its editor hides.
+const sectionsBefore = (await call(O, 'GET', '/api/db/all')).b.data.siteSections || [];
+if (sectionsBefore.length > 1) {
+  check('partial Site Builder save rejected', (await call(O, 'PUT', '/api/site-sections', sectionsBefore.slice(0, 1))).s === 400);
+  check('student cannot edit Site Builder', (await call(S, 'PUT', '/api/site-sections', sectionsBefore)).s === 403);
+  check('all site sections survived rejected save', (await call(O, 'GET', '/api/db/all')).b.data.siteSections.length === sectionsBefore.length);
+  const updated = sectionsBefore.map((section, index) => index === 0 ? { ...section, title: section.title + ' fixture' } : section);
+  const published = await call(O, 'PUT', '/api/site-sections', updated);
+  check('full Site Builder save keeps hidden sections', published.s === 200 && published.b.sections.length === sectionsBefore.length && published.b.sections[0].title.endsWith('fixture'));
+  check('original site sections restored in fixture', (await call(O, 'PUT', '/api/site-sections', sectionsBefore)).s === 200);
+}
+
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
 const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
 if (plansBefore.length) {
