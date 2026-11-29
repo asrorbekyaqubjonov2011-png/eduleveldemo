@@ -1,8 +1,7 @@
-# Davom ettirish
+# Keyingi amaliy ishlar
 
-1. Chromium, WebKit, Firefox va Linux Microsoft Edge’dagi public viewport natijalarini saqlang. WebKit sovuq startdagi vaqtinchalik timeoutni trace bilan kuzating. Firefox runtime’ni CI runnerida tasdiqlang.
-2. IELTS, CEFR va General English real o‘quv tarkibini izolyatsiya qilingan hisoblar bilan practice, grading va progress orqali sinang.
-3. VIP moliya so‘rovlari va DB snapshot yukini profiling qiling. Yangi navbat va pool metrikalari bilan davomli yuk, sovuq start va Render xotira profilini tekshiring.
-4. Kutubxonaning oldingi tashqi public PDF manzillarini egasi bilan inventardan tekshiring. Zarur bo‘lsa qaytariladigan private storage ko‘chirishni rehearsal qiling.
-5. Haqiqiy mikrofon, Android Chrome, jonli Telegram, Firebase va tasdiqlangan bepul provider dalillarini to‘ldiring.
-6. Release gates bo‘yicha Render, backup va rollbackni tasdiqlang. Release SHA uchun fresh GitHub checkout, CI va kerakli ekran dalillarini tasdiqlang.
+1. `2663bc5` GitHub Actions natijalarini tekshirish; yiqilsa sababini tuzatish.
+2. Owner Panel va Student Dashboard’ning hali tekshirilmagan CRUD, ruxsat, save/cancel va mobil oqimlarini izolyatsiyalangan bazada bajarish; aniqlangan xatolarni tuzatish.
+3. IELTS/CEFR/General mashqlarining Listening, Speaking, Writing, grammatika va tarjima oqimlarini haqiqiy mavjud kontentga qarshi tekshirish; upload, autosave va progress bilan bog‘lash.
+4. AI free-only entry point’lari, EduBek mikrofon/lip-sync va sakkiz provayderning faqat tasdiqlangan bepul hisoblarini tekshirish; tashqi hisob bo‘lmasa lokal kontrakt sinovlarini davom ettirish.
+5. Browser viewport, accessibility, lint, yuklama va dependency tekshiruvlarini yakuniy SHA da qayta bajarish. Production service mapping, backup va rollback tasdiqlanmaguncha merge/deploy qilmaslik.
