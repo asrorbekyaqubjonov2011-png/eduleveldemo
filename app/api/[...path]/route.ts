@@ -3304,6 +3304,35 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     return NextResponse.json({ success: true, ticket });
   }
 
+  // Award XP and EduCoin against the owner's last observed values. A repeated
+  // request cannot apply the same award twice, even after a network timeout.
+  if (fullPath === 'owner/students/award') {
+    const user = db.users.find((candidate) => candidate.id === body.id && candidate.role === 'student');
+    if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi.' }, { status: 404 });
+    const { xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins } = body;
+    if (![xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins].every(Number.isSafeInteger) ||
+        Math.abs(xpDelta) > 100000 || Math.abs(coinsDelta) > 100000 ||
+        (xpDelta === 0 && coinsDelta === 0) ||
+        expectedXp < 0 || expectedPoints < 0 || expectedCoins < 0) {
+      return NextResponse.json({ success: false, message: 'Mukofot qiymatlarini tekshiring.' }, { status: 400 });
+    }
+    const xp = user.xp || 0;
+    const points = user.points || 0;
+    const coins = user.coins || 0;
+    if (xp !== expectedXp || points !== expectedPoints || coins !== expectedCoins) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi ko‘rsatkichlari o‘zgargan. Yangilab qayta tekshiring.', code: 'AWARD_STATE_CHANGED' }, { status: 409 });
+    }
+    if (xp + xpDelta < 0 || points + xpDelta < 0 || coins + coinsDelta < 0) {
+      return NextResponse.json({ success: false, message: 'Mukofotdan keyingi qiymat manfiy bo‘lishi mumkin emas.' }, { status: 400 });
+    }
+    user.xp = xp + xpDelta;
+    user.points = points + xpDelta;
+    user.coins = coins + coinsDelta;
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+    logAudit('Owner', 'AWARD_STUDENT', 'User', `${user.id}: XP ${xpDelta >= 0 ? '+' : ''}${xpDelta}, EduCoin ${coinsDelta >= 0 ? '+' : ''}${coinsDelta}${reason ? ` · ${reason}` : ''}`);
+    return NextResponse.json({ success: true, user: publicUser(user) });
+  }
+
   // 28. POST /api/owner/students/update
   if (fullPath === 'owner/students/update') {
     const { id, name, surname, phone, additionalPhone, email, telegramUsername, balance, region, vipTier, vipExpiresAt, isBlocked, bonusPoints, points, xp, bonusCoins, bonusXp } = body;

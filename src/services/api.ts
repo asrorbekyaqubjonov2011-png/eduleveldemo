@@ -762,6 +762,14 @@ class ApiService {
     return res.json();
   }
 
+  async awardStudent(id: string, xpDelta: number, coinsDelta: number, expectedXp: number, expectedPoints: number, expectedCoins: number, reason?: string) {
+    const res = await fetch('/api/owner/students/award', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins, reason })
+    });
+    return res.json();
+  }
+
   async deleteStudent(studentId: string) {
     const res = await fetch(`/api/owner/students/${studentId}`, {
       method: 'DELETE'

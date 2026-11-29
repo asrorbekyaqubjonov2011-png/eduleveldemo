@@ -68,25 +68,28 @@ export const StudentsManager: React.FC = () => {
   const [bonusPointsInput, setBonusPointsInput] = useState<number>(0);
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [actionError, setActionError] = useState('');
   const [banDaysInput, setBanDaysInput] = useState<number>(7);
   const [banReasonInput, setBanReasonInput] = useState<string>('Platforma qoidalarini buzganlik');
 
   const handleAwardPointsAndCoins = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!awardStudent) return;
+    if (!awardStudent || saving) return;
+    setActionError('');
     setSaving(true);
     try {
-      await adjustStudentPointsAndCoins(
+      const result = await adjustStudentPointsAndCoins(
         awardStudent.id,
         Number(awardXpInput) || 0,
         Number(awardCoinsInput) || 0,
         awardReasonInput
       );
+      if (!result?.success) throw new Error(result?.message || 'Mukofot berilmadi. Ko‘rsatkichlarni yangilab qayta tekshiring.');
       setSuccessMsg(`✅ ${awardStudent.name}ga ${awardXpInput >= 0 ? `+${awardXpInput}` : awardXpInput} XP va ${awardCoinsInput >= 0 ? `+${awardCoinsInput}` : awardCoinsInput} EduCoin muvaffaqiyatli berildi!`);
       setAwardStudent(null);
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
-      alert("Xatolik yuz berdi: " + (err?.message || "Saqlanmadi"));
+      setActionError(err?.message || 'Mukofot berilmadi. O‘quvchi holatini tekshiring.');
     } finally {
       setSaving(false);
     }
@@ -107,13 +110,13 @@ export const StudentsManager: React.FC = () => {
         streakDays: student.streakDays,
         completedLessonsCount: student.completedLessons?.length || 0
       });
-      if (res.text) {
+      if (res?.text) {
         setAiAnalysisText(res.text);
       } else {
-        setAiAnalysisText(`${student.name} platformada muntazam ravishda shug'ullanmoqda. Streak: ${student.streakDays || 0} kun, to'plangan XP: ${student.xp || 0}. Darslarni o'z vaqtida bajarib bormoqda.`);
+        setAiAnalysisText(res?.message || 'AI tahlili vaqtincha mavjud emas. Keyinroq qayta urinib ko‘ring.');
       }
     } catch (err) {
-      setAiAnalysisText(`${student.name} bo'yicha tahlil: O'quvchining streak ko'rsatkichi va ishlagan testlari o'rtacha a'lo darajada. Mashg'ulotlarni davom ettirish tavsiya etiladi.`);
+      setAiAnalysisText('AI tahliliga ulanib bo‘lmadi. Keyinroq qayta urinib ko‘ring.');
     } finally {
       setAiLoading(false);
     }
@@ -156,6 +159,7 @@ export const StudentsManager: React.FC = () => {
   });
 
   const handleStartEdit = (student: User) => {
+    setActionError('');
     setEditingStudent(student);
     setEditForm({
       id: student.id,
@@ -176,20 +180,22 @@ export const StudentsManager: React.FC = () => {
   };
 
   const handleSaveEdit = async () => {
-    if (!editingStudent) return;
+    if (!editingStudent || saving) return;
+    setActionError('');
     setSaving(true);
     try {
-      await updateStudentFull({
+      const result = await updateStudentFull({
         ...editForm,
         telegramUsername: editForm.telegramUsername?.replace(/^@/, ''),
         balance: Number(editForm.balance) || 0,
         bonusPoints: Number(bonusPointsInput) || 0
       });
+      if (!result?.success) throw new Error(result?.message || 'O‘quvchi ma’lumotlari saqlanmadi.');
       setSuccessMsg(`${editForm.name} ma’lumotlari (Telegram/Hisob/Telefon) muvaffaqiyatli yangilandi!`);
       setEditingStudent(null);
       setTimeout(() => setSuccessMsg(''), 3000);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : 'O‘quvchi ma’lumotlari saqlanmadi.');
     } finally {
       setSaving(false);
     }
@@ -494,6 +500,7 @@ export const StudentsManager: React.FC = () => {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => {
+                                setActionError('');
                                 setAwardStudent(student);
                                 setAwardXpInput(250);
                                 setAwardCoinsInput(50);
@@ -579,6 +586,7 @@ export const StudentsManager: React.FC = () => {
               </button>
             </div>
 
+            {actionError && <p role="alert" className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>}
             <div className="space-y-5">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -1013,12 +1021,13 @@ export const StudentsManager: React.FC = () => {
                 </span>
                 <span className="mt-1 flex items-center gap-1.5 font-display text-[14px] font-extrabold tabular-nums text-ink dark:text-white">
                   <Coins className="h-3.5 w-3.5 text-ember-500" />
-                  {awardStudent.coins ?? 120} coin
+                  {awardStudent.coins ?? 0} coin
                 </span>
               </div>
             </div>
 
             <form onSubmit={handleAwardPointsAndCoins} className="space-y-4">
+              {actionError && <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>}
               {/* XP delta */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
@@ -1115,7 +1124,7 @@ export const StudentsManager: React.FC = () => {
                   disabled={saving}
                   iconLeft={<ArrowDownToLine className="h-3.5 w-3.5" />}
                 >
-                  {saving ? 'Berilmoqda...' : 'Tasdiqlash & Balansga Qo‘shish'}
+                  {saving ? 'Berilmoqda...' : 'XP va EduCoinni yangilash'}
                 </Button>
               </div>
             </form>

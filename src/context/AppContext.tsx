@@ -737,11 +737,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
 
   const updateStudentFull = async (studentData: any) => {
+    const result = await api.updateStudentFull(studentData);
+    if (!result?.success) return result;
     setDb((prev) => ({
       ...prev,
-      users: prev.users.map((u) => (u.id === studentData.id ? { ...u, ...studentData } : u))
+      users: prev.users.map((u) => (u.id === studentData.id ? { ...u, ...result.user } : u))
     }));
-    return await api.updateStudentFull(studentData);
+    return result;
   };
 
   const deleteStudent = async (studentId: string) => {
@@ -758,36 +760,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     coinsDelta: number,
     reason?: string
   ) => {
-    let updatedTargetUser: User | null = null;
-
-    setDb((prev) => {
-      const updatedUsers = prev.users.map((u) => {
-        if (u.id === userId) {
-          const newXp = Math.max(0, (u.xp || 0) + xpDelta);
-          const newPoints = Math.max(0, (u.points || 0) + xpDelta);
-          const newCoins = Math.max(0, (u.coins || 0) + coinsDelta);
-          const updated = { ...u, xp: newXp, points: newPoints, coins: newCoins };
-          updatedTargetUser = updated;
-          return updated;
-        }
-        return u;
-      });
-      return { ...prev, users: updatedUsers };
-    });
-
-    if (currentUser && currentUser.id === userId) {
-      setCurrentUser({
-        ...currentUser,
-        xp: Math.max(0, (currentUser.xp || 0) + xpDelta),
-        points: Math.max(0, (currentUser.points || 0) + xpDelta),
-        coins: Math.max(0, (currentUser.coins || 0) + coinsDelta)
-      });
+    const target = db.users.find((user) => user.id === userId);
+    if (!target) return { success: false, message: 'O‘quvchi topilmadi.' };
+    const result = await api.awardStudent(userId, xpDelta, coinsDelta, target.xp || 0, target.points || 0, target.coins || 0, reason);
+    if (result?.success && result.user) {
+      setDb((prev) => ({ ...prev, users: prev.users.map((user) => user.id === userId ? { ...user, ...result.user } : user) }));
+      if (currentUser?.id === userId) setCurrentUser((previous) => previous ? { ...previous, ...result.user } : previous);
     }
-
-    if (updatedTargetUser) {
-      await api.updateStudentFull(updatedTargetUser);
-    }
-    return { success: true };
+    return result;
   };
 
   const updateStudentProfile = async (profileData: Partial<User>) => {
