@@ -20,7 +20,18 @@ async function voice(browser) {
     assert.equal(registered.status(), 200);
     await context.addInitScript(() => {
       window.SpeechRecognition = class {
+        constructor() {
+          if (window.fixtureRecognitionConstructorError) {
+            window.fixtureConstructorThrown = true;
+            throw new DOMException('Device unavailable', 'NotAllowedError');
+          }
+        }
         start() {
+          if (window.fixtureRecognitionStartError) throw new DOMException('Device unavailable', 'NotAllowedError');
+          if (window.fixtureNetworkSpeechError) {
+            this.timer = setTimeout(() => this.onerror?.({ error: 'network' }), 100);
+            return;
+          }
           this.timer = setTimeout(() => {
             this.onspeechend?.();
             this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: 'How are you?' }, isFinal: true }] });
@@ -121,10 +132,30 @@ async function voice(browser) {
     await page.locator('main > div.lg\\:hidden > button').click();
     await page.getByRole('button', { name: 'Boshqaruv paneli', exact: true }).click();
     await page.waitForFunction(() => window.fixtureMicStopped === true);
+    await page.evaluate(() => { window.fixtureNetworkSpeechError = true; });
+    await page.locator('main > div.lg\\:hidden > button').click();
+    await page.getByRole('button', { name: 'AI', exact: true }).click();
+    await page.getByRole('button', { name: /^Edubek\b/i }).click();
+    await page.getByRole('button', { name: 'Suhbat', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).click();
+    await dialog.getByRole('alert').filter({ hasText: 'Ovozni tanish xizmati bilan bog‘lanib bo‘lmadi' }).waitFor();
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).waitFor();
+    await shot(page, 'v13-voice-network-error-390');
+    await page.evaluate(() => { window.fixtureNetworkSpeechError = false; window.fixtureRecognitionStartError = true; });
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).click();
+    await dialog.getByRole('alert').filter({ hasText: 'Mikrofonni ishga tushirib bo‘lmadi' }).waitFor();
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).waitFor();
+    await page.evaluate(() => { window.fixtureRecognitionStartError = false; window.fixtureRecognitionConstructorError = true; });
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).click();
+    await page.waitForFunction(() => window.fixtureConstructorThrown === true);
+    await dialog.getByRole('alert').filter({ hasText: 'Mikrofonni ishga tushirib bo‘lmadi' }).waitFor();
+    await dialog.getByRole('button', { name: 'Suhbatni boshlash' }).waitFor();
+    await dialog.getByRole('button', { name: 'Suhbatni yopish' }).click();
     console.log('PASS leaving EduBek chat cancels a pending AI request');
     console.log('PASS leaving EduBek chat releases a synthetic microphone stream');
     console.log('PASS manual chat playback without automatic voice and cancellation on conversation open');
     console.log('PASS mock STT/AI/TTS: idle, active playback, abort, motion cleanup');
+    console.log('PASS network and start-up speech recognition errors return to a retryable idle state');
   } finally { await context.close(); }
 }
 
@@ -453,6 +484,10 @@ async function navigation(browser) {
   try {
     if (process.env.VISION_CASE === 'mock') {
       await mockAutosave(browser);
+      return;
+    }
+    if (process.env.VISION_CASE === 'voice') {
+      await voice(browser);
       return;
     }
     await navigation(browser);

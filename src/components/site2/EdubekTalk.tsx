@@ -103,7 +103,14 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
     if (!SR || !activeRef.current) return;
     stopBargeWatch();
     stopListening();
-    const rec = new SR();
+    let rec: any;
+    try { rec = new SR(); } catch {
+      setNote('Mikrofonni ishga tushirib bo‘lmadi. Ruxsatni tekshirib, qayta urinib ko‘ring.');
+      activeRef.current = false;
+      setActive(false);
+      go('idle');
+      return;
+    }
     rec.lang = langRef.current;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -154,12 +161,20 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
     };
     rec.onerror = (e: any) => {
       if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        stopListening();
         setNote('Mikrofonga ruxsat berilmadi. Brauzer sozlamalarida ruxsat bering.');
         activeRef.current = false;
         setActive(false);
         go('idle');
       } else if (e?.error === 'audio-capture') {
+        stopListening();
         setNote('Mikrofon topilmadi. Mikrofonni ulab, qayta urinib ko‘ring.');
+        activeRef.current = false;
+        setActive(false);
+        go('idle');
+      } else if (e?.error === 'network') {
+        stopListening();
+        setNote('Ovozni tanish xizmati bilan bog‘lanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.');
         activeRef.current = false;
         setActive(false);
         go('idle');
@@ -174,7 +189,11 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
     try {
       rec.start();
     } catch {
-      /* already started */
+      stopListening();
+      setNote('Mikrofonni ishga tushirib bo‘lmadi. Ruxsatni tekshirib, qayta urinib ko‘ring.');
+      activeRef.current = false;
+      setActive(false);
+      go('idle');
     }
   }, [SR, stopListening, stopBargeWatch]);
 
@@ -306,7 +325,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
       const { sentences, next } = takeSentences(soFar, spokenTo);
       spokenTo = next;
       sentences.forEach(push);
-    }, request.signal).finally(() => {
+    }, request.signal).catch((): TalkResult => ({ ok: false, message: 'Javob olinmadi. Internetni tekshirib, qayta urinib ko‘ring.' })).finally(() => {
       if (requestRef.current === request) requestRef.current = null;
     });
     if (turnIdRef.current !== id) return;
