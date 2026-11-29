@@ -131,12 +131,28 @@ export function publicUser<T extends Partial<User>>(user: T | null | undefined):
   return rest;
 }
 
-const PRIVATE_USER_FIELDS = ['password', 'email', 'phone', 'additionalPhone', 'telegramUsername', 'balance', 'region'] as const;
-
 function stripOtherUser(u: User): User {
-  const copy: any = { ...u };
-  for (const f of PRIVATE_USER_FIELDS) delete copy[f];
-  return copy;
+  // Only leaderboard fields leave the server for other learners. New User
+  // fields stay private by default rather than relying on a growing denylist.
+  return {
+    id: u.id,
+    name: u.name,
+    surname: u.surname,
+    role: u.role,
+    vipTier: u.vipTier,
+    track: u.track,
+    avatar: u.avatar,
+    avatarFrame: u.avatarFrame,
+    rankTitle: u.rankTitle,
+    nameColor: u.nameColor,
+    customTitle: u.customTitle,
+    xp: u.xp,
+    points: u.points,
+    streakDays: u.streakDays,
+    registeredAt: u.registeredAt,
+    isBlocked: u.isBlocked,
+    completedLessonCount: u.completedLessons?.length || 0
+  } as User;
 }
 
 export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): AppDatabase {

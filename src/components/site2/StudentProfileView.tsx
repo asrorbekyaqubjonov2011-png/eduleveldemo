@@ -398,8 +398,13 @@ const LookScreen: React.FC = () => {
         ))}
       </Group>
       <Group title="Harakat va tezlik">
-        <button type="button" onClick={() => { const next = motionReduced ? 'full' : 'reduced'; try { if (next === 'reduced') localStorage.setItem('edulevel_motion', 'reduced'); else localStorage.removeItem('edulevel_motion'); } catch { /* storage blocked */ } setMotionReduced(next === 'reduced'); }} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left">
-          <span className="flex-1"><span className="block text-[14.5px] font-semibold text-ink dark:text-white">Kam harakat</span><span className="block text-[12px] text-ink-muted dark:text-stone-400">Bezak animatsiyalar to‘xtaydi (sahifa yangilanganda to‘liq amal qiladi)</span></span>
+        <button type="button" onClick={() => {
+          const reduced = !motionReduced;
+          try { if (reduced) localStorage.setItem('edulevel_motion', 'reduced'); else localStorage.removeItem('edulevel_motion'); } catch { /* storage blocked */ }
+          setMotionReduced(reduced);
+          window.dispatchEvent(new CustomEvent('edulevel:motion-preference', { detail: { reduced } }));
+        }} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left">
+          <span className="flex-1"><span className="block text-[14.5px] font-semibold text-ink dark:text-white">Kam harakat</span><span className="block text-[12px] text-ink-muted dark:text-stone-400">Sahifa effektlari darhol to‘xtaydi</span></span>
           <span role="switch" aria-checked={motionReduced} className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${motionReduced ? 'bg-gradient-to-r from-[#ffa149] to-[#f2650f]' : 'bg-ink/15'}`}><span className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${motionReduced ? 'translate-x-5' : ''}`} /></span>
         </button>
         <div className="px-4 py-3.5">

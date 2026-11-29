@@ -25,6 +25,16 @@ for (const role of ['student', 'other']) {
   const email = randomUUID() + '@test.local';
   await request(role, 'POST', 'auth/register', { name: 'Test', surname: 'Fixture', email, identifier: email, password: 'OnlyFixture123!' });
 }
+const otherId = (await request('other', 'GET', 'auth/me')).user.id;
+const studentId = (await request('student', 'GET', 'auth/me')).user.id;
+const privateProjection = (await request('student', 'GET', 'db/all')).data;
+const otherVisible = privateProjection.users.find((u) => u.id === otherId);
+assert.equal(otherVisible.completedLessonCount, 0);
+for (const field of ['phone', 'email', 'balance', 'completedLessons', 'readBookIds', 'lastActiveDate', 'muteReason', 'banReason', 'purchasedItemIds']) {
+  assert.equal(Object.hasOwn(otherVisible, field), false, `other learner exposed ${field}`);
+}
+assert.equal(Object.hasOwn(privateProjection.users.find((u) => u.id === studentId), 'email'), true);
+console.log('PASS other learner projection contains leaderboard fields only; own profile stays complete');
 
 const title = 'Library fixture ' + randomUUID();
 const { url } = await request('owner', 'POST', 'upload', { kind: 'pdf', imageBase64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'), filename: 'fixture.pdf' });

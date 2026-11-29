@@ -1,6 +1,6 @@
 # Release mezonlari
 
-- Target. PR #1 va routing fingerprint mavjud. Production Render boshqaruv panelida service ID, branch va commit kerak.
+- Target. PR #1 va routing fingerprint mavjud. Ulangan Render workspace faqat `srv-dc4k2anf3r2c73bm1350` demo xizmatini ko‘rsatadi (`main`, autoDeploy `yes`); `edulevel.uz` production xizmati unga tengligi tasdiqlanmagan. Production service ID, branch va deploy commit kerak.
 - Kod. Lokal build o‘tdi. Joriy branch workflow natijalari test hisobotida.
 - Funksiya. Mavjud lokal oqimlar o‘tdi. Haqiqiy integratsiyalar, WebKit va o‘quv bo‘limlarining to‘liq ssenariylari ochiq.
 - Data. Production data va schema ga yozish bajarilmadi. Supabase backup va restore rehearsal dalili kerak. Kutubxonaning oldingi tashqi URLlari saqlandi.

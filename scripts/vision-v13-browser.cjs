@@ -359,8 +359,44 @@ async function motion(browser) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByText(experience + '+ yil', { exact: true }).waitFor({ state: 'visible' });
     assert.equal(await counter.textContent(), experience + '+ yil');
+    await page.waitForFunction(() => document.documentElement.classList.contains('motion-off'));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('motion-off'));
+    await page.evaluate(() => {
+      localStorage.setItem('edulevel_motion', 'reduced');
+      window.dispatchEvent(new CustomEvent('edulevel:motion-preference', { detail: { reduced: true } }));
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains('motion-off'));
     console.log('PASS changing reduced motion renders the final count');
   } finally { await context.close(); }
+  const quiet = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await quiet.newPage();
+    await page.goto(base.href);
+    const reveal = page.locator('section[id] [data-reveal][data-in]').first();
+    await reveal.waitFor();
+    assert.equal(await reveal.evaluate((el) => getComputedStyle(el).opacity), '1');
+    assert.equal(await reveal.evaluate((el) => el.getAnimations().length), 0, 'reduced motion must not delay content with scripted reveal animations');
+    const email = 'reduced-board-' + randomUUID() + '@test.local';
+    const registered = await quiet.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Board', surname: 'Fixture', email, identifier: email, password: 'BoardFixture-123!' },
+    });
+    assert.equal(registered.status(), 200);
+    const board = await quiet.newPage();
+    await board.goto(new URL('/#/student', base).href);
+    await board.locator('main > div.lg\\:hidden > button').click();
+    await board.getByRole('button', { name: 'Reyting', exact: true }).click();
+    await board.waitForFunction(() => {
+      const rows = document.querySelectorAll('section ol li');
+      return rows.length > 2 && rows[2].hasAttribute('data-in');
+    });
+    const row = board.locator('section ol li').nth(2);
+    assert.equal(await row.evaluate((el) => getComputedStyle(el).opacity), '1');
+    assert.equal(await row.evaluate((el) => el.getAnimations().length), 0);
+    assert.equal(await board.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(board, 'v13-reduced-leaderboard-390');
+    console.log('PASS reduced-motion content appears without reveal animation or stagger');
+  } finally { await quiet.close(); }
 }
 
 async function navigation(browser) {
@@ -537,6 +573,10 @@ async function teacherProfile(browser) {
     }
     if (process.env.VISION_CASE === 'teacher') {
       await teacherProfile(browser);
+      return;
+    }
+    if (process.env.VISION_CASE === 'motion') {
+      await motion(browser);
       return;
     }
     await navigation(browser);

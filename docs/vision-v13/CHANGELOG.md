@@ -19,3 +19,5 @@
 - EduBek ovozli suhbatida STT network, qurilma va constructor/start xatolari recognition’ni yopib, tushunarli xabar bilan qayta boshlashga tayyor idle holatiga qaytadi. Kutmagan turn xatosi ham javobsiz loading’da qolmaydi.
 - Owner Panel ustoz profili rasmi endi tekshirilgan upload API orqali saqlanadigan URL oladi. Server rad etgan saqlash forma va AppContext’da muvaffaqiyat sifatida ko‘rsatilmaydi; `0` statistika qiymatlari saqlanadi. FileReader xatosi va yuklash holati foydalanuvchiga ko‘rsatiladi.
 - Published Listening mashqining transkripti `db/all` katalogida javob topshirishdan oldin oshkor bo‘lishi tuzatildi. Endi u faqat o‘sha o‘quvchining urinishidan so‘ng ko‘rinadi; owner ko‘rishi saqlandi.
+- Boshqa o‘quvchilarning `db/all` profili endi faqat reyting maydonlari bilan proyeksiya qilinadi. Telefon/email, balans, dars IDlari, moderatsiya va xarid tarixi chiqarilmaydi; dars soni alohida hisob sifatida beriladi. O‘z profilini to‘liq o‘qish va Owner ko‘rinishi saqlandi.
+- Reduced-motion rejimida scroll reveal bandlari yashirin navbatda kutmaydi. Profil tanlovi va OS media o‘zgarishi sahifani yangilamasdan qo‘llanadi; faol animatsiyalar yopiladi.

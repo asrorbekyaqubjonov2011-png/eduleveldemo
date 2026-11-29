@@ -55,6 +55,8 @@ export interface User {
   banReason?: string;
   registeredAt: string;
   completedLessons: string[]; // lesson IDs
+  /** Public leaderboard count for other students; their lesson IDs stay private. */
+  completedLessonCount?: number;
   lastActiveDate?: string; // YYYY-MM-DD (Tashkent) — drives the streak
   lastDailyQuestDate?: string; // YYYY-MM-DD — daily reward claimed
   completedPackIds?: string[]; // thematic quiz packs already rewarded
