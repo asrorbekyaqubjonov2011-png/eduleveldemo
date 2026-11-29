@@ -18,3 +18,4 @@
 - General English Listening, Mock va lug‘at kartochkalari izolyatsiyalangan fixture/API testiga qo‘shildi: track ruxsati, transcript sirligi, autosave, resume, grading, SM-2 va boshqa o‘quvchidan izolyatsiya tekshiriladi.
 - EduBek ovozli suhbatida STT network, qurilma va constructor/start xatolari recognition’ni yopib, tushunarli xabar bilan qayta boshlashga tayyor idle holatiga qaytadi. Kutmagan turn xatosi ham javobsiz loading’da qolmaydi.
 - Owner Panel ustoz profili rasmi endi tekshirilgan upload API orqali saqlanadigan URL oladi. Server rad etgan saqlash forma va AppContext’da muvaffaqiyat sifatida ko‘rsatilmaydi; `0` statistika qiymatlari saqlanadi. FileReader xatosi va yuklash holati foydalanuvchiga ko‘rsatiladi.
+- Published Listening mashqining transkripti `db/all` katalogida javob topshirishdan oldin oshkor bo‘lishi tuzatildi. Endi u faqat o‘sha o‘quvchining urinishidan so‘ng ko‘rinadi; owner ko‘rishi saqlandi.

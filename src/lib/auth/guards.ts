@@ -159,11 +159,19 @@ export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): App
   }
 
   // Mashqlar: students see published exercises without answer keys or explanations;
-  // attempts are visible only to their owner. The owner sees everything.
+  // attempts are visible only to their owner. Listening transcripts stay hidden
+  // until that student has submitted an attempt. The owner sees everything.
   const ownerView = auth?.role === 'owner';
+  const attemptedExercises = new Set(
+    (db.exerciseAttempts || []).filter((a) => !!auth && a.userId === auth.userId).map((a) => a.exerciseId)
+  );
   out.exercises = (db.exercises || [])
     .filter((e) => ownerView || e.status === 'published')
-    .map((e) => (ownerView ? e : { ...e, questions: e.questions.map(({ correct, explanation, ...q }) => { void correct; void explanation; return q; }) }));
+    .map((e) => (ownerView ? e : {
+      ...e,
+      passage: e.skill === 'listening' && !attemptedExercises.has(e.id) ? '' : e.passage,
+      questions: e.questions.map(({ correct, explanation, ...q }) => { void correct; void explanation; return q; })
+    }));
   // Thematic packs: the answer key and explanations stay on the server (graded by /api/thematic-packs/grade).
   if (!ownerView) out.thematicQuizPacks = (db.thematicQuizPacks || []).map((p) => ({ ...p, questions: publicThematicQuestions(p.questions || []) }));
   out.news = (db.news || []).filter((n) => ownerView || n.published);

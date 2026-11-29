@@ -77,6 +77,27 @@ check('unknown exercise is rejected', r.status === 404);
 r = await call('POST', 'ai/generate-exercises', { sourceText: 'x'.repeat(60), skill: 'reading', level: 'B1' }, oc);
 check('AI generation reports missing key clearly', r.status === 503 && r.json.code === 'AI_NOT_CONFIGURED', r.json.message);
 
+const transcript = 'Private listening transcript ' + Date.now();
+const listening = await call('POST', 'exercises', {
+  skill: 'listening', level: 'B1', title: 'Listening transcript fixture', passage: transcript,
+  audioUrl: 'https://example.test/audio.mp3', status: 'published',
+  questions: [{ type: 'mcq', prompt: 'What was said?', options: ['One', 'Two'], correct: 0 }]
+}, oc);
+check('owner creates listening exercise', listening.status === 200);
+const listeningId = listening.json.exercise?.id;
+const other = await call('POST', 'auth/register', { name: 'Other', surname: 'Listener', identifier: `other-${Date.now()}@test.local`, password: 'studentpass1' });
+check('second student registers', other.status === 200 && !!other.cookie);
+const projectedListening = async (cookie) => (await call('GET', 'db/all', null, cookie)).json.data.exercises.find((e) => e.id === listeningId);
+check('owner sees original transcript', (await projectedListening(oc))?.passage === transcript);
+check('student cannot read transcript before submission', (await projectedListening(sc))?.passage === '');
+check('other student cannot read transcript before submission', (await projectedListening(other.cookie))?.passage === '');
+check('guest cannot read transcript', (await projectedListening(undefined))?.passage === '');
+const listened = await call('POST', 'exercises/submit', { exerciseId: listeningId, answers: { q1: 0 } }, sc);
+check('listening submission is graded', listened.status === 200 && listened.json.attempt?.score === 1);
+check('student can review transcript after submission', (await projectedListening(sc))?.passage === transcript);
+check('other student still cannot read transcript', (await projectedListening(other.cookie))?.passage === '');
+await call('DELETE', `exercises/${listeningId}`, null, oc);
+
 r = await call('DELETE', `exercises/${exId}`, null, oc);
 check('owner deletes the exercise', r.status === 200);
 db = await call('GET', 'db/all', null, sc);
