@@ -16,5 +16,5 @@ select 'listening_test', 'vision-listening-' || track,
       ))
     ))
   )
-from (values ('ielts'), ('cefr')) as fixtures(track)
+from (values ('ielts'), ('cefr'), ('general')) as fixtures(track)
 on conflict (kind, id) do nothing;

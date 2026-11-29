@@ -252,6 +252,7 @@ async function cacheIsolation(browser) {
     await page.goto(new URL('/#/admin', base).href);
     await page.getByRole('heading', { level: 1 }).first().waitFor();
     assert.equal(await page.getByRole('searchbox', { name: 'Owner bo‘limlarini qidirish' }).count(), 0);
+    await page.waitForFunction(() => localStorage.getItem('edulevel_current_user') === null && localStorage.getItem('edulevel_is_owner_auth') === null);
     const cache = await page.evaluate(() => localStorage.getItem('edulevel_db_cache'));
     assert.equal(await page.evaluate(() => localStorage.getItem('edulevel_current_user')), null);
     assert.equal(await page.evaluate(() => localStorage.getItem('edulevel_is_owner_auth')), null);

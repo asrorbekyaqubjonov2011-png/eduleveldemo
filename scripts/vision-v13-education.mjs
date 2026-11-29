@@ -125,7 +125,7 @@ for (const track of ['ielts', 'cefr', 'general']) {
   }
 }
 
-for (const [track, role, otherTrack] of [['ielts', 'student', 'cefr'], ['cefr', 'cefr', 'student']]) {
+for (const [track, role, otherTrack] of [['ielts', 'student', 'cefr'], ['cefr', 'cefr', 'student'], ['general', 'general', 'student']]) {
   const testId = 'vision-listening-' + track;
   const { data } = await request(role, 'GET', 'db/all');
   const listening = data.listeningTests.find(row => row.id === testId);
@@ -148,6 +148,49 @@ for (const [track, role, otherTrack] of [['ielts', 'student', 'cefr'], ['cefr', 
   assert.equal(submitted.review[0].correctAnswerIndex, 0);
   console.log('PASS ' + track + ' Listening transcript, track permission, resume and grading');
 }
+
+const { test: generalMock } = await request('owner', 'POST', 'tests', {
+  title: 'General English mock fixture', track: 'general', type: 'mock', published: true, requiredVIP: 'free', durationMinutes: 4,
+});
+try {
+  const { question: mockQuestion } = await request('owner', 'POST', 'questions', {
+    testId: generalMock.id, prompt: 'My brother ___ English.', options: ['study', 'studies'], correctAnswerIndex: 1,
+  });
+  await request('student', 'POST', 'exams/start', { testId: generalMock.id }, 403);
+  const { session: generalSession } = await request('general', 'POST', 'exams/start', { testId: generalMock.id });
+  const generalAnswers = { [mockQuestion.id]: 1 };
+  await request('general', 'POST', 'exams/save', { testId: generalMock.id, sessionId: generalSession.id, answers: generalAnswers });
+  const resumed = await request('general', 'POST', 'exams/start', { testId: generalMock.id });
+  assert.deepEqual(resumed.session.answers, generalAnswers);
+  const graded = await request('general', 'POST', 'test-attempts', { testId: generalMock.id, sessionId: generalSession.id, answers: generalAnswers });
+  assert.equal(graded.result.correctCount, 1);
+  assert.equal(graded.review[0].correctAnswerIndex, 1);
+  console.log('PASS general Mock track permission, autosave, resume and grading');
+} finally {
+  await request('owner', 'DELETE', 'tests/' + generalMock.id);
+}
+
+const { card: generalCard } = await request('general', 'POST', 'flashcards', {
+  englishWord: 'reliable', meaningUz: 'ishonchli', level: 'B2', exampleEn: 'This is a reliable source.',
+});
+try {
+  assert.equal(generalCard.englishWord, 'reliable');
+  const otherCards = (await request('student', 'GET', 'db/all')).data.flashcards;
+  assert.equal(otherCards.some((card) => card.id === generalCard.id), false);
+  await request('student', 'PUT', 'flashcards/' + generalCard.id, { grade: 5 }, 403);
+  await request('general', 'PUT', 'flashcards/' + generalCard.id, { grade: 8 }, 400);
+  const reviewed = await request('general', 'PUT', 'flashcards/' + generalCard.id, { grade: 5 });
+  assert.equal(reviewed.card.repetitionCount, 1);
+  assert.ok(Date.parse(reviewed.card.nextReviewDate) > Date.now());
+  const edited = await request('general', 'PUT', 'flashcards/' + generalCard.id, { meaningUz: 'ishonchli, puxta' });
+  assert.equal(edited.card.meaningUz, 'ishonchli, puxta');
+  const mine = (await request('general', 'GET', 'db/all')).data.flashcards;
+  assert.equal(mine.find((card) => card.id === generalCard.id)?.meaningUz, 'ishonchli, puxta');
+  console.log('PASS general vocabulary card isolation, spaced review, validation and edit');
+} finally {
+  await request('general', 'DELETE', 'flashcards/' + generalCard.id);
+}
+assert.equal((await request('general', 'GET', 'db/all')).data.flashcards.some((card) => card.id === generalCard.id), false);
 
 // CI intentionally has no AI credentials. The UI can distinguish unavailable service from a saved grade.
 for (const [route, input, records] of [
