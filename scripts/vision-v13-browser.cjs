@@ -160,7 +160,10 @@ async function mockAutosave(browser) {
     await page.getByText(title, { exact: true }).waitFor();
     await page.getByText(title, { exact: true }).locator('..').locator('..').getByRole('button', { name: 'Boshlash' }).click();
     await page.getByRole('checkbox').check();
+    const startResponse = page.waitForResponse(response => response.url().endsWith('/api/exams/start'));
     await page.getByRole('button', { name: 'Imtihonni boshlash' }).click();
+    const startResult = await startResponse;
+    assert.equal(startResult.status(), 200, await startResult.text());
     const radios = page.getByRole('radiogroup', { name: '1-savol javoblari' }).getByRole('radio');
     await radios.first().waitFor();
     let releaseFirst;
@@ -188,14 +191,18 @@ async function mockAutosave(browser) {
     await page.waitForFunction(() => document.body.textContent.includes('Saqlandi'));
     assert.equal(saves, 2);
     const resumed = await student.request.post(new URL('/api/exams/start', base).href, { data: { testId } });
-    assert.equal((await resumed.json()).session.answers[questionId], 1);
+    const resumedBody = await resumed.json();
+    assert.equal(resumed.status(), 200, resumedBody.message);
+    assert.equal(resumedBody.session.answers[questionId], 1);
     failNext = true;
     await radios.first().click();
     await page.getByText('Saqlanmadi', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Qayta urinish' }).click();
     await page.getByText('Saqlandi', { exact: true }).waitFor();
     const retried = await student.request.post(new URL('/api/exams/start', base).href, { data: { testId } });
-    assert.equal((await retried.json()).session.answers[questionId], 0);
+    const retriedBody = await retried.json();
+    assert.equal(retried.status(), 200, retriedBody.message);
+    assert.equal(retriedBody.session.answers[questionId], 0);
     await shot(page, 'v13-mock-autosave-390');
     await page.setViewportSize({ width: 320, height: 720 });
     assert.equal(await page.getByRole('button', { name: 'Topshirish', exact: true }).evaluate(el => {
@@ -203,7 +210,17 @@ async function mockAutosave(browser) {
       return rect.left >= 0 && rect.right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth;
     }), true);
     await shot(page, 'v13-mock-autosave-320');
-    console.log('PASS Mock autosave keeps the latest answer after a delayed request and retries an outage on mobile');
+    await page.evaluate(() => {
+      for (const method of ['getItem', 'setItem']) {
+        Object.defineProperty(Storage.prototype, method, { configurable: true, value() { throw new DOMException('Storage disabled', 'SecurityError'); } });
+      }
+    });
+    await page.getByRole('button', { name: 'Chiqish', exact: true }).click();
+    await page.getByText(title, { exact: true }).locator('..').locator('..').getByRole('button', { name: 'Boshlash' }).click();
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Imtihonni boshlash' }).click();
+    assert.equal(await page.getByRole('radiogroup', { name: '1-savol javoblari' }).getByRole('radio').first().getAttribute('aria-checked'), 'true');
+    console.log('PASS Mock autosave orders delayed requests, retries an outage and resumes without browser storage');
   } finally {
     if (testId) await owner.request.delete(new URL('/api/tests/' + testId, base).href);
     await student.close();
@@ -434,6 +451,10 @@ async function navigation(browser) {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
   try {
+    if (process.env.VISION_CASE === 'mock') {
+      await mockAutosave(browser);
+      return;
+    }
     await navigation(browser);
     await motion(browser);
     await miniApp(browser);
@@ -442,4 +463,4 @@ async function navigation(browser) {
     await blockedStorage(browser);
     await cacheIsolation(browser);
   } finally { await browser.close(); }
-})().catch((error) => { console.error(error.message); process.exitCode = 1; });
+})().catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
