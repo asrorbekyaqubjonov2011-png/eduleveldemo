@@ -99,6 +99,7 @@ export const EdubekDock: React.FC = () => {
   };
 
   useEffect(() => {
+    const pendingTimers = timers.current;
     try {
       if (localStorage.getItem('edubek_voice') === '1') setVoice(true);
     } catch {
@@ -126,7 +127,7 @@ export const EdubekDock: React.FC = () => {
       }, 12500);
     }
     return () => {
-      timers.current.forEach((t) => window.clearTimeout(t));
+      pendingTimers.forEach((t) => window.clearTimeout(t));
       if (canSpeak) window.speechSynthesis.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

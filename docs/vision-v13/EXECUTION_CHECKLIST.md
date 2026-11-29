@@ -22,8 +22,8 @@
 | 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash va serverda kontentni cheklash | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |
 | 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi | Haqiqiy YouTube va video playback |
 | 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori va manual balansdagi stale update sinovlari | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
-| 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, session va owner logout | Google OAuth, Telegram account link va barcha profil amallari |
-| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi, logout va barcha tablarning viewport tasvirlari | Barcha boshqaruv amallari |
+| 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish | Google OAuth, Telegram account link va barcha profil amallari |
+| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi, logout, viewport tasvirlari, server sessiyasiz kirishni taqiqlash va barqaror auto-refresh | Barcha boshqaruv amallari |
 | 23 | Telegram bot | BLOCKED | 20 Telegram fake API tekshiruvi, jumladan sayt bilan parallel depozit tasdiqlash | BotFather, haqiqiy opt-in chat va webhook |
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
 | 25 | Supabase | INVENTORIED | 6 migration lokal, production read-only agregat | Production backup/restore va DB connection target |

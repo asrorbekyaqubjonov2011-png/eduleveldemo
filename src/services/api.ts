@@ -39,8 +39,9 @@ class ApiService {
 
   async logout() {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {}
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      return response.ok;
+    } catch { return false; }
   }
 
   async googleLogin(data: { email: string; name?: string; avatar?: string; uid?: string; idToken?: string; track?: string }) {

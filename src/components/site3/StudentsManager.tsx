@@ -126,7 +126,7 @@ export const StudentsManager: React.FC = () => {
       refreshDb();
     }, 4000);
     return () => clearInterval(interval);
-  }, []);
+  }, [refreshDb]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);

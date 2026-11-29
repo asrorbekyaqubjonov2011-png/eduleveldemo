@@ -79,7 +79,7 @@ export const Site3Owner: React.FC = () => {
       refreshDb();
     }, 4000);
     return () => clearInterval(interval);
-  }, []);
+  }, [refreshDb]);
 
   const pendingDepositsCount = (db.depositTransactions || []).filter((t) => t.status === 'pending').length;
   const nonOwnerUsersCount = (db.users || []).filter((u) => u.role === 'student' || (u as any).role !== 'owner').length;

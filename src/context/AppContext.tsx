@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import {
   AppDatabase,
   User,
@@ -201,7 +201,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const saved = localStorage.getItem('edulevel_db_cache');
         const parsed = saved ? JSON.parse(saved) : null;
-        if (parsed && parsed.courses && parsed.teacherProfile && parsed.siteSections) return parsed as AppDatabase;
+        if (parsed?.kind === 'public-db-v1' && parsed.data?.courses && parsed.data?.teacherProfile && parsed.data?.siteSections) {
+          return parsed.data as AppDatabase;
+        }
+        if (saved) localStorage.removeItem('edulevel_db_cache');
       } catch {}
     }
     return EMPTY_DB;
@@ -235,40 +238,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const [currentUser, setCurrentUserState] = useState<User | null>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('edulevel_current_user');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return null;
-  });
+  const [currentUser, setCurrentUserState] = useState<User | null>(null);
 
-  const setCurrentUser = (user: User | null) => {
-    setCurrentUserState(user);
-    if (typeof window !== 'undefined') {
-      if (user) {
-        localStorage.setItem('edulevel_current_user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('edulevel_current_user');
-      }
-    }
-  };
+  const setCurrentUser = useCallback((user: React.SetStateAction<User | null>) => setCurrentUserState(user), []);
+  useEffect(() => {
+    // The httpOnly cookie and /auth/me restore identity. Do not retain personal
+    // profile data or balances in browser storage after the page closes.
+    try { localStorage.removeItem('edulevel_current_user'); } catch {}
+  }, []);
 
-  const [isOwnerAuth, setIsOwnerAuthState] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('edulevel_is_owner_auth') === 'true';
-    }
-    return false;
-  });
+  // Only the server session can grant owner access; localStorage is never proof of it.
+  const [isOwnerAuth, setIsOwnerAuthState] = useState(false);
+  const [publicSessionConfirmed, setPublicSessionConfirmed] = useState(false);
 
   const setIsOwnerAuth = (val: boolean) => {
     setIsOwnerAuthState(val);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('edulevel_is_owner_auth', val ? 'true' : 'false');
+      try { localStorage.removeItem('edulevel_is_owner_auth'); } catch { /* server session remains authoritative */ }
     }
   };
 
@@ -300,7 +286,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync theme
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('theme_preference') as 'light' | 'dark' | null;
+      let saved: 'light' | 'dark' | null = null;
+      try { saved = localStorage.getItem('theme_preference') as 'light' | 'dark' | null; } catch {}
       if (saved) {
         setTheme(saved);
         if (saved === 'dark') document.documentElement.classList.add('dark');
@@ -319,36 +306,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         document.documentElement.classList.remove('dark');
       }
-      localStorage.setItem('theme_preference', next);
+      try { localStorage.setItem('theme_preference', next); } catch {}
       return next;
     });
   };
 
-  // Cache changes to localStorage
+  // Persist only guest projections. Owner snapshots contain unpublished answer
+  // keys and student profiles contain personal data; old unscoped caches are ignored.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('edulevel_db_cache', JSON.stringify(db));
-    }
-  }, [db]);
+    if (!publicSessionConfirmed || !dbReady || currentUser || isOwnerAuth || db.ownerUsername ||
+        db.users?.some((user) => user.email || user.phone || user.balance)) return;
+    try { localStorage.setItem('edulevel_db_cache', JSON.stringify({ kind: 'public-db-v1', data: db })); } catch {}
+  }, [db, dbReady, currentUser, isOwnerAuth, publicSessionConfirmed]);
 
-  const refreshDb = async () => {
+  const refreshDb = useCallback(async () => {
     try {
       const data = await api.fetchAllDb();
       if (data && data.courses) {
         setDb((prev) => ({ ...prev, ...data }));
         setDbReady(true);
         setDbError(null);
-        if (currentUser && currentUser.role === 'student') {
-          const fresh = data.users.find((u) => u.id === currentUser.id);
-          if (fresh) setCurrentUser(fresh);
-        }
+        setCurrentUser((previous) => previous?.role === 'student'
+          ? data.users.find((user) => user.id === previous.id) || previous
+          : previous);
       }
     } catch (e) {
       setDbError((e as Error)?.message || 'Server bilan aloqa yo‘q');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     // Sync client auth state with the server session (httpOnly cookie).
@@ -356,20 +343,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .getSession()
       .then((res: any) => {
         if (res?.authenticated && res.role === 'owner') {
+          setPublicSessionConfirmed(false);
           setIsOwnerAuth(true);
         } else if (res?.authenticated && res.role === 'student' && res.user) {
+          setPublicSessionConfirmed(false);
           setIsOwnerAuth(false);
           setCurrentUser(res.user);
         } else {
           setIsOwnerAuth(false);
           setCurrentUser(null);
+          setPublicSessionConfirmed(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setPublicSessionConfirmed(false);
+        setIsOwnerAuth(false);
+        setCurrentUser(null);
+      });
     // The database request does not depend on the session answer (the server reads the cookie
     // itself), so both run at once instead of one after the other.
     refreshDb();
-  }, []);
+  }, [refreshDb, setCurrentUser]);
 
 
 
@@ -452,13 +446,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return res;
   };
 
-  const logout = () => {
-    api.logout();
+  const logout = async () => {
+    if (!await api.logout()) {
+      window.alert('Chiqib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.');
+      return;
+    }
     setCurrentUser(null);
     setIsOwnerAuth(false);
+    setPublicSessionConfirmed(false);
+    setDb(EMPTY_DB);
+    setDbReady(false);
     setActiveSite('site1_open');
     setActiveCourseId(null);
     setActiveTestId(null);
+    void refreshDb().finally(() => setPublicSessionConfirmed(true));
   };
 
   const toggleLessonCompletion = async (lessonId: string) => {

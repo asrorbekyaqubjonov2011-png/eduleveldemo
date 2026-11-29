@@ -211,6 +211,56 @@ async function mockAutosave(browser) {
   }
 }
 
+async function blockedStorage(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const email = 'blocked-storage-' + randomUUID() + '@test.local';
+    const signup = await context.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Storage', surname: 'Fixture', email, identifier: email, track: 'cefr', password: 'StorageFixture-123!' },
+    });
+    assert.equal(signup.status(), 200);
+    await context.addInitScript(() => {
+      for (const method of ['getItem', 'setItem', 'removeItem']) {
+        Object.defineProperty(Storage.prototype, method, { configurable: true, value() { throw new DOMException('Storage disabled', 'SecurityError'); } });
+      }
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(new URL('/#/student', base).href);
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    await page.getByText('Yangi vazifa yo‘q').waitFor();
+    await page.getByText('Hozircha dars yo‘q').waitFor();
+    assert.equal(await page.getByText('Hammasi bajarilgan').count(), 0);
+    assert.deepEqual(errors, []);
+    await shot(page, 'v13-student-blocked-storage-390');
+    console.log('PASS student dashboard renders with browser storage disabled');
+  } finally { await context.close(); }
+}
+
+async function cacheIsolation(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await context.addInitScript(() => {
+      localStorage.setItem('edulevel_current_user', JSON.stringify({ email: 'legacy-private@test.local' }));
+      localStorage.setItem('edulevel_is_owner_auth', 'true');
+      localStorage.setItem('edulevel_db_cache', JSON.stringify({
+        courses: [], teacherProfile: {}, siteSections: [], users: [{ email: 'legacy-private@test.local' }],
+      }));
+    });
+    const page = await context.newPage();
+    await page.goto(new URL('/#/admin', base).href);
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    assert.equal(await page.getByRole('searchbox', { name: 'Owner bo‘limlarini qidirish' }).count(), 0);
+    const cache = await page.evaluate(() => localStorage.getItem('edulevel_db_cache'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('edulevel_current_user')), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem('edulevel_is_owner_auth')), null);
+    assert.equal(cache?.includes('legacy-private@test.local') ?? false, false);
+    assert.equal(cache === null || JSON.parse(cache).kind === 'public-db-v1', true);
+    console.log('PASS forged owner cache cannot open Owner Panel; legacy personal data is discarded');
+  } finally { await context.close(); }
+}
+
 async function miniApp(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 768, height: 1024 } });
   try {
@@ -305,6 +355,8 @@ async function navigation(browser) {
     const ownerPage = await context.newPage();
     await ownerPage.setViewportSize({ width: 1440, height: 900 });
     await ownerPage.goto(new URL('/#/admin', base).href);
+    const cache = await ownerPage.evaluate(() => localStorage.getItem('edulevel_db_cache'));
+    assert.equal(cache === null || JSON.parse(cache).kind === 'public-db-v1', true, 'owner data is never stored as a browser snapshot');
     const filter = ownerPage.getByRole('searchbox', { name: 'Owner bo‘limlarini qidirish' });
     await filter.fill('SEO');
     await ownerPage.getByRole('button', { name: 'SEO sahifalar', exact: true }).click();
@@ -360,6 +412,14 @@ async function navigation(browser) {
     await ownerPage.setViewportSize({ width: 1440, height: 900 });
     console.log('PASS Owner stale balance is reported, refreshed, and retried successfully from mobile');
     const logOut = ownerPage.locator('aside').getByRole('button', { name: 'Chiqish', exact: true });
+    await ownerPage.route('**/api/auth/logout', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false}' }), { times: 1 });
+    const failedLogout = ownerPage.waitForEvent('dialog');
+    const failedLogoutClick = logOut.click();
+    const logoutWarning = await failedLogout;
+    assert.match(logoutWarning.message(), /Chiqib bo‘lmadi/);
+    await logoutWarning.accept();
+    await failedLogoutClick;
+    await filter.waitFor();
     const response = ownerPage.waitForResponse((r) => r.url().endsWith('/api/auth/logout'));
     await logOut.click();
     assert.equal((await response).status(), 200);
@@ -378,5 +438,7 @@ async function navigation(browser) {
     await miniApp(browser);
     await voice(browser);
     await mockAutosave(browser);
+    await blockedStorage(browser);
+    await cacheIsolation(browser);
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error.message); process.exitCode = 1; });
