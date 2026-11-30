@@ -62,7 +62,8 @@ export const StudentProfileView: React.FC<{ onNavigateTab?: (tab: string) => voi
       const res = await api.uploadAsset(dataUrl, 'avatar.jpg');
       const url = res?.url || res?.imageUrl;
       if (!url) throw new Error(res?.message || 'Rasmni yuklab bo‘lmadi.');
-      await updateStudentProfile({ avatar: url } as Partial<User>);
+      const saved = await updateStudentProfile({ avatar: url } as Partial<User>);
+      if (!saved?.success) throw new Error(saved?.message || 'Rasm profilga saqlanmadi.');
     } catch (e) {
       setPhotoError((e as Error).message || 'Rasmni yuklab bo‘lmadi.');
     } finally {
@@ -189,11 +190,12 @@ const InfoScreen: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      await updateStudentProfile({ name: f.name.trim(), surname: f.surname.trim(), region: f.region.trim(), targetScore: f.targetScore.trim(), studyTimeDaily: f.studyTimeDaily.trim(), telegramUsername: f.telegramUsername.trim().replace(/^@/, '') } as Partial<User>);
+      const result = await updateStudentProfile({ name: f.name.trim(), surname: f.surname.trim(), region: f.region.trim(), targetScore: f.targetScore.trim(), studyTimeDaily: f.studyTimeDaily.trim(), telegramUsername: f.telegramUsername.trim().replace(/^@/, '') } as Partial<User>);
+      if (!result?.success) throw new Error(result?.message || 'Profil saqlanmadi.');
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
-    } catch {
-      setError('Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
     } finally {
       setBusy(false);
     }
@@ -270,10 +272,11 @@ const GoogleScreen: React.FC = () => {
     setBusy(true);
     setNote('');
     try {
-      await updateStudentProfile({ email: email.trim() } as Partial<User>);
+      const result = await updateStudentProfile({ email: email.trim() } as Partial<User>);
+      if (!result?.success) throw new Error(result?.message || 'E-mail saqlanmadi.');
       setNote('Saqlandi.');
-    } catch {
-      setNote('Saqlab bo‘lmadi.');
+    } catch (cause) {
+      setNote(cause instanceof Error ? cause.message : 'Saqlab bo‘lmadi.');
     } finally {
       setBusy(false);
     }

@@ -3696,19 +3696,44 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!canActOnUser(auth!, id)) return forbidden();
     const user = db.users.find((u) => u.id === id);
     if (!user) return NextResponse.json({ success: false, message: "O'quvchi topilmadi" }, { status: 404 });
-    if (name) user.name = name;
-    if (surname !== undefined) user.surname = surname;
-    if (phone) user.phone = phone;
-    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone;
-    if (email !== undefined) user.email = email;
-    if (telegramUsername !== undefined) user.telegramUsername = telegramUsername?.replace(/^@/, '');
-    if (region !== undefined) user.region = region;
+    const optionalText = (value: unknown, max: number) => value === undefined || (typeof value === 'string' && value.trim().length <= max);
+    if (!optionalText(name, 60) || (name !== undefined && !name.trim()) ||
+        !optionalText(surname, 60) || !optionalText(phone, 32) || !optionalText(additionalPhone, 32) ||
+        !optionalText(email, 160) || !optionalText(telegramUsername, 64) || !optionalText(region, 80) ||
+        !optionalText(targetScore, 80) || !optionalText(studyTimeDaily, 80)) {
+      return NextResponse.json({ success: false, message: 'Profil maydonlarini tekshiring.' }, { status: 400 });
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return NextResponse.json({ success: false, message: 'E-mail manzili noto‘g‘ri.' }, { status: 400 });
+    }
+    const cleanTelegram = typeof telegramUsername === 'string' ? telegramUsername.trim().replace(/^@/, '') : undefined;
+    if (cleanTelegram && !/^[A-Za-z0-9_]{5,32}$/.test(cleanTelegram)) {
+      return NextResponse.json({ success: false, message: 'Telegram username 5–32 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.' }, { status: 400 });
+    }
+    if (body.readBookIds !== undefined && (!Array.isArray(body.readBookIds) || body.readBookIds.length > 1000 || body.readBookIds.some((bookId: unknown) => typeof bookId !== 'string' || bookId.length > 100))) {
+      return NextResponse.json({ success: false, message: 'Kitoblar ro‘yxati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (body.avatar !== undefined && (typeof body.avatar !== 'string' || body.avatar.length >= 2048 || (body.avatar !== '' && !/^(https?:\/\/|\/)/i.test(body.avatar)))) {
+      return NextResponse.json({ success: false, message: 'Profil rasmi manzili noto‘g‘ri.' }, { status: 400 });
+    }
+    if (name !== undefined) user.name = name.trim();
+    if (surname !== undefined) user.surname = surname.trim();
+    if (phone !== undefined) user.phone = phone.trim();
+    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone.trim();
+    if (cleanEmail !== undefined) user.email = cleanEmail;
+    if (cleanTelegram !== undefined) user.telegramUsername = cleanTelegram;
+    if (region !== undefined) user.region = region.trim();
     // The learning track is chosen once at registration; only the owner can change it.
     if (track && auth!.role === 'owner' && ['ielts', 'cefr', 'general'].includes(track)) user.track = track;
-    if (targetScore) user.targetScore = targetScore;
-    if (studyTimeDaily) user.studyTimeDaily = studyTimeDaily;
-    if (Array.isArray(body.readBookIds)) user.readBookIds = body.readBookIds.map(String).slice(0, 1000);
-    if (typeof body.avatar === 'string' && body.avatar.length < 2048 && (body.avatar === '' || /^(https?:\/\/|\/)/i.test(body.avatar))) user.avatar = body.avatar;
+    if (targetScore !== undefined) user.targetScore = targetScore.trim();
+    if (studyTimeDaily !== undefined) user.studyTimeDaily = studyTimeDaily.trim();
+    if (body.readBookIds !== undefined) {
+      user.readBookIds = [...new Set(body.readBookIds as string[])];
+    }
+    if (body.avatar !== undefined) {
+      user.avatar = body.avatar;
+    }
     
     return NextResponse.json({ success: true, user: publicUser(user) });
   }

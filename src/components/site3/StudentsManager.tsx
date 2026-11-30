@@ -204,7 +204,9 @@ export const StudentsManager: React.FC = () => {
 
   const handleDelete = async (id: string, name: string) => {
     if (confirm(`${name} ni platformadan o‘chirmoqchimisiz?`)) {
-      await deleteStudent(id);
+      setActionError('');
+      const result = await deleteStudent(id).catch(() => null);
+      if (!result?.success) setActionError(result?.message || 'O‘quvchini o‘chirib bo‘lmadi.');
     }
   };
 
@@ -279,6 +281,9 @@ export const StudentsManager: React.FC = () => {
           </div>
         </Reveal>
       )}
+      {actionError && !editingStudent && !awardStudent ? (
+        <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>
+      ) : null}
 
       {/* ---------------------------------------------------------------- */}
       {/* METRICS                                                           */}

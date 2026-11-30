@@ -110,3 +110,5 @@ Site Builder: 218 unit test, TypeScript, ESLint 0 xato va production build lokal
 Owner mukofoti: `d6aa711` da TypeScript, 233 unit test, ESLint 0 xato va production build lokal o‘tdi; GitHub Verification va Integration workflow’lari yashil. Keyingi izolyatsiyalangan API ssenariysi student ruxsatini, XP/points/EduCoinning bir marta qo‘llanishini, stale retry 409 javobini va fixture qiymatlari tiklanishini tekshiradi.
 
 Owner tema/Telegram sozlamalari: noma’lum tema va mavjud bo‘lmagan bonus dars uchun 400 kontrakti, rad etilgan so‘rovdan keyin saqlangan konfiguratsiya o‘zgarmasligi `owner-forms-test.mjs` ga qo‘shildi. Klient faqat muvaffaqiyatli server javobidan keyin kontekstni yangilaydi.
+
+Student profil kontrakti: obyekt ko‘rinishidagi ism va noto‘g‘ri Telegram username 400 qaytarishi, rad etilgan kiritishdan keyin ism/username o‘zgarmasligi izolyatsiyalangan `owner-forms-test.mjs` ssenariysiga qo‘shildi. Profil UI server xabarini ko‘rsatadi.

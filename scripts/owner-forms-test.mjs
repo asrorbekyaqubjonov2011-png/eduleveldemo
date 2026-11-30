@@ -68,6 +68,10 @@ if (awardStudent) {
   check('repeated award with stale values is rejected', (await call(O, 'POST', '/api/owner/students/award', award)).s === 409);
   const restoreAward = await call(O, 'POST', '/api/owner/students/award', { id: awardStudent.id, xpDelta: -7, coinsDelta: -3, expectedXp: award.expectedXp + 7, expectedPoints: award.expectedPoints + 7, expectedCoins: award.expectedCoins + 3, reason: 'Fixture restore' });
   check('award fixture values restored', restoreAward.s === 200 && restoreAward.b.user?.xp === award.expectedXp && restoreAward.b.user?.points === award.expectedPoints && restoreAward.b.user?.coins === award.expectedCoins);
+  check('profile rejects object-valued name', (await call(S, 'POST', '/api/student/profile', { id: awardStudent.id, name: { injected: true } })).s === 400);
+  check('profile rejects malformed Telegram username', (await call(S, 'POST', '/api/student/profile', { id: awardStudent.id, telegramUsername: 'bad username!' })).s === 400);
+  const profileAfterReject = (await call(S, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
+  check('rejected profile input leaves identity unchanged', profileAfterReject?.name === awardStudent.name && profileAfterReject?.telegramUsername === awardStudent.telegramUsername);
 }
 
 // Site Builder must not delete News/Books and other rows that its editor hides.

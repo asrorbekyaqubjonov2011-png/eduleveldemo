@@ -13,7 +13,6 @@ import {
   VIPPlan,
   TeacherProfile,
   BackgroundThemeId,
-  DepositTransaction,
   TelegramBotSettings,
   DigitalBook,
   LiveStreamBroadcast,
@@ -370,22 +369,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const banStudentLevel1 = async (userId: string, days: number, reason: string) => {
     const bannedUntil = days > 0 ? new Date(Date.now() + days * 86400 * 1000).toISOString() : 'forever';
-    setDb(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true } : u)
-    }));
-    await api.updateStudentFull({ id: userId, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true });
+    const result = await api.updateStudentFull({ id: userId, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true });
     await refreshDb();
+    return result;
   };
 
 
   const unbanStudent = async (userId: string) => {
-    setDb(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined } : u)
-    }));
-    await api.updateStudentFull({ id: userId, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined });
+    const result = await api.updateStudentFull({ id: userId, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined });
     await refreshDb();
+    return result;
   };
 
   // Unified login
@@ -514,11 +507,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteCourse = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      courses: prev.courses.filter((c) => c.id !== id),
-      lessons: prev.lessons.filter((l) => l.courseId !== id)
-    }));
     const res = await api.deleteCourse(id);
     await refreshDb();
     return res;
@@ -537,10 +525,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteLesson = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      lessons: prev.lessons.filter((l) => l.id !== id)
-    }));
     const res = await api.deleteLesson(id);
     await refreshDb();
     return res;
@@ -559,11 +543,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteTest = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      tests: prev.tests.filter((t) => t.id !== id),
-      questions: prev.questions.filter((q) => q.testId !== id)
-    }));
     const res = await api.deleteTest(id);
     await refreshDb();
     return res;
@@ -577,20 +556,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       durationMinutes: readingTest.durationMinutes || 60,
       passages: readingTest.passages || []
     };
-    setDb((prev) => ({
-      ...prev,
-      readingTests: [newTest, ...(prev.readingTests || [])]
-    }));
     const res = await api.createReadingTest(newTest);
     await refreshDb();
     return res;
   };
 
   const deleteReadingTest = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      readingTests: (prev.readingTests || []).filter((t) => t.id !== id)
-    }));
     const res = await api.deleteReadingTest(id);
     await refreshDb();
     return res;
@@ -603,10 +574,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteQuestion = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      questions: prev.questions.filter((q) => q.id !== id)
-    }));
     const res = await api.deleteQuestion(id);
     await refreshDb();
     return res;
@@ -675,7 +642,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const claimDailyQuest = async () => economy({ action: 'daily_quest' });
 
   const updateShopItems = async (items: any[]) => {
-    setDb((prev) => ({ ...prev, shopItems: items }));
     const res = await api.updateShopItems(items);
     await refreshDb();
     return res;
@@ -694,7 +660,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateFaqs = async (faqs: any[]) => {
-    setDb((prev) => ({ ...prev, faqs }));
     const res = await api.updateFaqs(faqs);
     await refreshDb();
     return res;
@@ -747,11 +712,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteStudent = async (studentId: string) => {
-    setDb((prev) => ({
-      ...prev,
-      users: prev.users.filter((u) => u.id !== studentId)
-    }));
-    return await api.deleteStudent(studentId);
+    const result = await api.deleteStudent(studentId);
+    if (result?.success) await refreshDb();
+    return result;
   };
 
   const adjustStudentPointsAndCoins = async (
@@ -772,13 +735,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateStudentProfile = async (profileData: Partial<User>) => {
     if (!currentUser) return;
-    const updated = { ...currentUser, ...profileData };
-    setCurrentUser(updated);
-    setDb((prev) => ({
-      ...prev,
-      users: prev.users.map((u) => (u.id === currentUser.id ? updated : u))
-    }));
-    return await api.updateStudentProfile({ id: currentUser.id, ...profileData });
+    const result = await api.updateStudentProfile({ id: currentUser.id, ...profileData });
+    if (result?.success && result.user) {
+      setCurrentUser((previous) => previous ? { ...previous, ...result.user } : previous);
+      setDb((prev) => ({ ...prev, users: prev.users.map((user) => user.id === currentUser.id ? { ...user, ...result.user } : user) }));
+    }
+    return result;
   };
 
 
@@ -793,29 +755,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     if (!currentUser) return;
     const cleanTg = (telegramUsername || currentUser.telegramUsername || '').replace(/^@/, '');
-    const code = `DEP-${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const newTx: DepositTransaction = {
-      id: `dep-${Date.now()}`,
-      userId: currentUser.id,
-      userName: `${currentUser.name} ${currentUser.surname || ''}`.trim(),
-      userPhone: currentUser.phone,
-      telegramUsername: cleanTg,
-      amount: Number(amount),
-      status: 'pending',
-      method: method as any,
-      paymentCode: code,
-      receiptUrl: receiptUrl || '',
-      cardNumber: db.telegramBotSettings?.cardNumber || '',
-      note: note || `Depozit kodi: ${code}`,
-      createdAt: new Date().toISOString()
-    };
-
-    setDb((prev) => ({
-      ...prev,
-      depositTransactions: [newTx, ...(prev.depositTransactions || [])]
-    }));
-
     const res = await api.requestDeposit({
       userId: currentUser.id,
       userName: `${currentUser.name} ${currentUser.surname || ''}`.trim(),
