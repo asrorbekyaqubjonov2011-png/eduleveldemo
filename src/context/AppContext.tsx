@@ -374,7 +374,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const banStudentLevel1 = async (userId: string, days: number, reason: string) => {
     const bannedUntil = days > 0 ? new Date(Date.now() + days * 86400 * 1000).toISOString() : 'forever';
     const result = await api.updateStudentFull({ id: userId, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true });
-    await refreshDb();
+    if (result.success) await refreshDb();
     return result;
   };
 
@@ -493,62 +493,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       timeSpentSeconds: timeSpent,
       ...extra
     });
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   // Owner actions
   const createCourse = async (course: Partial<Course>) => {
     const res = await api.createCourse(course);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateCourse = async (id: string, course: Partial<Course>) => {
     const res = await api.updateCourse(id, course);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteCourse = async (id: string) => {
     const res = await api.deleteCourse(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createLesson = async (lesson: Partial<Lesson>) => {
     const res = await api.createLesson(lesson);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateLesson = async (id: string, lesson: Partial<Lesson>) => {
     const res = await api.updateLesson(id, lesson);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteLesson = async (id: string) => {
     const res = await api.deleteLesson(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createTest = async (test: Partial<Test>) => {
     const res = await api.createTest(test);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateTest = async (id: string, test: Partial<Test>) => {
     const res = await api.updateTest(id, test);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteTest = async (id: string) => {
     const res = await api.deleteTest(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -567,55 +567,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteReadingTest = async (id: string) => {
     const res = await api.deleteReadingTest(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createQuestion = async (q: Partial<Question>) => {
     const res = await api.createQuestion(q);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteQuestion = async (id: string) => {
     const res = await api.deleteQuestion(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createStudentResult = async (result: Partial<StudentResult>) => {
     const res = await api.createStudentResult(result);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateStudentResult = async (id: string, result: Partial<StudentResult>) => {
     const res = await api.updateStudentResult(id, result);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteStudentResult = async (id: string) => {
     const res = await api.deleteStudentResult(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateSiteSections = async (sections: SiteSection[]) => {
     const res = await api.updateSiteSections(sections);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateVIPPlans = async (plans: VIPPlan[]) => {
     const res = await api.updateVIPPlans(plans);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateStudentVIP = async (userId: string, vipTier: string, days: number) => {
     const res = await api.updateStudentVIP(userId, vipTier, days);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -659,31 +659,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const ownerReviews = async (body: Record<string, unknown>) => {
     const res = await api.ownerReviews(body);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateFaqs = async (faqs: any[]) => {
     const res = await api.updateFaqs(faqs);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const toggleStudentBlock = async (userId: string) => {
     const res = await api.toggleStudentBlock(userId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createSupportTicket = async (ticket: any) => {
     const res = await api.createSupportTicket(ticket);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const replySupportTicket = async (ticketId: string, reply: string) => {
     const res = await api.replySupportTicket(ticketId, reply);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -777,13 +777,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const approveDeposit = async (depositId: string) => {
     const res = await api.approveDeposit(depositId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const rejectDeposit = async (depositId: string) => {
     const res = await api.rejectDeposit(depositId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -828,13 +828,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createBook = async (book: Partial<DigitalBook>) => {
     const res = await api.createBook(book);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteBook = async (id: string) => {
     const res = await api.deleteBook(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -850,7 +850,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const broadcastLiveStream = async (isLive: boolean, title: string, telegramChannel: string, streamUrl: string) => {
     const res = await api.broadcastLiveStream({ isLive, title, telegramChannel, streamUrl });
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 

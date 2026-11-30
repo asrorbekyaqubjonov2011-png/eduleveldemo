@@ -5,6 +5,7 @@
 - Legacy Owner VIP endpointi noma’lum tarif, student bo‘lmagan ID va 1–3650 kundan tashqari muddatni mutatsiyadan oldin rad etadi; eski `days` va amaldagi `durationDays` klientlari bir xil tekshiriladi.
 - Raqamli kutubxona kitob yaratish endpointi endi kategoriya, daraja, track, VIP, sahifa soni, ichki sahifalar va matn chegaralarini tekshiradi; `javascript:`/protokol-relative kabi faol fayl havolalari saqlanmaydi.
 - Edu Coin do‘koni katalogi takroriy/noto‘g‘ri ID, narx, kategoriya, ko‘rinish va zararli fayl URLlarini butun katalog almashtirilishidan oldin rad etadi. Owner UI server tasdig‘isiz lokal katalogni o‘zgartirmaydi va saqlash xatosini ko‘rsatadi.
+- AppContext kurs, dars, test, savol, natija, Site Builder, VIP, review/FAQ, bloklash, support, depozit, kutubxona va live-stream mutatsiyalarida faqat `success` javobidan keyin global DB snapshotni yangilaydi; rad javobi foydalanuvchi formasini keraksiz qayta yuklamaydi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.
