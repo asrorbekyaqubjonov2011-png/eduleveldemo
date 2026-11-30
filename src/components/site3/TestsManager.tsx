@@ -196,14 +196,26 @@ export const TestsManager: React.FC = () => {
                     e.stopPropagation();
                     // Copy the test and all its questions as a draft, so a variant can be edited without touching the original.
                     const qs = db.questions.filter((q) => q.testId === test.id);
-                    const copy = await createTest({ ...test, id: undefined, title: `${test.title} (nusxa)`, published: false } as Partial<Test>);
+                    setMutationError('');
+                    const copy = await createTest({
+                      title: `${test.title} (nusxa)`, description: test.description, type: test.type,
+                      durationMinutes: test.durationMinutes, maxScore: test.maxScore, requiredVIP: test.requiredVIP,
+                      published: false, passingScore: test.passingScore, category: test.category, track: test.track
+                    });
                     const newId = copy?.test?.id || copy?.id;
-                    if (newId) {
-                      for (const q of qs) {
-                        await createQuestion({ testId: newId, prompt: q.prompt, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation || '', difficulty: q.difficulty || 'medium' });
-                      }
-                      setSelectedTestId(newId);
+                    if (!newId) {
+                      setMutationError(copy?.message || 'Test nusxasi yaratilmadi.');
+                      return;
                     }
+                    for (const q of qs) {
+                      const saved = await createQuestion({ testId: newId, prompt: q.prompt, mathFormula: q.mathFormula, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation || '', difficulty: q.difficulty || 'medium', points: q.points });
+                      if (!saved?.success) {
+                        await deleteTest(newId);
+                        setMutationError(`${saved?.message || 'Savol nusxalanmadi.'} Qisman yaratilgan test bekor qilindi.`);
+                        return;
+                      }
+                    }
+                    setSelectedTestId(newId);
                   }}
                   title="Nusxalash (qoralama sifatida)"
                   aria-label={`${test.title} testini nusxalash`}
