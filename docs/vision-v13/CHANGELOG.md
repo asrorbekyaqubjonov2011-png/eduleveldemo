@@ -18,6 +18,8 @@
 - Reading test katalogi track/vaqt, passage/paragraph/short-text/list, savol turi/raqami/variant/javob/evidence va takroriy IDlarni chuqur tekshiradi; duplicate yoki bo‘sh test yozilmaydi, missing delete 404 qaytaradi.
 - Owner AI test publish oqimi API javobidagi haqiqiy `test.id` dan foydalanadi, har bir savol natijasini tekshiradi, faqat yakunda bir marta snapshotni yangilaydi va oraliq xatoda Reading/Mock qisman yozuvlarini kompensatsion rollback qiladi.
 - AI Quick Mock va Owner test nusxalash oqimlari savol save natijalarini tekshiradi; qisman xatoda yangi testni o‘chirib rollback qiladi. Nusxalash immutable `id/createdAt/questionsCount` ni serverga qayta yubormaydi va formula/point maydonlarini saqlaydi.
+- CSV savol importi endi faqat aniq `success` javoblarini hisoblaydi, parallel so‘rov rad etilsa qolganlarini yo‘qotmaydi va qisman muvaffaqiyatda faqat saqlanmagan savollarni xavfsiz qayta urinish uchun maydonda qoldiradi. Muvaffaqiyatsiz unban, dars progressi yoki depozit so‘rovi snapshotni behuda yangilamaydi.
+- Kurs/dars paneli publish, delete va duplicate server javoblarini tekshiradi. Dars nusxasi immutable maydonlarni qayta yubormaydi; hujjatdan yaratilgan test darsga biriktirilmasa orphan test rollback qilinadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

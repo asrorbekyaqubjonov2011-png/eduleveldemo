@@ -262,7 +262,12 @@ export const CoursesManager: React.FC = () => {
                   onClick={async (e) => {
                     e.stopPropagation();
                     if (confirm(`"${course.title}" kursini rostdan ham o‘chirasizmi?`)) {
-                      await deleteCourse(course.id);
+                      setCourseError(null);
+                      const result = await deleteCourse(course.id);
+                      if (!result?.success) {
+                        setCourseError(result?.message || 'Kurs o‘chirilmadi.');
+                        return;
+                      }
                       const remaining = db.courses.filter(c => c.id !== course.id);
                       if (remaining.length > 0) {
                         setSelectedCourseId(remaining[0].id);
@@ -311,7 +316,11 @@ export const CoursesManager: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => updateCourse(activeCourse.id, { published: activeCourse.published === false })}
+                  onClick={async () => {
+                    setCourseError(null);
+                    const result = await updateCourse(activeCourse.id, { published: activeCourse.published === false });
+                    if (!result?.success) setCourseError(result?.message || 'Kurs nashr holati o‘zgarmadi.');
+                  }}
                   title="O‘quvchilarga ko‘rinishini almashtirish"
                 >
                   {activeCourse.published === false ? 'Qoralama — nashr qilish' : 'Nashrda — yashirish'}
@@ -325,7 +334,12 @@ export const CoursesManager: React.FC = () => {
                   className="border-red-500/25 px-3 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
                   onClick={async () => {
                     if (confirm('Ushbu kurs va uning barcha darslarini rostdan ham o‘chirasizmi?')) {
-                      await deleteCourse(activeCourse.id);
+                      setCourseError(null);
+                      const result = await deleteCourse(activeCourse.id);
+                      if (!result?.success) {
+                        setCourseError(result?.message || 'Kurs o‘chirilmadi.');
+                        return;
+                      }
                       const remaining = db.courses.filter(c => c.id !== activeCourse.id);
                       if (remaining.length > 0) {
                         setSelectedCourseId(remaining[0].id);
@@ -428,7 +442,32 @@ export const CoursesManager: React.FC = () => {
                           onClick={async () => {
                             // A copy goes to the end of the course as a draft, so the original stays untouched.
                             if (!activeCourse) return;
-                            await createLesson({ ...lesson, id: undefined, title: `${lesson.title} (nusxa)`, isPublished: false, courseId: activeCourse.id, moduleId: lesson.moduleId || activeCourse.modules[0]?.id || 'mod-1', orderIndex: activeLessons.length + 1 } as any);
+                            setCourseError(null);
+                            const result = await createLesson({
+                              courseId: activeCourse.id,
+                              moduleId: lesson.moduleId || activeCourse.modules[0]?.id || 'mod-1',
+                              title: `${lesson.title} (nusxa)`,
+                              description: lesson.description,
+                              videoUrl: lesson.videoUrl,
+                              durationMinutes: lesson.durationMinutes,
+                              pdfUrl: lesson.pdfUrl,
+                              notesMarkdown: lesson.notesMarkdown,
+                              mathFormula: lesson.mathFormula,
+                              orderIndex: activeLessons.length + 1,
+                              testId: lesson.testId,
+                              isDemo: false,
+                              lessonType: lesson.lessonType,
+                              requiredPassingPercent: lesson.requiredPassingPercent,
+                              track: lesson.track,
+                              isPublished: false,
+                              subtitleUrl: lesson.subtitleUrl,
+                              resources: lesson.resources,
+                              homework: lesson.homework,
+                              videoTiers: lesson.videoTiers,
+                              bunnyVideoId: lesson.bunnyVideoId,
+                              vocabularyKeywords: lesson.vocabularyKeywords
+                            });
+                            if (!result?.success) setCourseError(result?.message || 'Dars nusxalanmadi.');
                           }}
                           title="Darsni nusxalash (qoralama)"
                           aria-label={`${lesson.title} darsini nusxalash`}
@@ -438,7 +477,11 @@ export const CoursesManager: React.FC = () => {
                         </button>
                         <button onClick={() => moveLesson(idx, 1)} disabled={idx === activeLessons.length - 1} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Pastga" aria-label="Pastga">↓</button>
                         <button
-                          onClick={() => updateLesson(lesson.id, { isPublished: lesson.isPublished === false })}
+                          onClick={async () => {
+                            setCourseError(null);
+                            const result = await updateLesson(lesson.id, { isPublished: lesson.isPublished === false });
+                            if (!result?.success) setCourseError(result?.message || 'Dars nashr holati o‘zgarmadi.');
+                          }}
                           className="rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-ink-muted hover:bg-ink/[0.06] dark:text-stone-400 dark:hover:bg-white/10"
                         >
                           {lesson.isPublished === false ? 'Nashr' : 'Yashirish'}
@@ -452,7 +495,9 @@ export const CoursesManager: React.FC = () => {
                       <button
                         onClick={async () => {
                           if (confirm('Ushbu darsni o‘chirasizmi? Talabalarning to‘lov va imtihon yozuvlari saqlanib qoladi.')) {
-                            await deleteLesson(lesson.id);
+                            setCourseError(null);
+                            const result = await deleteLesson(lesson.id);
+                            if (!result?.success) setCourseError(result?.message || 'Dars o‘chirilmadi.');
                           }
                         }}
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-red-500/[0.08] hover:text-red-600 dark:text-stone-500"
@@ -806,8 +851,13 @@ export const CoursesManager: React.FC = () => {
                     <AiQuickMock
                       track={((activeCourse as { track?: string } | null)?.track || 'ielts') as 'cefr' | 'general' | 'ielts'}
                       onCreated={async (testId) => {
-                        await updateLesson(editingLessonId, { testId });
-                        await refreshDb();
+                        const result = await updateLesson(editingLessonId, { testId });
+                        if (!result?.success) {
+                          await api.deleteTest(testId).catch(() => undefined);
+                          await refreshDb();
+                          setQuizMsg(`${result?.message || 'Test darsga biriktirilmadi.'} Qisman yaratilgan test bekor qilindi.`);
+                          return;
+                        }
                         setQuizMsg('Dars testi hujjatdan yaratildi va darsga biriktirildi.');
                       }}
                     />

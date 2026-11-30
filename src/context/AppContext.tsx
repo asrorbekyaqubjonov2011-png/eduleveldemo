@@ -381,7 +381,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const unbanStudent = async (userId: string) => {
     const result = await api.updateStudentFull({ id: userId, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined });
-    await refreshDb();
+    if (result.success) await refreshDb();
     return result;
   };
 
@@ -464,9 +464,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.toggleLessonComplete(currentUser.id, lessonId);
       if (res.success) {
-        setCurrentUser({ ...currentUser, completedLessons: res.completedLessons, xp: res.xp });
+        setCurrentUser((previous) => previous ? { ...previous, completedLessons: res.completedLessons, xp: res.xp } : previous);
+        await refreshDb();
       }
-      await refreshDb();
     } catch (e) {
       console.error(e);
     }
@@ -771,7 +771,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       note
     });
 
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
