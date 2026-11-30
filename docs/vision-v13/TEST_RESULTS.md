@@ -118,3 +118,5 @@ Lint/performance: AppContext effect dependency va sinxron setState ogohlantirish
 Effect lifecycle: Owner AI/SEO/Environment/IndexNow yuklanishlari, Command Palette reset, EduBek voice tiklash va Levels animatsiyasi targeted TypeScript/ESLint tekshiruvidan 0 ogohlantirish bilan o‘tdi. Animatsiya timerlari unmount paytida bekor qilinadi.
 
 Student lifecycle/lint: Dashboard, Today Plan, Stats, flashcard Blitz, VIP handoff, FAQ sync va Mock flag hydration targeted TypeScript/ESLint tekshiruvidan o‘tdi. To‘liq ESLint: 0 xato, 41 ogohlantirish; qoidalar o‘chirilmagan.
+
+Placement/Level Test lifecycle: attempt/flag/fullscreen/clock/warning/deadline va Owner polling targeted TypeScript/ESLint tekshiruvidan 0 ogohlantirish bilan o‘tdi. To‘liq ESLint: 0 xato, 30 ogohlantirish; mavjud test assertionlari yoki lint qoidalari o‘chirilmagan.

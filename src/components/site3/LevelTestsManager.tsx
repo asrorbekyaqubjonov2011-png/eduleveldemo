@@ -83,7 +83,8 @@ export const LevelTestsManager: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const current = tests.find((t) => t.id === selected) || null;
@@ -291,11 +292,14 @@ const TestDetail: React.FC<{ test: Test; onBack: () => void; onChanged: () => vo
     } catch (e) { setMsg(e instanceof Error ? e.message : ''); }
   }, [test.id, filter]);
 
-  useEffect(() => { void loadDetail(); }, [loadDetail]);
   useEffect(() => {
-    void loadAttempts();
+    const timer = window.setTimeout(() => void loadDetail(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadDetail]);
+  useEffect(() => {
+    const firstLoad = window.setTimeout(() => void loadAttempts(), 0);
     const t = window.setInterval(() => void loadAttempts(), 10000);
-    return () => window.clearInterval(t);
+    return () => { window.clearTimeout(firstLoad); window.clearInterval(t); };
   }, [loadAttempts]);
 
   const duplicate = async () => {

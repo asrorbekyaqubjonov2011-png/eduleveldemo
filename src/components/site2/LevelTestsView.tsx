@@ -85,7 +85,8 @@ export const LevelTestsView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const visible = useMemo(() => tests.filter((t) => t.kind === tab), [tests, tab]);
@@ -359,15 +360,19 @@ const AttemptRunner: React.FC<{ attemptId: string; test: TestRow; onExit: () => 
   }, [attemptId, flushAnswers]);
 
   useEffect(() => {
-    void load().catch(() => { setErrMsg('Tarmoq xatosi. Testni qayta oching.'); setStatus('error'); });
+    const timer = window.setTimeout(() => void load().catch(() => { setErrMsg('Tarmoq xatosi. Testni qayta oching.'); setStatus('error'); }), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   // Flags ("belgilash") are kept on this device only, per attempt.
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`lvl-flags-${attemptId}`);
-      if (raw) setFlags(JSON.parse(raw));
-    } catch { /* storage unavailable */ }
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(`lvl-flags-${attemptId}`);
+        setFlags(raw ? JSON.parse(raw) : []);
+      } catch { /* storage unavailable */ }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [attemptId]);
   const toggleFlag = (qid: string) => {
     setFlags((f) => {
@@ -384,30 +389,30 @@ const AttemptRunner: React.FC<{ attemptId: string; test: TestRow; onExit: () => 
   // resumed), a centered gate asks for one tap. Violations are not counted while the gate is open.
   useEffect(() => {
     if (status !== 'in_progress' || !requireFs) return;
-    setGate(!document.fullscreenElement);
+    const gateTimer = window.setTimeout(() => setGate(!document.fullscreenElement), 0);
     const onChange = () => { if (document.fullscreenElement) { setGate(false); setFsRefused(false); } };
     const onError = () => setFsRefused(true);
     document.addEventListener('fullscreenchange', onChange);
     document.addEventListener('fullscreenerror', onError);
-    return () => { document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('fullscreenerror', onError); };
+    return () => { window.clearTimeout(gateTimer); document.removeEventListener('fullscreenchange', onChange); document.removeEventListener('fullscreenerror', onError); };
   }, [status, requireFs]);
 
   // Clock: refresh every second; the server decides the real expiry.
   useEffect(() => {
     if (status !== 'in_progress') return;
     const tick = () => setNow(Date.now() + skew.current);
-    tick();
+    const firstTick = window.setTimeout(tick, 0);
     const t = window.setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick);
-    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+    return () => { window.clearTimeout(firstTick); window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
   }, [status]);
 
   // 5-second wait before "Tushundim" can be pressed.
   useEffect(() => {
     if (!warn) return;
-    setWarnWait(WARN_WAIT_SEC);
+    const resetTimer = window.setTimeout(() => setWarnWait(WARN_WAIT_SEC), 0);
     const t = window.setInterval(() => setWarnWait((w) => Math.max(0, w - 1)), 1000);
-    return () => window.clearInterval(t);
+    return () => { window.clearTimeout(resetTimer); window.clearInterval(t); };
   }, [warn]);
 
   const finish = useCallback(async () => {
@@ -450,7 +455,9 @@ const AttemptRunner: React.FC<{ attemptId: string; test: TestRow; onExit: () => 
 
   // Time is up: finish on the server (it closes the attempt and scores it).
   useEffect(() => {
-    if (status === 'in_progress' && state && now >= new Date(state.deadlineAt).getTime()) void finish();
+    if (status !== 'in_progress' || !state || now < new Date(state.deadlineAt).getTime()) return;
+    const timer = window.setTimeout(() => void finish(), 0);
+    return () => window.clearTimeout(timer);
   }, [now, status, state, finish]);
 
   // Violations: leaving fullscreen, hiding the tab, or losing focus. One report per event, throttled.
