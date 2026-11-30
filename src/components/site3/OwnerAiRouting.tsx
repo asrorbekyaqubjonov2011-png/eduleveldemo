@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '../ui/styles';
 
-type Ref = 'gemini' | 'groq' | 'deepseek' | 'openrouter' | 'mistral';
+type Ref = 'gemini' | 'groq' | 'deepseek' | 'openrouter' | 'mistral' | 'cloudflare' | 'sambanova' | 'siliconflow';
 type StageView = { n: number; p50: number | null; p95: number | null };
 type VoiceView = { turns: number; stages: Record<'sttMs' | 'llmFirstMs' | 'ttsMs' | 'playMs' | 'totalMs', StageView>; byDevice: Record<string, { turns: number; totalP50: number | null }>; byVoice: Record<string, { turns: number; totalP50: number | null }> };
 type Usage = { rpm: number; tpm: number; dayRequests: number; dayTokens: number; inTok: number; outTok: number };
@@ -102,13 +102,15 @@ export const OwnerAiRouting: React.FC = () => {
 
   const reset = async () => {
     setSaving(true);
+    setMsg('');
     try {
       const res = await fetch('/api/owner/ai-routing', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reset: true }) });
       const data = await res.json().catch(() => ({}));
-      if (data.success) {
-        apply(data);
-        setMsg('Standart tartib qaytarildi.');
-      }
+      if (!res.ok || !data.success) throw new Error(data.message || 'Standart tartibni qaytarib bo‘lmadi.');
+      apply(data);
+      setMsg('Standart tartib qaytarildi.');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Standart tartibni qaytarib bo‘lmadi.');
     } finally {
       setSaving(false);
     }
@@ -120,9 +122,12 @@ export const OwnerAiRouting: React.FC = () => {
     try {
       const res = await fetch('/api/owner/ai-providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ benchmark: true }) });
       const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !Array.isArray(data.results)) throw new Error(data.message || 'Benchmark bajarilmadi.');
       setBench(data.results || []);
-    } catch {
+      setError('');
+    } catch (e) {
       setBench([]);
+      setError(e instanceof Error ? e.message : 'Benchmark bajarilmadi.');
     } finally {
       setBenchBusy(false);
     }

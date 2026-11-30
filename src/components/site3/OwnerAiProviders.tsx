@@ -56,6 +56,21 @@ export const OwnerAiProviders: React.FC = () => {
     }
   };
 
+  const unblock = async (id: string) => {
+    setBusy(id);
+    try {
+      const res = await fetch('/api/owner/ai-providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'unblock', provider: id }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Provayderni qayta yoqib bo‘lmadi.');
+      setResults((current) => ({ ...current, [id]: { ok: true, message: 'Qayta yoqildi.' } }));
+      await load();
+    } catch (e) {
+      setResults((current) => ({ ...current, [id]: { ok: false, message: e instanceof Error ? e.message : 'Qayta yoqib bo‘lmadi.' } }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -85,7 +100,7 @@ export const OwnerAiProviders: React.FC = () => {
                   {p.freeNote ? <p className="mt-1 text-[11.5px] text-ink-muted">{p.freeNote}</p> : null}
                   {p.effectiveModels && p.effectiveModels.length > 1 ? <p className="mt-0.5 text-[11px] text-ink-muted">Zaxira modellar: {p.effectiveModels.slice(1).join(', ')}</p> : null}
                   {p.stats?.paymentBlocked ? (
-                    <button type="button" onClick={async () => { await fetch('/api/owner/ai-providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'unblock', provider: p.id }) }); void load(); }} className="mt-2 min-h-[44px] rounded-xl border border-black/10 px-3 text-[12.5px] font-semibold dark:border-white/15">Bepul ruxsat tasdiqlandi — qayta yoqish</button>
+                    <button type="button" disabled={busy !== null} onClick={() => void unblock(p.id)} className="mt-2 min-h-[44px] rounded-xl border border-black/10 px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:border-white/15">Bepul ruxsat tasdiqlandi — qayta yoqish</button>
                   ) : null}
                 </div>
                 <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', p.configured && !p.cooling && !p.stats?.paymentBlocked ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-black/5 text-ink-muted dark:bg-white/10')}>

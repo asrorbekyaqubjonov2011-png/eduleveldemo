@@ -1,5 +1,7 @@
 # Test natijalari
 
+- Sakkiz provayderli Owner AI konsoli: TypeScript va `OwnerAiRouting`, `OwnerAiProviders`, `OwnerAiModelCatalog` uchun maqsadli ESLint o‘tdi. Hech bir lint qoidasi o‘chirilmadi; real chaqiruvlar kalit va tasdiqlangan bepul model siyosati bilan yopiq qoladi.
+
 | Suite | Qamrov | Natija |
 |---|---|---|
 | `bun run verify` | 1106f68 build qilgan dastur kodi | tsc, ESLint 0 xato va 93 ogohlantirish, 202 unit test, Next.js build o‘tdi |

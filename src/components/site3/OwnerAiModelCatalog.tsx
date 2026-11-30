@@ -8,6 +8,7 @@ type Row = {
 };
 
 const FREE_UZ: Record<Row['freeStatus'], string> = { 'verified-free': 'bepul (narx 0)', 'free-tier': 'bepul tarif (model bo‘yicha tasdiqlanmagan)', unknown: 'noma’lum — ishlatilmaydi' };
+const PROVIDERS = ['gemini', 'groq', 'sambanova', 'cloudflare', 'openrouter', 'siliconflow', 'deepseek', 'mistral'] as const;
 const yn = (v: boolean | null) => (v === null ? '—' : v ? 'ha' : 'yo‘q');
 const n = (v: number | null) => (v === null ? '—' : v.toLocaleString('uz-UZ'));
 
@@ -20,15 +21,20 @@ export const OwnerAiModelCatalog: React.FC = () => {
   const [q, setQ] = useState('');
   const [prov, setProv] = useState('all');
   const [onlyUsable, setOnlyUsable] = useState(true);
+  const [error, setError] = useState('');
 
   const load = async () => {
     setBusy(true);
     try {
       const res = await fetch('/api/owner/ai-models', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Model katalogini yuklab bo‘lmadi.');
       setRows(Array.isArray(data.models) ? data.models : []);
       setErrors(data.errors || {});
       setCheckedAt(data.checkedAt || '');
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Model katalogini yuklab bo‘lmadi.');
     } finally {
       setBusy(false);
     }
@@ -48,12 +54,14 @@ export const OwnerAiModelCatalog: React.FC = () => {
         </div>
         <button type="button" onClick={load} disabled={busy} className="min-h-[44px] rounded-xl border border-black/10 px-4 text-[13px] font-semibold disabled:opacity-50 dark:border-white/15">{busy ? 'Yuklanmoqda…' : rows ? 'Yangilash' : 'Katalogni yuklash'}</button>
       </div>
+      {error ? <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-[13px] text-rose-700 dark:text-rose-300">{error}</p> : null}
       {rows ? (
         <>
           <div className="flex flex-wrap gap-2">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish" aria-label="Model qidirish" className="min-h-[44px] flex-1 rounded-xl border border-black/10 bg-transparent px-3 text-[14px] dark:border-white/15" />
             <select value={prov} onChange={(e) => setProv(e.target.value)} aria-label="Provayder" className="min-h-[44px] rounded-xl border border-black/10 bg-transparent px-3 text-[14px] dark:border-white/15">
-              {['all', 'gemini', 'groq', 'openrouter', 'mistral'].map((p) => <option key={p} value={p}>{p === 'all' ? 'Barcha provayderlar' : p}</option>)}
+              <option value="all">Barcha provayderlar</option>
+              {PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
             <label className="flex min-h-[44px] items-center gap-2 text-[13px]"><input type="checkbox" checked={onlyUsable} onChange={(e) => setOnlyUsable(e.target.checked)} /> Faqat ishlatiladiganlar</label>
           </div>
