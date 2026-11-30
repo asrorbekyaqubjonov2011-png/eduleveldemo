@@ -467,6 +467,34 @@ function validateQuestionPayload(body: any, db: AppDatabase): { value: Partial<Q
   return { value };
 }
 
+function validateStudentResultPayload(body: any): { value: Partial<StudentResult> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Natija formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Natija ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<StudentResult> = {};
+  const fields = [
+    ['studentName', 120], ['region', 120], ['certificateType', 200], ['score', 300], ['examDate', 120],
+    ['university', 300], ['story', 5000], ['description', 5000], ['certificateBadgeColor', 200]
+  ] as const;
+  for (const [field, max] of fields) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Natija ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'studentName' && !text) || text.length > max) return { error: `Natija ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  for (const field of ['photoUrl', 'certificateImageUrl'] as const) {
+    if (body[field] === undefined) continue;
+    const url = cleanLibraryUrl(body[field]);
+    if (url === null) return { error: `${field} faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.` };
+    value[field] = url || undefined;
+  }
+  if (body.isPublished !== undefined) {
+    if (typeof body.isPublished !== 'boolean') return { error: 'Natija nashr holati noto‘g‘ri.' };
+    value.isPublished = body.isPublished;
+  }
+  return { value };
+}
+
 function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
   if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
     return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
@@ -1593,33 +1621,23 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 11. POST /api/student-results
   if (fullPath === 'student-results') {
-    const {
-      studentName,
-      photoUrl,
-      certificateImageUrl,
-      region,
-      certificateType,
-      score,
-      examDate,
-      university,
-      story,
-      description,
-      certificateBadgeColor
-    } = body;
+    const checked = validateStudentResultPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const clean = checked.value;
     const newResult: StudentResult = {
       id: 'res-' + Date.now(),
-      studentName: studentName || "O'quvchi",
-      photoUrl: photoUrl || '',
-      certificateImageUrl: certificateImageUrl || '',
-      region: region || 'Toshkent',
-      certificateType: certificateType || 'IELTS Academic 8.5',
-      score: score || 'Overall 8.5',
-      examDate: examDate || 'Fevral, 2026',
-      university: university || '',
-      certificateBadgeColor: certificateBadgeColor || 'from-cyan-500 via-indigo-600 to-purple-700',
-      story: story || description || '',
-      description: description || story || '',
-      isPublished: true
+      studentName: clean.studentName || "O'quvchi",
+      photoUrl: clean.photoUrl || '',
+      certificateImageUrl: clean.certificateImageUrl || '',
+      region: clean.region || 'Toshkent',
+      certificateType: clean.certificateType || 'IELTS Academic 8.5',
+      score: clean.score || 'Overall 8.5',
+      examDate: clean.examDate || 'Fevral, 2026',
+      university: clean.university || '',
+      certificateBadgeColor: clean.certificateBadgeColor || 'from-cyan-500 via-indigo-600 to-purple-700',
+      story: clean.story || clean.description || '',
+      description: clean.description || clean.story || '',
+      isPublished: clean.isPublished ?? true
     };
     db.studentResults.unshift(newResult);
     logAudit('Owner', 'CREATE', 'StudentResult', `Yangi sertifikat natijasi kiritildi: ${newResult.studentName}`);
@@ -4342,7 +4360,10 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('student-results/', '');
     const idx = db.studentResults.findIndex((r) => r.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Natija topilmadi' }, { status: 404 });
-    db.studentResults[idx] = { ...db.studentResults[idx], ...body };
+    const checked = validateStudentResultPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    db.studentResults[idx] = { ...db.studentResults[idx], ...checked.value, id };
+    logAudit('Owner', 'UPDATE', 'StudentResult', `Sertifikat natijasi tahrirlandi: ${db.studentResults[idx].studentName}`);
     
     return NextResponse.json({ success: true, result: db.studentResults[idx] });
   }
