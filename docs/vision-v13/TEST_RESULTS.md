@@ -122,3 +122,7 @@ Student lifecycle/lint: Dashboard, Today Plan, Stats, flashcard Blitz, VIP hando
 Placement/Level Test lifecycle: attempt/flag/fullscreen/clock/warning/deadline va Owner polling targeted TypeScript/ESLint tekshiruvidan 0 ogohlantirish bilan o‘tdi. To‘liq ESLint: 0 xato, 30 ogohlantirish; mavjud test assertionlari yoki lint qoidalari o‘chirilmagan.
 
 Font/image va dependency: self-host Google font hamda statik Next Image o‘zgarishlari TypeScript, ESLint va production build’dan o‘tdi. ESLint 0 xato/26 ogohlantirish. `bun audit --production`: 228 production paketida 0 advisory; to‘liq tree’da 5 moderate dev/transitive advisory bor, `bun audit fix --dry-run` ularni dependent range sabab avtomatik yangilamadi. High/critical 0.
+
+Profil identity regression: boshqa mavjud akkaunt e-mailini o‘z profiliga yozish 409 qaytarishi `owner-forms-test.mjs` ga qo‘shildi; rad javobidan keyin profil o‘zgarmaydi.
+
+Owner student editor regression: obyekt ism, noma’lum VIP tier va stale expected balance rad qilinishi; rad javoblaridan keyin balans va tier o‘zgarmasligi izolyatsiyalangan API suite’ga qo‘shildi.

@@ -189,6 +189,8 @@ export const StudentsManager: React.FC = () => {
         ...editForm,
         telegramUsername: editForm.telegramUsername?.replace(/^@/, ''),
         balance: Number(editForm.balance) || 0,
+        expectedBalance: editingStudent.balance || 0,
+        balanceReason: 'Owner profil tahriri',
         bonusPoints: Number(bonusPointsInput) || 0
       });
       if (!result?.success) throw new Error(result?.message || 'O‘quvchi ma’lumotlari saqlanmadi.');

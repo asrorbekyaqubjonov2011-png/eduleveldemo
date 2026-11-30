@@ -3340,8 +3340,42 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 28. POST /api/owner/students/update
   if (fullPath === 'owner/students/update') {
     const { id, name, surname, phone, additionalPhone, email, telegramUsername, balance, region, vipTier, vipExpiresAt, isBlocked, bonusPoints, points, xp, bonusCoins, bonusXp } = body;
+    if (typeof id !== 'string' || !id) return NextResponse.json({ success: false, message: 'O‘quvchi IDsi noto‘g‘ri.' }, { status: 400 });
     const user = db.users.find((u) => u.id === id);
     if (!user) return NextResponse.json({ success: false, message: "O'quvchi topilmadi" }, { status: 404 });
+    const optionalText = (value: unknown, max: number) => value === undefined || (typeof value === 'string' && value.trim().length <= max);
+    if (!optionalText(name, 60) || (name !== undefined && !name.trim()) || !optionalText(surname, 60) ||
+        !optionalText(phone, 32) || !optionalText(additionalPhone, 32) || !optionalText(email, 160) ||
+        !optionalText(telegramUsername, 64) || !optionalText(region, 80) || !optionalText(body.targetScore, 80) ||
+        !optionalText(body.banReason, 300)) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi maydonlarini tekshiring.' }, { status: 400 });
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+    if (cleanEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || db.users.some((candidate) => candidate.id !== id && candidate.email?.toLowerCase() === cleanEmail))) {
+      return NextResponse.json({ success: false, message: 'E-mail noto‘g‘ri yoki boshqa akkauntga biriktirilgan.' }, { status: 409 });
+    }
+    const cleanTelegram = typeof telegramUsername === 'string' ? telegramUsername.trim().replace(/^@/, '') : undefined;
+    if (cleanTelegram && !/^[A-Za-z0-9_]{5,32}$/.test(cleanTelegram)) {
+      return NextResponse.json({ success: false, message: 'Telegram username noto‘g‘ri.' }, { status: 400 });
+    }
+    const nonNegative = [balance, points, xp].filter((value) => value !== undefined);
+    const deltas = [bonusPoints, bonusCoins, bonusXp].filter((value) => value !== undefined);
+    if (nonNegative.some((value) => !Number.isSafeInteger(value) || value < 0) || deltas.some((value) => !Number.isSafeInteger(value) || Math.abs(value) > 100000)) {
+      return NextResponse.json({ success: false, message: 'Balans, XP yoki bonus qiymati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (vipTier !== undefined && (typeof vipTier !== 'string' || !(vipTier in VIP_TIER_RANK))) {
+      return NextResponse.json({ success: false, message: 'VIP tarifi noma’lum.' }, { status: 400 });
+    }
+    if (vipExpiresAt !== undefined && (typeof vipExpiresAt !== 'string' || vipExpiresAt.length > 64 || Number.isNaN(Date.parse(vipExpiresAt)))) {
+      return NextResponse.json({ success: false, message: 'VIP muddati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (isBlocked !== undefined && typeof isBlocked !== 'boolean') return NextResponse.json({ success: false, message: 'Blok holati noto‘g‘ri.' }, { status: 400 });
+    if (body.banLevel !== undefined && (!Number.isSafeInteger(body.banLevel) || body.banLevel < 0 || body.banLevel > 3)) {
+      return NextResponse.json({ success: false, message: 'Blok darajasi noto‘g‘ri.' }, { status: 400 });
+    }
+    if (body.bannedUntil !== undefined && body.bannedUntil !== null && body.bannedUntil !== 'forever' && (typeof body.bannedUntil !== 'string' || Number.isNaN(Date.parse(body.bannedUntil)))) {
+      return NextResponse.json({ success: false, message: 'Blok muddati noto‘g‘ri.' }, { status: 400 });
+    }
     const previousBalance = user.balance || 0;
     const reviewedBalance = Object.hasOwn(body, 'expectedBalance');
     if (reviewedBalance) {
@@ -3355,19 +3389,19 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         }, { status: 409 });
       }
     }
-    if (name) user.name = name;
-    if (surname !== undefined) user.surname = surname;
-    if (phone) user.phone = phone;
-    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone;
-    if (email !== undefined) user.email = email;
-    if (telegramUsername !== undefined) user.telegramUsername = telegramUsername?.replace(/^@/, '');
+    if (name !== undefined) user.name = name.trim();
+    if (surname !== undefined) user.surname = surname.trim();
+    if (phone !== undefined) user.phone = phone.trim();
+    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone.trim();
+    if (cleanEmail !== undefined) user.email = cleanEmail;
+    if (cleanTelegram !== undefined) user.telegramUsername = cleanTelegram;
     if (typeof balance === 'number') user.balance = balance;
     if (typeof points === 'number') user.points = points;
     if (typeof xp === 'number') user.xp = xp;
     if (typeof bonusPoints === 'number' && bonusPoints !== 0) user.xp = (user.xp || 0) + bonusPoints;
     if (typeof bonusXp === 'number' && bonusXp !== 0) user.xp = (user.xp || 0) + bonusXp;
     if (typeof bonusCoins === 'number' && bonusCoins !== 0) user.points = (user.points || 0) + bonusCoins;
-    if (region !== undefined) user.region = region;
+    if (region !== undefined) user.region = region.trim();
     if (vipTier) user.vipTier = vipTier;
     if (vipExpiresAt) user.vipExpiresAt = vipExpiresAt;
     if (typeof isBlocked === 'boolean') user.isBlocked = isBlocked;
@@ -3706,6 +3740,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return NextResponse.json({ success: false, message: 'E-mail manzili noto‘g‘ri.' }, { status: 400 });
+    }
+    if (cleanEmail && db.users.some((candidate) => candidate.id !== user.id && candidate.email?.toLowerCase() === cleanEmail)) {
+      return NextResponse.json({ success: false, message: 'Bu e-mail boshqa akkauntga biriktirilgan.' }, { status: 409 });
     }
     const cleanTelegram = typeof telegramUsername === 'string' ? telegramUsername.trim().replace(/^@/, '') : undefined;
     if (cleanTelegram && !/^[A-Za-z0-9_]{5,32}$/.test(cleanTelegram)) {

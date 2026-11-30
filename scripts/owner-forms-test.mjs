@@ -70,8 +70,16 @@ if (awardStudent) {
   check('award fixture values restored', restoreAward.s === 200 && restoreAward.b.user?.xp === award.expectedXp && restoreAward.b.user?.points === award.expectedPoints && restoreAward.b.user?.coins === award.expectedCoins);
   check('profile rejects object-valued name', (await call(S, 'POST', '/api/student/profile', { id: awardStudent.id, name: { injected: true } })).s === 400);
   check('profile rejects malformed Telegram username', (await call(S, 'POST', '/api/student/profile', { id: awardStudent.id, telegramUsername: 'bad username!' })).s === 400);
+  const anotherEmail = (ownerDbForAward.users || []).find((user) => user.id !== awardStudent.id && user.email)?.email;
+  if (anotherEmail) check('profile rejects another account email', (await call(S, 'POST', '/api/student/profile', { id: awardStudent.id, email: anotherEmail })).s === 409);
   const profileAfterReject = (await call(S, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
   check('rejected profile input leaves identity unchanged', profileAfterReject?.name === awardStudent.name && profileAfterReject?.telegramUsername === awardStudent.telegramUsername);
+  check('owner student editor rejects object name', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, name: { injected: true } })).s === 400);
+  check('owner student editor rejects unknown VIP tier', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, vipTier: 'fixture-unknown' })).s === 400);
+  const observedBalance = awardStudent.balance || 0;
+  check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
+  const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
+  check('rejected owner edit preserves student balance and tier', studentAfterOwnerReject?.balance === awardStudent.balance && studentAfterOwnerReject?.vipTier === awardStudent.vipTier);
 }
 
 // Site Builder must not delete News/Books and other rows that its editor hides.
