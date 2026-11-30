@@ -2607,7 +2607,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ success: false, message: 'Sozlama noto‘g‘ri' }, { status: 400 });
     }
     if (activeBackground) {
-      db.siteTheme.activeBackground = activeBackground;
+      const allowedBackgrounds = new Set(['midnight_aurora', 'ivory_editorial', 'ocean_glass', 'emerald_academy', 'royal_violet', 'sunset_coral', 'minimal', 'cosmic', 'emerald', 'gold', 'formula_live']);
+      if (typeof activeBackground !== 'string' || !allowedBackgrounds.has(activeBackground)) {
+        return NextResponse.json({ success: false, message: 'Noma’lum platforma foni.' }, { status: 400 });
+      }
+      db.siteTheme.activeBackground = activeBackground as typeof db.siteTheme.activeBackground;
       logAudit('Owner', 'UPDATE_THEME', 'SiteTheme', `Platforma foni yangilandi: ${activeBackground}`);
     }
     if (typeof allowUserThemeOverride === 'boolean') {
@@ -3774,6 +3778,10 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       if (typeof incoming.cardHolder === 'string') incoming.cardHolder = incoming.cardHolder.trim().slice(0, 80);
       if (typeof incoming.channelUsername === 'string') incoming.channelUsername = incoming.channelUsername.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
       if (typeof incoming.channelLessonId === 'string') incoming.channelLessonId = incoming.channelLessonId.slice(0, 80);
+      if (incoming.channelLessonId && !db.lessons.some((lesson) => lesson.id === incoming.channelLessonId && lesson.isPublished !== false)) {
+        return NextResponse.json({ success: false, message: 'Tanlangan ochiq dars topilmadi.' }, { status: 400 });
+      }
+      if (incoming.channelLessonId === '') incoming.channelLessonId = undefined;
       if (incoming.autoAnnounce !== undefined) incoming.autoAnnounce = incoming.autoAnnounce === true;
       if (typeof incoming.ownerTelegram === 'string') incoming.ownerTelegram = incoming.ownerTelegram.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
       // The saved owner id is never taken from the form; changing the owner username makes the bot save the new owner's id on first use.

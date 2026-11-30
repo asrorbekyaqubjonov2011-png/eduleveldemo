@@ -727,11 +727,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateSiteTheme = async (themeConfig: { activeBackground: BackgroundThemeId; allowUserThemeOverride?: boolean }) => {
-    setDb((prev) => ({
-      ...prev,
-      siteTheme: { ...prev.siteTheme, ...themeConfig }
-    }));
-    return await api.updateSiteTheme(themeConfig);
+    const result = await api.updateSiteTheme(themeConfig);
+    if (result?.success && result.siteTheme) {
+      setDb((prev) => ({ ...prev, siteTheme: result.siteTheme }));
+    }
+    return result;
   };
 
 
@@ -845,11 +845,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateBotSettings = async (settings: Partial<TelegramBotSettings>) => {
-    setDb((prev) => ({
-      ...prev,
-      telegramBotSettings: { ...prev.telegramBotSettings, ...settings }
-    }));
-    return await api.updateBotSettings(settings);
+    const result = await api.updateBotSettings(settings);
+    if (result?.success && result.botSettings) {
+      setDb((prev) => ({ ...prev, telegramBotSettings: result.botSettings }));
+    }
+    return result;
   };
 
   // AI & New Features

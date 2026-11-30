@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { CheckCircle2, Circle, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useApp } from '../../context/AppContext';
@@ -29,6 +30,7 @@ export const TelegramSetup: React.FC = () => {
   const [autoAnnounce, setAutoAnnounce] = useState<boolean>(!!db.telegramBotSettings?.autoAnnounce);
   const [bonusLesson, setBonusLesson] = useState<string>(db.telegramBotSettings?.channelLessonId || '');
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [text, setText] = useState('');
   const [lessonPick, setLessonPick] = useState('');
   const [progress, setProgress] = useState<string | null>(null);
@@ -41,7 +43,11 @@ export const TelegramSetup: React.FC = () => {
     if (r?.success) setSt(r);
   };
   useEffect(() => {
-    void load();
+    let active = true;
+    api.telegramStatus().then((result) => {
+      if (active && result?.success) setSt(result);
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   const run = async (action: 'set' | 'info') => {
@@ -114,9 +120,19 @@ export const TelegramSetup: React.FC = () => {
   };
 
   const saveChannelSettings = async () => {
+    if (savingSettings) return;
     setSavedNote(null);
-    await updateBotSettings({ autoAnnounce, channelLessonId: bonusLesson || undefined } as any);
-    setSavedNote('Saqlandi');
+    setMsg(null);
+    setSavingSettings(true);
+    try {
+      const result = await updateBotSettings({ autoAnnounce, channelLessonId: bonusLesson } as any);
+      if (!result?.success) throw new Error(result?.message || 'Sozlamalar saqlanmadi.');
+      setSavedNote('Saqlandi');
+    } catch (cause) {
+      setMsg({ ok: false, text: cause instanceof Error ? cause.message : 'Sozlamalar saqlanmadi.' });
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   const row = (ok: boolean, text: string) => (
@@ -208,7 +224,7 @@ export const TelegramSetup: React.FC = () => {
               <option key={l.id} value={l.id}>{lessonBotCode(l)} · {l.title}</option>
             ))}
           </select>
-          <button type="button" disabled={!!busy} onClick={saveChannelSettings} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">Sozlamalarni saqlash</button>
+          <button type="button" disabled={!!busy || savingSettings} onClick={saveChannelSettings} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">{savingSettings ? 'Saqlanmoqda…' : 'Sozlamalarni saqlash'}</button>
           {savedNote ? <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">{savedNote}</span> : null}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -219,7 +235,7 @@ export const TelegramSetup: React.FC = () => {
           <button type="button" disabled={!!busy} onClick={() => runAction('reminders')} className="h-9 rounded-full border border-line px-4 text-[12.5px] font-semibold text-ink disabled:opacity-50 dark:border-white/10 dark:text-white">Kunlik eslatmalarni hozir yuborish</button>
         </div>
         <div className="flex flex-wrap items-center gap-4 pt-1">
-          <img src="/api/telegram/qr" alt="Botning QR kodi" width={120} height={120} className="rounded-xl bg-white p-2" />
+          <Image unoptimized src="/api/telegram/qr" alt="Botning QR kodi" width={120} height={120} className="rounded-xl bg-white p-2" />
           <p className="max-w-sm text-[12px] leading-relaxed text-ink-muted dark:text-stone-400">Bot QR kodi: posterlar, kanal va QR kartochkalar uchun. Skanerlansa bot ochiladi.</p>
         </div>
       </div>

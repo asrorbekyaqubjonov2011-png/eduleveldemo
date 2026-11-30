@@ -108,3 +108,5 @@ VIP tariflar: 216 unit test, TypeScript, ESLint 0 xato va production build lokal
 Site Builder: 218 unit test, TypeScript, ESLint 0 xato va production build lokal o‘tdi. Izolyatsiyalangan API’da qisman payload 400 qaytardi; student 403 oldi; to‘liq save Books va News bo‘limlarini saqladi; `owner-forms-test.mjs` 30 tekshiruvdan o‘tdi va fixture tiklandi. Chromium 1440/390 px’da rad etilgan save xatosi, keyingi muvaffaqiyatli save va mobil overflow tekshirildi. PNG `EDULEVEL_V13_STRICT_EVIDENCE/site-builder-final/`. Production tekshiruvi emas.
 
 Owner mukofoti: `d6aa711` da TypeScript, 233 unit test, ESLint 0 xato va production build lokal o‘tdi; GitHub Verification va Integration workflow’lari yashil. Keyingi izolyatsiyalangan API ssenariysi student ruxsatini, XP/points/EduCoinning bir marta qo‘llanishini, stale retry 409 javobini va fixture qiymatlari tiklanishini tekshiradi.
+
+Owner tema/Telegram sozlamalari: noma’lum tema va mavjud bo‘lmagan bonus dars uchun 400 kontrakti, rad etilgan so‘rovdan keyin saqlangan konfiguratsiya o‘zgarmasligi `owner-forms-test.mjs` ga qo‘shildi. Klient faqat muvaffaqiyatli server javobidan keyin kontekstni yangilaydi.

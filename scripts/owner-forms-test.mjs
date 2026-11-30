@@ -82,6 +82,15 @@ if (sectionsBefore.length > 1) {
   check('original site sections restored in fixture', (await call(O, 'PUT', '/api/site-sections', sectionsBefore)).s === 200);
 }
 
+// Appearance and Telegram settings reject unknown references without changing live configuration.
+const settingsBefore = (await call(O, 'GET', '/api/db/all')).b.data;
+const themeBefore = settingsBefore.siteTheme;
+check('unknown platform theme rejected', (await call(O, 'POST', '/api/owner/site-theme', { activeBackground: 'fixture-unknown-theme' })).s === 400);
+check('platform theme survives rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.siteTheme) === JSON.stringify(themeBefore));
+const botBefore = settingsBefore.telegramBotSettings;
+check('unknown Telegram bonus lesson rejected', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { channelLessonId: 'fixture-missing-lesson' } })).s === 400);
+check('Telegram settings survive rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.telegramBotSettings) === JSON.stringify(botBefore));
+
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
 const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
 if (plansBefore.length) {
