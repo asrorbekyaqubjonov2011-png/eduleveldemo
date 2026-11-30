@@ -1,6 +1,8 @@
 # Test natijalari
 
 - Sakkiz provayderli Owner AI konsoli: TypeScript va `OwnerAiRouting`, `OwnerAiProviders`, `OwnerAiModelCatalog` uchun maqsadli ESLint o‘tdi. Hech bir lint qoidasi o‘chirilmadi; real chaqiruvlar kalit va tasdiqlangan bepul model siyosati bilan yopiq qoladi.
+- Owner Forms disposable-DB suite legacy VIP tahririda noma’lum tier va manfiy muddatni rad etishni tekshiradi; rad javobidan oldin student yozuvi o‘zgarmaydi.
+- Owner Forms suite kutubxonada faol-sxemali PDF havolasi va noto‘g‘ri ichki sahifa strukturasini rad etishni tekshiradi; hech qanday test kitobi yaratilmaydi.
 
 | Suite | Qamrov | Natija |
 |---|---|---|

@@ -303,6 +303,58 @@ function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt'
 /** Answers are compared without case, extra spaces or final punctuation. */
 const normalizeAnswer = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.,!?;:]+$/, '');
 
+/** Library files may be HTTPS resources or same-origin paths; active/external schemes are never stored. */
+function cleanLibraryUrl(value: unknown): string | null {
+  const url = typeof value === 'string' ? value.trim() : '';
+  if (!url) return '';
+  if (url.length > 600) return null;
+  return /^https:\/\//i.test(url) || /^\/(?!\/)/.test(url) ? url : null;
+}
+
+function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const author = typeof body.author === 'string' ? body.author.trim() : '';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const categories = ['ielts', 'cefr', 'grammar', 'vocabulary', 'readers', 'fiction'] as const;
+  const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+  const tracks = ['ielts', 'cefr', 'general'] as const;
+  if (!title || title.length > 160 || !author || author.length > 120 || description.length > 3000) return { error: 'Kitob nomi, muallifi yoki tavsif uzunligini tekshiring.' };
+  if (!categories.includes(body.category)) return { error: 'Kitob kategoriyasi noto‘g‘ri.' };
+  if (!levels.includes(body.level)) return { error: 'Kitob darajasi noto‘g‘ri.' };
+  if (body.track !== undefined && !tracks.includes(body.track)) return { error: 'Ta’lim yo‘nalishi noto‘g‘ri.' };
+  if (body.requiredVIP !== undefined && !Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return { error: 'Noma’lum VIP tarifi.' };
+  if (!Number.isSafeInteger(body.pageCount) || body.pageCount < 1 || body.pageCount > 10000) return { error: 'Sahifalar soni 1–10000 oralig‘ida bo‘lsin.' };
+  const coverUrl = cleanLibraryUrl(body.coverUrl);
+  const pdfUrl = cleanLibraryUrl(body.pdfUrl);
+  if (coverUrl === null || pdfUrl === null) return { error: 'Muqova va PDF faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' };
+  const rawPages = Array.isArray(body.pages) ? body.pages : [];
+  if (rawPages.length > 500) return { error: 'Kitob ichki sahifalari 500 tadan oshmasligi kerak.' };
+  const pages: DigitalBook['pages'] = [];
+  for (const raw of rawPages) {
+    const pageNumber = Number(raw?.pageNumber);
+    const pageTitle = typeof raw?.title === 'string' ? raw.title.trim() : '';
+    const content = typeof raw?.content === 'string' ? raw.content : '';
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > 10000 || pageTitle.length > 200 || !content.trim() || content.length > 50000) {
+      return { error: 'Kitobning ichki sahifa ma’lumotlari noto‘g‘ri.' };
+    }
+    pages.push({ pageNumber, title: pageTitle || undefined, content });
+  }
+  return { value: {
+    title, author, description,
+    category: body.category,
+    track: body.track,
+    requiredVIP: body.requiredVIP,
+    coverUrl: coverUrl || '/brand/edulevel-logo.webp',
+    level: body.level,
+    pageCount: body.pageCount,
+    isFreeGuest: body.isFreeGuest === true,
+    isFreeRegistered: body.isFreeRegistered === true,
+    pdfUrl: pdfUrl || '',
+    downloadAllowed: body.downloadAllowed !== false,
+    pages
+  } };
+}
+
 /** Response for a student whose account is banned (see isBanned in guards.ts). */
 function bannedResponse(user: User) {
   const until = user.bannedUntil && user.bannedUntil !== 'forever' ? ` ${new Date(user.bannedUntil).toLocaleDateString('uz-UZ')} gacha` : '';
@@ -777,11 +829,18 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // POST /api/users/update-vip (owner only)
   if (fullPath === 'users/update-vip') {
-    const { userId, vipTier, durationDays } = body;
-    const user = db.users.find((u) => u.id === userId);
+    const { userId, vipTier } = body;
+    if (typeof userId !== 'string' || !userId || typeof vipTier !== 'string' || !Object.hasOwn(VIP_TIER_RANK, vipTier)) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi yoki VIP tarifi noto‘g‘ri.' }, { status: 400 });
+    }
+    const rawDays = body.durationDays ?? body.days ?? 30;
+    const days = Number(rawDays);
+    if (!Number.isSafeInteger(days) || days < 1 || days > 3650) {
+      return NextResponse.json({ success: false, message: 'VIP muddati 1–3650 kun oralig‘ida bo‘lsin.' }, { status: 400 });
+    }
+    const user = db.users.find((u) => u.id === userId && u.role === 'student');
     if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     user.vipTier = vipTier;
-    const days = Number(durationDays) || 30;
     user.vipExpiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     logAudit('Owner', 'UPDATE_VIP', 'User', `${user.name} ning VIP tarifi ${String(vipTier).toUpperCase()} ga o‘zgartirildi (${days} kun)`);
     
@@ -791,7 +850,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/users/toggle-block (owner only)
   if (fullPath === 'users/toggle-block') {
     const { userId } = body;
-    const user = db.users.find((u) => u.id === userId);
+    if (typeof userId !== 'string' || !userId) return NextResponse.json({ success: false, message: 'O‘quvchi IDsi noto‘g‘ri.' }, { status: 400 });
+    const user = db.users.find((u) => u.id === userId && u.role === 'student');
     if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     user.isBlocked = !user.isBlocked;
     if (user.isBlocked) await revokeUserSessions(user.id);
@@ -3246,24 +3306,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 25. POST /api/books
   if (fullPath === 'books') {
-    if (body.requiredVIP != null && !Object.hasOwn(VIP_TIER_RANK, body.requiredVIP))
-      return NextResponse.json({ success: false, message: 'Noma’lum VIP tarifi' }, { status: 400 });
+    const checked = validateBookInput(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
     const newBook: DigitalBook = {
-      requiredVIP: body.requiredVIP,
-      track: ['ielts', 'cefr', 'general'].includes(body.track) ? body.track : undefined,
+      ...checked.value,
       id: 'book-' + Date.now(),
-      title: body.title || 'Yangi Kitob',
-      author: body.author || 'Muallif',
-      category: body.category || 'ielts',
-      coverUrl: body.coverUrl || 'https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=600&q=80',
-      level: body.level || 'B2',
-      pageCount: body.pageCount || 100,
-      isFreeGuest: !!body.isFreeGuest,
-      isFreeRegistered: !!body.isFreeRegistered,
-      pdfUrl: typeof body.pdfUrl === 'string' ? body.pdfUrl.slice(0, 600) : '',
-      downloadAllowed: body.downloadAllowed ?? true,
-      description: body.description || '',
-      pages: Array.isArray(body.pages) ? body.pages : []
     };
     if (!db.digitalBooks) db.digitalBooks = [];
     db.digitalBooks.unshift(newBook);

@@ -76,6 +76,10 @@ if (awardStudent) {
   check('rejected profile input leaves identity unchanged', profileAfterReject?.name === awardStudent.name && profileAfterReject?.telegramUsername === awardStudent.telegramUsername);
   check('owner student editor rejects object name', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, name: { injected: true } })).s === 400);
   check('owner student editor rejects unknown VIP tier', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, vipTier: 'fixture-unknown' })).s === 400);
+  check('legacy VIP editor rejects unknown tier', (await call(O, 'POST', '/api/users/update-vip', { userId: awardStudent.id, vipTier: 'fixture-unknown', durationDays: 30 })).s === 400);
+  check('legacy VIP editor rejects invalid duration', (await call(O, 'POST', '/api/users/update-vip', { userId: awardStudent.id, vipTier: awardStudent.vipTier || 'free', durationDays: -1 })).s === 400);
+  check('book editor rejects active-scheme PDF URL', (await call(O, 'POST', '/api/books', { title: 'Unsafe fixture', author: 'Fixture', category: 'ielts', level: 'B2', pageCount: 10, requiredVIP: 'free', coverUrl: 'https://example.com/cover.jpg', pdfUrl: 'javascript:alert(1)', description: 'Fixture only', pages: [] })).s === 400);
+  check('book editor rejects malformed internal pages', (await call(O, 'POST', '/api/books', { title: 'Malformed fixture', author: 'Fixture', category: 'ielts', level: 'B2', pageCount: 10, requiredVIP: 'free', coverUrl: 'https://example.com/cover.jpg', pdfUrl: '', description: 'Fixture only', pages: [{ pageNumber: -1, content: '' }] })).s === 400);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
