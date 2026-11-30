@@ -22,6 +22,8 @@
 - Kurs/dars paneli publish, delete va duplicate server javoblarini tekshiradi. Dars nusxasi immutable maydonlarni qayta yubormaydi; hujjatdan yaratilgan test darsga biriktirilmasa orphan test rollback qilinadi.
 - Darslarni tugma yoki drag-and-drop bilan tartiblash endi serverni parallel refreshlar bilan bosmaydi: o‘zgarishlar ketma-ket yoziladi, bir qadam xato bo‘lsa yozilgan tartiblar kompensatsion rollback qilinib snapshot bir marta yangilanadi.
 - Test va savol o‘chirish UI server muvaffaqiyatini tekshirmasdan elementni tanlovdan olib tashlamaydi; tanlangan track bo‘shasa stale test ID ham tozalanadi.
+- Telegram bot sozlamalari endi qat’iy allowlist, matn/boolean turlari va minimal depozit chegarasidan o‘tadi; `ownerTelegramId` yoki boshqa mass-assignment maydonlari qabul qilinmaydi.
+- Owner moliya paneli Telegram sozlamasini faqat server aniq `success: true` qaytarganda saqlandi deb ko‘rsatadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

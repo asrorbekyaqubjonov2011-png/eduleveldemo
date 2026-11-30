@@ -4183,23 +4183,45 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 32. POST /api/owner/bot-settings
   if (fullPath === 'owner/bot-settings') {
-    if (body.botSettings) {
+    if (body.botSettings && typeof body.botSettings === 'object' && !Array.isArray(body.botSettings)) {
+      const raw = body.botSettings as Record<string, unknown>;
+      const allowed = new Set(['botUsername', 'botName', 'isActive', 'minDepositAmount', 'cardOrMerchantInfo', 'cardNumber', 'cardHolder', 'supportTelegram', 'autoApprovalDemo', 'channelUsername', 'ownerTelegram', 'channelLessonId', 'autoAnnounce']);
+      const unknown = Object.keys(raw).find((key) => !allowed.has(key));
+      if (unknown) return NextResponse.json({ success: false, message: `Noma’lum Telegram sozlamasi: ${unknown}` }, { status: 400 });
+
+      const incoming: Record<string, unknown> = {};
+      const textFields: Array<[string, number]> = [
+        ['botUsername', 64], ['botName', 100], ['cardOrMerchantInfo', 500], ['cardNumber', 24],
+        ['cardHolder', 80], ['supportTelegram', 120], ['channelUsername', 64], ['ownerTelegram', 64], ['channelLessonId', 80]
+      ];
+      for (const [key, max] of textFields) {
+        if (!(key in raw)) continue;
+        if (typeof raw[key] !== 'string') return NextResponse.json({ success: false, message: `${key} matn bo‘lishi kerak.` }, { status: 400 });
+        incoming[key] = raw[key].trim().slice(0, max);
+      }
+      for (const key of ['isActive', 'autoApprovalDemo', 'autoAnnounce']) {
+        if (!(key in raw)) continue;
+        if (typeof raw[key] !== 'boolean') return NextResponse.json({ success: false, message: `${key} true yoki false bo‘lishi kerak.` }, { status: 400 });
+        incoming[key] = raw[key];
+      }
+      if ('minDepositAmount' in raw) {
+        if (!Number.isSafeInteger(raw.minDepositAmount) || Number(raw.minDepositAmount) < 0 || Number(raw.minDepositAmount) > 1_000_000_000) {
+          return NextResponse.json({ success: false, message: 'Minimal depozit musbat butun summa bo‘lishi kerak.' }, { status: 400 });
+        }
+        incoming.minDepositAmount = Number(raw.minDepositAmount);
+      }
+
       // The card is shown to students as-is: keep digits and spaces only, and cap the lengths.
-      const incoming = { ...body.botSettings };
-      if (typeof incoming.cardNumber === 'string') incoming.cardNumber = incoming.cardNumber.replace(/[^\d ]/g, '').trim().slice(0, 24);
-      if (typeof incoming.cardHolder === 'string') incoming.cardHolder = incoming.cardHolder.trim().slice(0, 80);
-      if (typeof incoming.channelUsername === 'string') incoming.channelUsername = incoming.channelUsername.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
+      if (typeof incoming.cardNumber === 'string') incoming.cardNumber = incoming.cardNumber.replace(/[^\d ]/g, '').trim();
+      if (typeof incoming.channelUsername === 'string') incoming.channelUsername = incoming.channelUsername.replace(/^@|https?:\/\/t\.me\//g, '').trim();
       if (typeof incoming.channelLessonId === 'string') incoming.channelLessonId = incoming.channelLessonId.slice(0, 80);
       if (incoming.channelLessonId && !db.lessons.some((lesson) => lesson.id === incoming.channelLessonId && lesson.isPublished !== false)) {
         return NextResponse.json({ success: false, message: 'Tanlangan ochiq dars topilmadi.' }, { status: 400 });
       }
       if (incoming.channelLessonId === '') incoming.channelLessonId = undefined;
-      if (incoming.autoAnnounce !== undefined) incoming.autoAnnounce = incoming.autoAnnounce === true;
       if (typeof incoming.ownerTelegram === 'string') incoming.ownerTelegram = incoming.ownerTelegram.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
-      // The saved owner id is never taken from the form; changing the owner username makes the bot save the new owner's id on first use.
-      delete incoming.ownerTelegramId;
       const previousOwner = (db.telegramBotSettings?.ownerTelegram || '').toLowerCase();
-      db.telegramBotSettings = { ...db.telegramBotSettings, ...incoming };
+      db.telegramBotSettings = { ...db.telegramBotSettings, ...incoming } as typeof db.telegramBotSettings;
       if (typeof incoming.ownerTelegram === 'string' && incoming.ownerTelegram.toLowerCase() !== previousOwner) delete db.telegramBotSettings.ownerTelegramId;
       logAudit('Owner', 'UPDATE_BOT_SETTINGS', 'TelegramBot', `Bot sozlamalari yangilandi: @${db.telegramBotSettings.botUsername}`);
       

@@ -148,6 +148,9 @@ check('unknown platform theme rejected', (await call(O, 'POST', '/api/owner/site
 check('platform theme survives rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.siteTheme) === JSON.stringify(themeBefore));
 const botBefore = settingsBefore.telegramBotSettings;
 check('unknown Telegram bonus lesson rejected', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { channelLessonId: 'fixture-missing-lesson' } })).s === 400);
+check('Telegram settings reject mass-assignment fields', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { ownerTelegramId: 'forged-owner-id' } })).s === 400);
+check('Telegram settings reject object-valued text', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { cardHolder: { injected: true } } })).s === 400);
+check('Telegram settings reject invalid deposit limits', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { minDepositAmount: -1 } })).s === 400);
 check('Telegram settings survive rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.telegramBotSettings) === JSON.stringify(botBefore));
 
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.

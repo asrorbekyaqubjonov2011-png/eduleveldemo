@@ -145,7 +145,7 @@ export const DepositsFinanceManager: React.FC<{ botOnly?: boolean }> = ({ botOnl
     e.preventDefault();
     setBotError('');
     const res = await updateBotSettings(botForm);
-    if (res?.success === false) {
+    if (res?.success !== true) {
       setBotError(res.message || 'Sozlamalarni saqlab bo‘lmadi. Qayta urinib ko‘ring.');
       return;
     }
