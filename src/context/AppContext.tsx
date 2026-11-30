@@ -561,7 +561,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       passages: readingTest.passages || []
     };
     const res = await api.createReadingTest(newTest);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
