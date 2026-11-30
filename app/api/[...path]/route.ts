@@ -974,7 +974,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       const id = typeof f.id === 'string' && f.id.trim() ? f.id.trim().slice(0, 100) : `faq-${Date.now()}-${i}`;
       const question = f.question.trim();
       const answer = f.answer.trim();
-      if (ids.has(id) || !question || question.length > 240 || !answer || answer.length > 2000) return NextResponse.json({ success: false, message: `${i + 1}-savol bo‘sh, takroriy yoki juda uzun.` }, { status: 400 });
+      // The owner editor keeps one empty draft row for fast entry. Preserve the
+      // established save contract by dropping that row, while still rejecting
+      // non-string values and malformed populated records above/below.
+      if (!question) continue;
+      if (ids.has(id) || question.length > 240 || !answer || answer.length > 2000) return NextResponse.json({ success: false, message: `${i + 1}-savol takroriy, javobsiz yoki juda uzun.` }, { status: 400 });
       const orderIndex = f.orderIndex === undefined ? i : Number(f.orderIndex);
       if (!Number.isSafeInteger(orderIndex) || Math.abs(orderIndex) > 10000) return NextResponse.json({ success: false, message: `${i + 1}-savol tartibi noto‘g‘ri.` }, { status: 400 });
       ids.add(id);
@@ -1023,23 +1027,47 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 5. POST /api/courses
   if (fullPath === 'courses') {
     const courseData = body as Partial<Course>;
+    const levels: Course['level'][] = ['ielts', 'cefr', 'general', 'grammar', 'vocabulary', 'masterclass'];
+    const tracks = ['ielts', 'cefr', 'general'] as const;
+    if ((courseData.title !== undefined && typeof courseData.title !== 'string') || (courseData.description !== undefined && typeof courseData.description !== 'string') ||
+        (courseData.coverColor !== undefined && typeof courseData.coverColor !== 'string') || (courseData.coverIcon !== undefined && typeof courseData.coverIcon !== 'string')) {
+      return NextResponse.json({ success: false, message: 'Kurs matn maydonlari noto‘g‘ri.' }, { status: 400 });
+    }
+    const title = courseData.title?.trim() || 'Yangi Ingliz Tili Kursi';
+    const description = courseData.description?.trim() || '';
+    const level = courseData.level ?? 'ielts';
+    const price = courseData.price ?? 0;
+    if (title.length > 160 || description.length > 3000 || !levels.includes(level)) return NextResponse.json({ success: false, message: 'Kurs nomi, tavsifi yoki darajasini tekshiring.' }, { status: 400 });
+    if (courseData.track !== undefined && !tracks.includes(courseData.track)) return NextResponse.json({ success: false, message: 'Kurs yo‘nalishi noto‘g‘ri.' }, { status: 400 });
+    if (!Number.isSafeInteger(price) || price < 0 || price > 1_000_000_000_000) return NextResponse.json({ success: false, message: 'Kurs narxi noto‘g‘ri.' }, { status: 400 });
+    if (courseData.requiredVIP !== undefined && !Object.hasOwn(VIP_TIER_RANK, courseData.requiredVIP)) return NextResponse.json({ success: false, message: 'Kurs VIP tarifi noma’lum.' }, { status: 400 });
+    if (courseData.published !== undefined && typeof courseData.published !== 'boolean') return NextResponse.json({ success: false, message: 'Kurs nashr holati noto‘g‘ri.' }, { status: 400 });
+    if ((courseData.coverColor?.length || 0) > 200 || (courseData.coverIcon?.length || 0) > 60) return NextResponse.json({ success: false, message: 'Kurs muqova qiymati juda uzun.' }, { status: 400 });
+    if (courseData.modules !== undefined && (!Array.isArray(courseData.modules) || courseData.modules.length > 50)) return NextResponse.json({ success: false, message: 'Kurs modullari noto‘g‘ri.' }, { status: 400 });
+    const modules = (courseData.modules || [{ id: 'mod-' + Date.now(), courseId: 'temp', title: '1-Modul', orderIndex: 1 }]).map((module, index) => ({
+      id: typeof module?.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(module.id) ? module.id : `mod-${Date.now()}-${index}`,
+      courseId: 'temp',
+      title: typeof module?.title === 'string' ? module.title.trim().slice(0, 160) : '',
+      orderIndex: Number.isSafeInteger(module?.orderIndex) ? module.orderIndex : index + 1
+    }));
+    if (modules.some((module) => !module.title) || new Set(modules.map((module) => module.id)).size !== modules.length) return NextResponse.json({ success: false, message: 'Kurs moduli bo‘sh yoki takroriy.' }, { status: 400 });
     const newCourse: Course = {
       id: 'course-' + Date.now(),
-      title: courseData.title || 'Yangi Ingliz Tili Kursi',
-      description: courseData.description || '',
-      level: courseData.level || 'ielts',
+      title,
+      description,
+      level,
       // Every course belongs to exactly one learning track.
       track: (['ielts', 'cefr', 'general'] as const).includes(courseData.track as any)
         ? (courseData.track as any)
         : (['ielts', 'cefr', 'general'] as const).includes(courseData.level as any)
           ? (courseData.level as any)
           : 'ielts',
-      price: courseData.price || 0,
+      price,
       coverColor: courseData.coverColor || 'from-cyan-600 to-indigo-700',
       coverIcon: courseData.coverIcon || 'Award',
       published: courseData.published ?? true,
       requiredVIP: courseData.requiredVIP || 'start',
-      modules: courseData.modules || [{ id: 'mod-' + Date.now(), courseId: 'temp', title: '1-Modul', orderIndex: 1 }],
+      modules,
       lessonsCount: 0,
       totalDurationMinutes: 0,
       createdAt: new Date().toISOString()

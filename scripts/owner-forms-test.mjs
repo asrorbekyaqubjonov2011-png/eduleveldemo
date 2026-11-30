@@ -84,6 +84,8 @@ if (awardStudent) {
   check('shop editor rejects active-scheme file URL', (await call(O, 'POST', '/api/owner/shop-items', { items: [{ id: 'unsafe-file', title: 'Unsafe', category: 'book', pricePoints: 1, description: '', icon: '📚', fileUrl: 'javascript:alert(1)' }] })).s === 400);
   check('review editor rejects invalid moderation state', (await call(O, 'POST', '/api/owner/reviews', { action: 'status', id: (ownerDbForAward.reviews || [])[0]?.id || 'missing-review', status: 'published-script' })).s >= 400);
   check('FAQ editor rejects object-valued question', (await call(O, 'POST', '/api/owner/faqs', { faqs: [{ id: 'unsafe-faq', question: { injected: true }, answer: 'answer' }] })).s === 400);
+  check('course editor rejects object-valued title', (await call(O, 'POST', '/api/courses', { title: { injected: true }, level: 'ielts', track: 'ielts', price: 0 })).s === 400);
+  check('course editor rejects invalid price', (await call(O, 'POST', '/api/courses', { title: 'Invalid fixture', level: 'ielts', track: 'ielts', price: -1 })).s === 400);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);

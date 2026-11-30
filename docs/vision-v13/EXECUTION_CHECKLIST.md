@@ -19,11 +19,11 @@
 | 15 | General English | IMPLEMENTED | Reading, Listening, Mock va lug‘at kartochkalari: track ruxsati, transkript himoyasi, autosave, resume, grading va spaced review fixture’da; mashq Listening transkripti faqat egasining urinishidan keyin ochiladi | Grammatika, tarjima va haqiqiy kontent bo‘yicha to‘liq ssenariylar |
 | 16 | Placement Test | LOCAL_VERIFIED | 44 lokal API, 17 brauzer, XLSX/DOCX, autosave retry va oxirgi urinish expiry | Production smoke release bilan bog‘liq |
 | 17 | Mock Test | IMPLEMENTED | Draft, sessiya, grading, general track ruxsati, mehmon identifikatori, tartibli autosave va Chromium mobil brauzer sinovi | Expiry va barcha ochiq/cheklangan testlar |
-| 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash va serverda kontentni cheklash | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |
+| 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash, serverda kontentni cheklash, xavfsiz URL/strukturaviy validatsiya va minimal legacy payload CI kontrakti | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |
 | 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi | Haqiqiy YouTube va video playback |
 | 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori, stale update; Owner tarif narxi/ID validatsiyasi, mobil create/reject sinovi | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
 | 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish; boshqa o‘quvchi proyeksiyasi reyting maydonlari bilan cheklangan | Google OAuth, Telegram account link va barcha profil amallari |
-| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi, logout, viewport tasvirlari, server sessiyasiz kirishni taqiqlash, barqaror auto-refresh; ustoz rasmi upload/save/reject; Site Builder yashirin bo‘limlarni saqlash va reject Chromium/API sinovi | Barcha boshqaruv amallari |
+| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi va Site Builder; student stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija formalari server reject holatini saqlaydi | Qolgan boshqaruv amallari va real integratsiyalar |
 | 23 | Telegram bot | BLOCKED | 20 Telegram fake API tekshiruvi, jumladan sayt bilan parallel depozit tasdiqlash | BotFather, haqiqiy opt-in chat va webhook |
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
 | 25 | Supabase | INVENTORIED | 6 migration lokal, production read-only agregat | Production backup/restore va DB connection target |
@@ -36,7 +36,7 @@
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
 | 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | 3fe5c79 ikki CI tekshiruvi, lokal detached checkout build, lockfile, konfiguratsiya, migratsiya va assetlar | Yakuniy release SHA uchun qayta tekshirish |
+| 35 | GitHub source-code handoff | CI_VERIFIED | c4aa8b1 ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; keyingi commitlar PR #1 da | Yakuniy release SHA uchun qayta tekshirish |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.
