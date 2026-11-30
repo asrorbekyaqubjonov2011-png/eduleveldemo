@@ -13,6 +13,8 @@
 - Dars yaratish/tahrirlash endpointlari kurs/test bog‘lanishi, URL sxemasi, vaqt/tartib/foiz, matn, resurs, lug‘at, video tariflari va boolean holatlarni mutatsiyadan oldin tekshiradi; mass-assignment yopildi va kurs hisoblagichlari ko‘chirish/tahrirda qayta hisoblanadi.
 - Test va savol yaratish/tahrirlash oqimlari tizim maydonlari, matn/enum/ball/vaqt, VIP/track, mavjud test bog‘lanishi, variant takrori va javob indeksini serverda tekshiradi; noto‘g‘ri payload katalogga yozilmaydi.
 - Student natija/sertifikat yaratish va tahrirlash oqimlari mass-assignmentdan tozalandi; ID o‘zgarmaydi, matn/boolean va rasm URL sxemalari serverda tekshiriladi, audit yozuvi saqlanadi.
+- Kurs/dars/test/savol/natija delete endpointlari mavjud bo‘lmagan ID uchun soxta success qaytarmaydi; dars va savol hisoblagichlari qayta hisoblanadi, testga bog‘langan dars referenslari tozalanadi va audit yoziladi.
+- Owner student delete mavjud bo‘lmagan akkaunt uchun 404 qaytaradi; haqiqiy o‘chirish auditida o‘quvchi identifikatori emas, tekshirilgan profil nomi yoziladi va sessiyalar bekor qilinadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

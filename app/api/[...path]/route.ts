@@ -4407,8 +4407,11 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 1. DELETE /api/courses/:id
   if (fullPath.startsWith('courses/')) {
     const id = fullPath.replace('courses/', '');
+    const course = db.courses.find((candidate) => candidate.id === id);
+    if (!course) return NextResponse.json({ success: false, message: 'Kurs topilmadi' }, { status: 404 });
     db.courses = db.courses.filter((c) => c.id !== id);
     db.lessons = db.lessons.filter((l) => l.courseId !== id);
+    logAudit('Owner', 'DELETE', 'Course', `Kurs o‘chirildi: ${course.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -4416,7 +4419,16 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 2. DELETE /api/lessons/:id
   if (fullPath.startsWith('lessons/')) {
     const id = fullPath.replace('lessons/', '');
+    const lesson = db.lessons.find((candidate) => candidate.id === id);
+    if (!lesson) return NextResponse.json({ success: false, message: 'Dars topilmadi' }, { status: 404 });
     db.lessons = db.lessons.filter((l) => l.id !== id);
+    const course = db.courses.find((candidate) => candidate.id === lesson.courseId);
+    if (course) {
+      const lessons = db.lessons.filter((candidate) => candidate.courseId === course.id);
+      course.lessonsCount = lessons.length;
+      course.totalDurationMinutes = lessons.reduce((total, candidate) => total + (candidate.durationMinutes || 0), 0);
+    }
+    logAudit('Owner', 'DELETE', 'Lesson', `Dars o‘chirildi: ${lesson.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -4424,8 +4436,12 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 3. DELETE /api/tests/:id
   if (fullPath.startsWith('tests/')) {
     const id = fullPath.replace('tests/', '');
+    const test = db.tests.find((candidate) => candidate.id === id);
+    if (!test) return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
     db.tests = db.tests.filter((t) => t.id !== id);
     db.questions = db.questions.filter((q) => q.testId !== id);
+    for (const lesson of db.lessons) if (lesson.testId === id) lesson.testId = undefined;
+    logAudit('Owner', 'DELETE', 'Test', `Test o‘chirildi: ${test.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -4433,7 +4449,12 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 4. DELETE /api/questions/:id
   if (fullPath.startsWith('questions/')) {
     const id = fullPath.replace('questions/', '');
+    const question = db.questions.find((candidate) => candidate.id === id);
+    if (!question) return NextResponse.json({ success: false, message: 'Savol topilmadi' }, { status: 404 });
     db.questions = db.questions.filter((q) => q.id !== id);
+    const test = db.tests.find((candidate) => candidate.id === question.testId);
+    if (test) test.questionsCount = db.questions.filter((candidate) => candidate.testId === test.id).length;
+    logAudit('Owner', 'DELETE', 'Question', `Savol o‘chirildi: ${question.prompt.slice(0, 100)}`);
     
     return NextResponse.json({ success: true });
   }
@@ -4454,7 +4475,10 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
 
   if (fullPath.startsWith('student-results/')) {
     const id = fullPath.replace('student-results/', '');
+    const result = db.studentResults.find((candidate) => candidate.id === id);
+    if (!result) return NextResponse.json({ success: false, message: 'Natija topilmadi' }, { status: 404 });
     db.studentResults = db.studentResults.filter((r) => r.id !== id);
+    logAudit('Owner', 'DELETE', 'StudentResult', `Sertifikat natijasi o‘chirildi: ${result.studentName}`);
     
     return NextResponse.json({ success: true });
   }
@@ -4462,9 +4486,11 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 6. DELETE /api/owner/students/:id
   if (fullPath.startsWith('owner/students/')) {
     const id = fullPath.replace('owner/students/', '');
+    const student = db.users.find((user) => user.id === id);
+    if (!student) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     db.users = db.users.filter((u) => u.id !== id);
     await revokeUserSessions(id);
-    logAudit('Owner', 'DELETE_STUDENT', 'User', `O'quvchi o'chirildi: ${id}`);
+    logAudit('Owner', 'DELETE_STUDENT', 'User', `O‘quvchi o‘chirildi: ${student.name} ${student.surname || ''}`.trim());
     
     return NextResponse.json({ success: true });
   }

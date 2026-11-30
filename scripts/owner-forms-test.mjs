@@ -114,6 +114,12 @@ if (awardStudent) {
     check('result editor rejects active-scheme photo URL', (await call(O, 'PUT', `/api/student-results/${encodeURIComponent(existingResult.id)}`, { photoUrl: 'javascript:alert(1)' })).s === 400);
     check('result editor rejects object student name', (await call(O, 'PUT', `/api/student-results/${encodeURIComponent(existingResult.id)}`, { studentName: { injected: true } })).s === 400);
   }
+  check('missing course delete returns not found', (await call(O, 'DELETE', '/api/courses/fixture-missing-course')).s === 404);
+  check('missing lesson delete returns not found', (await call(O, 'DELETE', '/api/lessons/fixture-missing-lesson')).s === 404);
+  check('missing test delete returns not found', (await call(O, 'DELETE', '/api/tests/fixture-missing-test')).s === 404);
+  check('missing question delete returns not found', (await call(O, 'DELETE', '/api/questions/fixture-missing-question')).s === 404);
+  check('missing result delete returns not found', (await call(O, 'DELETE', '/api/student-results/fixture-missing-result')).s === 404);
+  check('missing student delete returns not found', (await call(O, 'DELETE', '/api/owner/students/fixture-missing-student')).s === 404);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
