@@ -57,7 +57,8 @@ export const OwnerAiRouting: React.FC = () => {
     }
   }, []);
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const label = useMemo(() => Object.fromEntries(providers.map((p) => [p.id, p.label + (p.configured ? '' : ' (kalit yo‘q)')])) as Record<Ref, string>, [providers]);

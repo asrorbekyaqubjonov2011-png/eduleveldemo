@@ -46,11 +46,16 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const resetTimer = window.setTimeout(() => {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    }, 0);
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => {
+      window.clearTimeout(resetTimer);
+      window.clearTimeout(focusTimer);
+    };
   }, [isOpen]);
 
   const allItems = useMemo(() => {
@@ -169,10 +174,6 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [allItems, query]);
 
   useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
-  useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -212,13 +213,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
             placeholder="CEFR Reading, IELTS Mock, Video dars yoki lug‘at qidiring..."
             className="w-full bg-transparent text-sm sm:text-base text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none"
           />
           {query && (
             <button
-              onClick={() => setQuery('')}
+              onClick={() => { setQuery(''); setSelectedIndex(0); }}
               className="text-xs text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 px-1.5 py-0.5 rounded"
             >
               Tozalash

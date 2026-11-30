@@ -14,7 +14,10 @@ export const OwnerIndexNow: React.FC = () => {
     const res = await fetch('/api/owner/indexnow', { cache: 'no-store' });
     if (res.ok) setInfo(await res.json());
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   const run = async (action: 'submit' | 'retry') => {
     setBusy(true);

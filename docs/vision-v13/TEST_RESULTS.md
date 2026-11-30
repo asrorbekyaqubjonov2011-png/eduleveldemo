@@ -114,3 +114,5 @@ Owner tema/Telegram sozlamalari: noma’lum tema va mavjud bo‘lmagan bonus dar
 Student profil kontrakti: obyekt ko‘rinishidagi ism va noto‘g‘ri Telegram username 400 qaytarishi, rad etilgan kiritishdan keyin ism/username o‘zgarmasligi izolyatsiyalangan `owner-forms-test.mjs` ssenariysiga qo‘shildi. Profil UI server xabarini ko‘rsatadi.
 
 Lint/performance: AppContext effect dependency va sinxron setState ogohlantirishlari, Header/Owner/Promo impure time hamda Reviews dependency ogohlantirishlari kodni yashirmasdan tuzatildi. To‘liq ESLint: 0 xato, 67 ogohlantirish.
+
+Effect lifecycle: Owner AI/SEO/Environment/IndexNow yuklanishlari, Command Palette reset, EduBek voice tiklash va Levels animatsiyasi targeted TypeScript/ESLint tekshiruvidan 0 ogohlantirish bilan o‘tdi. Animatsiya timerlari unmount paytida bekor qilinadi.

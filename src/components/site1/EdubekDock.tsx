@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Send, Volume2, VolumeX, X } from 'lucide-react';
 import { matchDockTopic, type DockTopic } from '../../lib/edubekDockMatch';
 import { useApp } from '../../context/AppContext';
@@ -93,15 +93,15 @@ export const EdubekDock: React.FC = () => {
   const timers = useRef<number[]>([]);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-  const later = (fn: () => void, ms: number) => {
+  const later = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
     timers.current.push(id);
-  };
+  }, []);
 
   useEffect(() => {
     const pendingTimers = timers.current;
     try {
-      if (localStorage.getItem('edubek_voice') === '1') setVoice(true);
+      if (localStorage.getItem('edubek_voice') === '1') queueMicrotask(() => setVoice(true));
     } catch {
       /* private mode: voice stays off */
     }
@@ -130,8 +130,7 @@ export const EdubekDock: React.FC = () => {
       pendingTimers.forEach((t) => window.clearTimeout(t));
       if (canSpeak) window.speechSynthesis.cancel();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canSpeak, later]);
 
   // After a minute with no touch of the page, Edubek dozes; any move wakes it.
   useEffect(() => {

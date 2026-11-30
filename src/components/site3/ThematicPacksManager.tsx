@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
@@ -56,8 +56,10 @@ export const ThematicPacksManager: React.FC = () => {
   const [review, setReview] = useState<{ questions: Question[]; rejected: number } | null>(null);
 
   const selected = packs.find((p) => p.id === selectedId) || null;
-  // A review belongs to the pack it was written for: switching packs drops it.
-  useEffect(() => setReview(null), [selectedId]);
+  const selectPack = (id: string | null) => {
+    setReview(null);
+    setSelectedId(id);
+  };
 
   const savePack = async (pack: Partial<ThematicQuizPack>) => {
     setBusy('Saqlanmoqda…');
@@ -69,7 +71,7 @@ export const ThematicPacksManager: React.FC = () => {
         return null;
       }
       await refreshDb();
-      setSelectedId(res.pack.id);
+      selectPack(res.pack.id);
       return res.pack as ThematicQuizPack;
     } catch {
       setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi' });
@@ -148,7 +150,7 @@ export const ThematicPacksManager: React.FC = () => {
     const res = await api.deleteThematicPack(selected.id);
     setBusy(null);
     if (res?.success) {
-      setSelectedId(null);
+      selectPack(null);
       await refreshDb();
     } else setMsg({ ok: false, text: res?.message || 'O‘chirib bo‘lmadi' });
   };
@@ -248,7 +250,7 @@ export const ThematicPacksManager: React.FC = () => {
           {packs.length === 0 ? <li className="rounded-2xl border border-dashed border-line p-4 text-[13px] text-ink-muted dark:border-white/10 dark:text-stone-400">Hali paket yo‘q. “Yangi paket” tugmasini bosing.</li> : null}
           {packs.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => setSelectedId(p.id)} className={`w-full rounded-2xl border p-4 text-left transition-colors ${selectedId === p.id ? 'border-[#f2650f] bg-[#f2650f]/[0.06]' : 'border-line/80 bg-white/70 hover:border-[#f2650f]/40 dark:border-white/10 dark:bg-white/[0.03]'}`}>
+              <button type="button" onClick={() => selectPack(p.id)} className={`w-full rounded-2xl border p-4 text-left transition-colors ${selectedId === p.id ? 'border-[#f2650f] bg-[#f2650f]/[0.06]' : 'border-line/80 bg-white/70 hover:border-[#f2650f]/40 dark:border-white/10 dark:bg-white/[0.03]'}`}>
                 <div className="text-[14px] font-bold text-ink dark:text-white">{p.icon} {p.title}</div>
                 <div className="mt-1 text-[12px] text-ink-muted dark:text-stone-400">{p.level} · {p.questions.length} ta savol · +{p.rewardXp} XP</div>
               </button>
