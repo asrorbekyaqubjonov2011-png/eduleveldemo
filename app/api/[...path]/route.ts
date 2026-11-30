@@ -312,18 +312,24 @@ function cleanLibraryUrl(value: unknown): string | null {
 }
 
 function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
-  const title = typeof body.title === 'string' ? body.title.trim() : '';
-  const author = typeof body.author === 'string' ? body.author.trim() : '';
+  if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
+    return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
+  }
+  const title = typeof body.title === 'string' ? body.title.trim() || 'Yangi Kitob' : 'Yangi Kitob';
+  const author = typeof body.author === 'string' ? body.author.trim() || 'Muallif' : 'Muallif';
   const description = typeof body.description === 'string' ? body.description.trim() : '';
   const categories = ['ielts', 'cefr', 'grammar', 'vocabulary', 'readers', 'fiction'] as const;
   const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
   const tracks = ['ielts', 'cefr', 'general'] as const;
-  if (!title || title.length > 160 || !author || author.length > 120 || description.length > 3000) return { error: 'Kitob nomi, muallifi yoki tavsif uzunligini tekshiring.' };
-  if (!categories.includes(body.category)) return { error: 'Kitob kategoriyasi noto‘g‘ri.' };
-  if (!levels.includes(body.level)) return { error: 'Kitob darajasi noto‘g‘ri.' };
+  const category = body.category ?? 'ielts';
+  const level = body.level ?? 'B2';
+  const pageCount = body.pageCount ?? 100;
+  if (title.length > 160 || author.length > 120 || description.length > 3000) return { error: 'Kitob nomi, muallifi yoki tavsif uzunligini tekshiring.' };
+  if (!categories.includes(category)) return { error: 'Kitob kategoriyasi noto‘g‘ri.' };
+  if (!levels.includes(level)) return { error: 'Kitob darajasi noto‘g‘ri.' };
   if (body.track !== undefined && !tracks.includes(body.track)) return { error: 'Ta’lim yo‘nalishi noto‘g‘ri.' };
   if (body.requiredVIP !== undefined && !Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return { error: 'Noma’lum VIP tarifi.' };
-  if (!Number.isSafeInteger(body.pageCount) || body.pageCount < 1 || body.pageCount > 10000) return { error: 'Sahifalar soni 1–10000 oralig‘ida bo‘lsin.' };
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 10000) return { error: 'Sahifalar soni 1–10000 oralig‘ida bo‘lsin.' };
   const coverUrl = cleanLibraryUrl(body.coverUrl);
   const pdfUrl = cleanLibraryUrl(body.pdfUrl);
   if (coverUrl === null || pdfUrl === null) return { error: 'Muqova va PDF faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' };
@@ -341,12 +347,12 @@ function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { er
   }
   return { value: {
     title, author, description,
-    category: body.category,
+    category,
     track: body.track,
     requiredVIP: body.requiredVIP,
-    coverUrl: coverUrl || '/brand/edulevel-logo.webp',
-    level: body.level,
-    pageCount: body.pageCount,
+    coverUrl: coverUrl || 'https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=600&q=80',
+    level,
+    pageCount,
     isFreeGuest: body.isFreeGuest === true,
     isFreeRegistered: body.isFreeRegistered === true,
     pdfUrl: pdfUrl || '',
@@ -863,18 +869,27 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/owner/shop-items (owner only) — Edu Coin shop catalog
   if (fullPath === 'owner/shop-items') {
     if (!Array.isArray(body.items)) return NextResponse.json({ success: false, message: 'Noto‘g‘ri format' }, { status: 400 });
-    db.shopItems = body.items.slice(0, 200).map((i: any) => ({
-      id: String(i.id || 'item-' + Date.now()),
-      title: String(i.title || 'Mahsulot').slice(0, 120),
-      category: ['frame', 'color', 'book', 'booster', 'badge'].includes(i.category) ? i.category : 'badge',
-      pricePoints: Math.max(0, Math.round(Number(i.pricePoints) || 0)),
-      description: String(i.description || '').slice(0, 500),
-      icon: String(i.icon || '✨').slice(0, 16),
-      colorClass: i.colorClass ? String(i.colorClass).slice(0, 200) : undefined,
-      styleValue: i.styleValue ? String(i.styleValue).slice(0, 80) : undefined,
-      fileUrl: i.fileUrl ? String(i.fileUrl).slice(0, 500) : undefined,
-      isAvailable: i.isAvailable !== false
-    }));
+    if (body.items.length > 200) return NextResponse.json({ success: false, message: 'Do‘konda ko‘pi bilan 200 ta mahsulot bo‘lishi mumkin.' }, { status: 400 });
+    const ids = new Set<string>();
+    const next: NonNullable<AppDatabase['shopItems']> = [];
+    for (const raw of body.items) {
+      if (!raw || typeof raw !== 'object') return NextResponse.json({ success: false, message: 'Mahsulot formati noto‘g‘ri.' }, { status: 400 });
+      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+      const fileUrl = cleanLibraryUrl(raw.fileUrl);
+      if (!/^[A-Za-z0-9_-]{3,100}$/.test(id) || ids.has(id)) return NextResponse.json({ success: false, message: 'Mahsulot IDsi bo‘sh, takroriy yoki noto‘g‘ri.' }, { status: 400 });
+      if (!title || title.length > 120 || typeof raw.description !== 'string' || raw.description.length > 500) return NextResponse.json({ success: false, message: 'Mahsulot nomi yoki tavsifini tekshiring.' }, { status: 400 });
+      if (!['frame', 'color', 'book', 'booster', 'badge'].includes(raw.category)) return NextResponse.json({ success: false, message: 'Mahsulot kategoriyasi noto‘g‘ri.' }, { status: 400 });
+      if (!Number.isSafeInteger(raw.pricePoints) || raw.pricePoints < 0 || raw.pricePoints > 1_000_000_000) return NextResponse.json({ success: false, message: 'Edu Coin narxi noto‘g‘ri.' }, { status: 400 });
+      if (fileUrl === null) return NextResponse.json({ success: false, message: 'Mahsulot fayli faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' }, { status: 400 });
+      const icon = typeof raw.icon === 'string' ? raw.icon.trim() : '';
+      if (!icon || icon.length > 16 || (raw.colorClass !== undefined && (typeof raw.colorClass !== 'string' || raw.colorClass.length > 200)) || (raw.styleValue !== undefined && (typeof raw.styleValue !== 'string' || raw.styleValue.length > 80))) {
+        return NextResponse.json({ success: false, message: 'Mahsulot ko‘rinishi noto‘g‘ri.' }, { status: 400 });
+      }
+      ids.add(id);
+      next.push({ id, title, category: raw.category, pricePoints: raw.pricePoints, description: raw.description.trim(), icon, colorClass: raw.colorClass?.trim() || undefined, styleValue: raw.styleValue?.trim() || undefined, fileUrl: fileUrl || undefined, isAvailable: raw.isAvailable !== false });
+    }
+    db.shopItems = next;
     logAudit('Owner', 'UPDATE_SHOP', 'Shop', `Do‘kon katalogi yangilandi (${db.shopItems!.length} ta)`);
     
     return NextResponse.json({ success: true, shopItems: db.shopItems });

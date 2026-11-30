@@ -647,7 +647,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateShopItems = async (items: any[]) => {
     const res = await api.updateShopItems(items);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 

@@ -3,6 +3,8 @@
 - Sakkiz provayderli Owner AI konsoli: TypeScript va `OwnerAiRouting`, `OwnerAiProviders`, `OwnerAiModelCatalog` uchun maqsadli ESLint o‘tdi. Hech bir lint qoidasi o‘chirilmadi; real chaqiruvlar kalit va tasdiqlangan bepul model siyosati bilan yopiq qoladi.
 - Owner Forms disposable-DB suite legacy VIP tahririda noma’lum tier va manfiy muddatni rad etishni tekshiradi; rad javobidan oldin student yozuvi o‘zgarmaydi.
 - Owner Forms suite kutubxonada faol-sxemali PDF havolasi va noto‘g‘ri ichki sahifa strukturasini rad etishni tekshiradi; hech qanday test kitobi yaratilmaydi.
+- Owner Forms suite Edu Coin katalogidagi takroriy ID va faol-sxemali fayl URLini rad etishni tekshiradi. AppContext faqat muvaffaqiyatli server javobidan keyin DB snapshotni yangilaydi.
+- Kutubxona validatsiyasi legacy minimal payload (`title`, `track`, `requiredVIP`, `pdfUrl`, `pages`) uchun oldingi xavfsiz defaultlarni saqlaydi; CI kontrakti aniqlagan 400 regressiyasi shu moslik bilan yopildi.
 
 | Suite | Qamrov | Natija |
 |---|---|---|

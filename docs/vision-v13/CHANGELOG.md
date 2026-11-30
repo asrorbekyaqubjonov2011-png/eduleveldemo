@@ -4,6 +4,7 @@
 - Owner AI konsoli server routeriga mos ravishda barcha sakkiz provayderni routing turi va model katalogi filtrida ko‘rsatadi. Katalog, routing reset, 402 blokidan chiqarish va benchmark HTTP xatolari endi bo‘sh/yolg‘on muvaffaqiyat o‘rniga aniq ko‘rsatiladi.
 - Legacy Owner VIP endpointi noma’lum tarif, student bo‘lmagan ID va 1–3650 kundan tashqari muddatni mutatsiyadan oldin rad etadi; eski `days` va amaldagi `durationDays` klientlari bir xil tekshiriladi.
 - Raqamli kutubxona kitob yaratish endpointi endi kategoriya, daraja, track, VIP, sahifa soni, ichki sahifalar va matn chegaralarini tekshiradi; `javascript:`/protokol-relative kabi faol fayl havolalari saqlanmaydi.
+- Edu Coin do‘koni katalogi takroriy/noto‘g‘ri ID, narx, kategoriya, ko‘rinish va zararli fayl URLlarini butun katalog almashtirilishidan oldin rad etadi. Owner UI server tasdig‘isiz lokal katalogni o‘zgartirmaydi va saqlash xatosini ko‘rsatadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.
