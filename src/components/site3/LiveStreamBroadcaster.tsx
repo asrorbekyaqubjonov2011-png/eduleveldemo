@@ -29,16 +29,23 @@ export const LiveStreamBroadcaster: React.FC = () => {
   const [streamUrl, setStreamUrl] = useState(live.streamUrl || 'https://t.me/edulevel?livestream');
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const handleToggleBroadcast = async (newLiveStatus: boolean) => {
     setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg(false);
     try {
+      const result = await broadcastLiveStream(newLiveStatus, title, telegramChannel, streamUrl);
+      if (!result?.success) {
+        setErrorMsg(result?.message || 'Efir holati saqlanmadi.');
+        return;
+      }
       setIsLive(newLiveStatus);
-      await broadcastLiveStream(newLiveStatus, title, telegramChannel, streamUrl);
       setSuccessMsg(true);
       setTimeout(() => setSuccessMsg(false), 3000);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setErrorMsg('Server bilan bog‘lanib bo‘lmadi. Efir holati o‘zgartirilmadi.');
     } finally {
       setSaving(false);
     }
@@ -47,12 +54,18 @@ export const LiveStreamBroadcaster: React.FC = () => {
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg(false);
     try {
-      await broadcastLiveStream(isLive, title, telegramChannel, streamUrl);
+      const result = await broadcastLiveStream(isLive, title, telegramChannel, streamUrl);
+      if (!result?.success) {
+        setErrorMsg(result?.message || 'Efir ma’lumotlari saqlanmadi.');
+        return;
+      }
       setSuccessMsg(true);
       setTimeout(() => setSuccessMsg(false), 3000);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setErrorMsg('Server bilan bog‘lanib bo‘lmadi. Kiritilgan ma’lumotlar saqlanmadi.');
     } finally {
       setSaving(false);
     }
@@ -134,6 +147,11 @@ export const LiveStreamBroadcaster: React.FC = () => {
           </div>
         </Reveal>
       )}
+      {errorMsg ? (
+        <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] px-4 py-3 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">
+          {errorMsg}
+        </p>
+      ) : null}
 
       {/* ---------------------------------------------------------------- */}
       {/* CONFIG FORM                                                       */}

@@ -3075,13 +3075,34 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 17. POST /api/owner/livestream
   if (fullPath === 'owner/livestream') {
-    const { isLive, title, telegramChannel, streamUrl } = body;
+    const { isLive } = body;
+    if (typeof isLive !== 'boolean') return NextResponse.json({ success: false, message: 'Efir holati true yoki false bo‘lishi kerak.' }, { status: 400 });
+    const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+    if (!title) return NextResponse.json({ success: false, message: 'Efir sarlavhasini kiriting.' }, { status: 400 });
+    const safeHttps = (value: unknown, field: string) => {
+      if (typeof value !== 'string' || !value.trim()) return { ok: false as const, message: `${field} havolasini kiriting.` };
+      try {
+        const url = new URL(value.trim());
+        if (url.protocol !== 'https:' || url.username || url.password) return { ok: false as const, message: `${field} faqat xavfsiz https:// havola bo‘lishi kerak.` };
+        return { ok: true as const, value: url.toString().slice(0, 1000) };
+      } catch {
+        return { ok: false as const, message: `${field} havolasi noto‘g‘ri.` };
+      }
+    };
+    const rawTelegram = typeof body.telegramChannel === 'string' ? body.telegramChannel.trim() : '';
+    const telegram = /^@?[A-Za-z][A-Za-z0-9_]{4,63}$/.test(rawTelegram)
+      ? safeHttps(`https://t.me/${rawTelegram.replace(/^@/, '')}`, 'Telegram kanal')
+      : safeHttps(rawTelegram, 'Telegram kanal');
+    if (!telegram.ok) return NextResponse.json({ success: false, message: telegram.message }, { status: 400 });
+    const stream = safeHttps(body.streamUrl, 'Jonli efir');
+    if (!stream.ok) return NextResponse.json({ success: false, message: stream.message }, { status: 400 });
+    const wasLive = db.liveStream?.isLive === true;
     db.liveStream = {
-      isLive: !!isLive,
-      title: title || 'IELTS / CEFR Jonli Efir',
-      telegramChannel: telegramChannel || '@edulevel_english',
-      streamUrl: streamUrl || 'https://t.me/edulevel_english',
-      startedAt: isLive ? new Date().toISOString() : undefined
+      isLive,
+      title,
+      telegramChannel: telegram.value,
+      streamUrl: stream.value,
+      startedAt: isLive ? (wasLive ? db.liveStream?.startedAt : new Date().toISOString()) : undefined
     };
     logAudit('Owner', 'LIVESTREAM', 'Broadcast', `Jonli efir holati: ${isLive ? 'FAOL' : 'YOPILDI'}`);
     

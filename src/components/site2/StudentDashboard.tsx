@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { TodayPlan } from './TodayPlan';
 import { VipGiftBanner } from '../ui/VipGiftBanner';
 import { attemptPercent, computeStudentAnalytics } from '../../lib/studentAnalytics';
+import { safeExternalHttps } from '../../lib/safeUrl';
 import { useApp } from '../../context/AppContext';
 import {
   PlayCircle,
@@ -157,6 +158,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     : 'Aktiv emas (Depozit talab etiladi)';
 
   const liveStream = db.liveStream;
+  const liveHref = safeExternalHttps(liveStream?.streamUrl) || safeExternalHttps(liveStream?.telegramChannel) || 'https://t.me/edulevel';
 
   // 1. Interactive Daily Quest Checklist State
   const [completedQuestIds, setCompletedQuestIds] = useState<number[]>([]);
@@ -353,7 +355,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
 
               <a
-                href={liveStream.streamUrl || liveStream.telegramChannel || 'https://t.me/edulevel'}
+                href={liveHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[12.5px] font-bold text-ink shadow-[0_12px_30px_-12px_rgba(0,0,0,0.6)] transition-colors hover:bg-stone-100"

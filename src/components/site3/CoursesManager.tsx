@@ -198,8 +198,8 @@ export const CoursesManager: React.FC = () => {
           moduleId: activeCourse.modules[0]?.id || 'mod-1',
           orderIndex: activeLessons.length + 1
         });
-    if (res && res.success === false) {
-      setLessonError(res.message || 'Dars saqlanmadi. Qayta urinib ko‘ring.');
+    if (!res?.success) {
+      setLessonError(res?.message || 'Dars saqlanmadi. Qayta urinib ko‘ring.');
       return;
     }
     setShowLessonModal(false);

@@ -36,7 +36,7 @@
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
 | 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | a55ccd4 ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; keyingi commitlar PR #1 da | Yakuniy release SHA uchun qayta tekshirish |
+| 35 | GitHub source-code handoff | CI_VERIFIED | 879d8e7 ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; keyingi commitlar PR #1 da | Yakuniy release SHA uchun qayta tekshirish |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.

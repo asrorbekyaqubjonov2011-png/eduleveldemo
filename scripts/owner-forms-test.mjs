@@ -153,6 +153,11 @@ check('Telegram settings reject object-valued text', (await call(O, 'POST', '/ap
 check('Telegram settings reject invalid deposit limits', (await call(O, 'POST', '/api/owner/bot-settings', { botSettings: { minDepositAmount: -1 } })).s === 400);
 check('Telegram settings survive rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.telegramBotSettings) === JSON.stringify(botBefore));
 
+const liveBefore = settingsBefore.liveStream;
+check('livestream rejects active-scheme URL', (await call(O, 'POST', '/api/owner/livestream', { isLive: true, title: 'Unsafe fixture', telegramChannel: 'https://t.me/edulevel', streamUrl: 'javascript:alert(1)' })).s === 400);
+check('livestream rejects string status', (await call(O, 'POST', '/api/owner/livestream', { isLive: 'true', title: 'Invalid fixture', telegramChannel: 'https://t.me/edulevel', streamUrl: 'https://t.me/edulevel' })).s === 400);
+check('livestream survives rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.liveStream) === JSON.stringify(liveBefore));
+
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
 const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
 if (plansBefore.length) {
