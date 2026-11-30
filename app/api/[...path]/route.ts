@@ -311,6 +311,88 @@ function cleanLibraryUrl(value: unknown): string | null {
   return /^https:\/\//i.test(url) || /^\/(?!\/)/.test(url) ? url : null;
 }
 
+function validateLessonPayload(body: any, db: AppDatabase, current?: Lesson): { value: Partial<Lesson> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Dars formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Dars ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Lesson> = {};
+  const textFields = [
+    ['title', 160], ['description', 3000], ['notesMarkdown', 30000], ['mathFormula', 2000], ['homework', 4000]
+  ] as const;
+  for (const [field, max] of textFields) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Dars ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'title' && !text) || text.length > max) return { error: `Dars ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  for (const field of ['videoUrl', 'pdfUrl', 'subtitleUrl'] as const) {
+    if (body[field] === undefined) continue;
+    const url = cleanLibraryUrl(body[field]);
+    if (url === null) return { error: `${field} faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.` };
+    value[field] = url || undefined;
+  }
+  if (body.courseId !== undefined) {
+    if (typeof body.courseId !== 'string' || !db.courses.some((course) => course.id === body.courseId)) return { error: 'Dars kursi topilmadi.' };
+    value.courseId = body.courseId;
+  }
+  if (body.moduleId !== undefined) {
+    if (typeof body.moduleId !== 'string' || body.moduleId.length > 100) return { error: 'Dars moduli noto‘g‘ri.' };
+    value.moduleId = body.moduleId;
+  }
+  const integerFields = [['durationMinutes', 1, 1440], ['orderIndex', 0, 100000], ['requiredPassingPercent', 0, 100]] as const;
+  for (const [field, min, max] of integerFields) {
+    if (body[field] === undefined) continue;
+    if (!Number.isSafeInteger(body[field]) || body[field] < min || body[field] > max) return { error: `Dars ${field} qiymati noto‘g‘ri.` };
+    (value as Record<string, unknown>)[field] = body[field];
+  }
+  for (const field of ['isDemo', 'isPublished'] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'boolean') return { error: `Dars ${field} holati noto‘g‘ri.` };
+    value[field] = body[field];
+  }
+  if (body.lessonType !== undefined) {
+    if (!['thematic', 'regular'].includes(body.lessonType)) return { error: 'Dars turi noto‘g‘ri.' };
+    value.lessonType = body.lessonType;
+  }
+  if (body.testId !== undefined) {
+    if (body.testId !== null && (typeof body.testId !== 'string' || !db.tests.some((test) => test.id === body.testId))) return { error: 'Dars testi topilmadi.' };
+    value.testId = body.testId || undefined;
+  }
+  if (body.videoTiers !== undefined) {
+    if (!Array.isArray(body.videoTiers) || body.videoTiers.some((tier: unknown) => typeof tier !== 'string')) return { error: 'Video tariflari noto‘g‘ri.' };
+    value.videoTiers = normalizeVideoTiers(body.videoTiers);
+  }
+  if (body.bunnyVideoId !== undefined) {
+    if (body.bunnyVideoId !== '' && (typeof body.bunnyVideoId !== 'string' || !parseBunnyVideoId(body.bunnyVideoId))) return { error: 'Bunny video ID noto‘g‘ri.' };
+    value.bunnyVideoId = parseBunnyVideoId(body.bunnyVideoId) || undefined;
+  }
+  if (body.resources !== undefined) {
+    if (!Array.isArray(body.resources) || body.resources.length > 30) return { error: 'Dars resurslari noto‘g‘ri.' };
+    const resources: NonNullable<Lesson['resources']> = [];
+    for (const resource of body.resources) {
+      const title = typeof resource?.title === 'string' ? resource.title.trim() : '';
+      const url = cleanLibraryUrl(resource?.url);
+      if (!title || title.length > 160 || !url) return { error: 'Dars resurs nomi yoki havolasi noto‘g‘ri.' };
+      resources.push({ title, url });
+    }
+    value.resources = resources;
+  }
+  if (body.vocabularyKeywords !== undefined) {
+    if (!Array.isArray(body.vocabularyKeywords) || body.vocabularyKeywords.length > 100) return { error: 'Dars lug‘ati noto‘g‘ri.' };
+    const vocabulary: NonNullable<Lesson['vocabularyKeywords']> = [];
+    for (const item of body.vocabularyKeywords) {
+      if (!item || typeof item.word !== 'string' || typeof item.meaning !== 'string' || typeof item.example !== 'string' || !['B1', 'B2', 'C1'].includes(item.level)) return { error: 'Dars lug‘at elementi noto‘g‘ri.' };
+      const word = item.word.trim(), meaning = item.meaning.trim(), example = item.example.trim();
+      if (!word || !meaning || word.length > 100 || meaning.length > 300 || example.length > 500) return { error: 'Dars lug‘at elementi bo‘sh yoki juda uzun.' };
+      vocabulary.push({ word, meaning, level: item.level, example });
+    }
+    value.vocabularyKeywords = vocabulary;
+  }
+  const effectiveCourseId = value.courseId ?? current?.courseId;
+  if (!current && !effectiveCourseId) return { error: 'Dars uchun mavjud kurs tanlang.' };
+  return { value };
+}
+
 function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
   if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
     return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
@@ -1082,44 +1164,46 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 6. POST /api/lessons
   if (fullPath === 'lessons') {
     const lessonData = body as Partial<Lesson>;
+    const checked = validateLessonPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const clean = checked.value;
+    if (lessonData.lessonCode !== undefined && typeof lessonData.lessonCode !== 'string') return NextResponse.json({ success: false, message: 'Dars kodi noto‘g‘ri.' }, { status: 400 });
     const requestedCode = lessonData.lessonCode ? cleanLessonCode(lessonData.lessonCode) : null;
     if (lessonData.lessonCode && !requestedCode) return NextResponse.json({ success: false, message: 'Dars kodi 3–20 belgi bo‘lsin: harf, raqam yoki tire (masalan EDU-L05).' }, { status: 400 });
     if (requestedCode && lessonCodeTaken(db.lessons, requestedCode)) return NextResponse.json({ success: false, message: 'Bu kod boshqa darsda bor. Boshqa kod tanlang.' }, { status: 400 });
+    const course = db.courses.find((candidate) => candidate.id === clean.courseId)!;
     const newLesson: Lesson = {
       id: 'lesson-' + Date.now(),
-      courseId: lessonData.courseId || '',
-      moduleId: lessonData.moduleId || '',
-      title: lessonData.title || 'Yangi Dars',
-      description: lessonData.description || '',
-      videoUrl: lessonData.videoUrl || '',
-      durationMinutes: lessonData.durationMinutes || 30,
-      pdfUrl: lessonData.pdfUrl,
-      notesMarkdown: lessonData.notesMarkdown || '',
-      mathFormula: lessonData.mathFormula || '',
-      orderIndex: lessonData.orderIndex || db.lessons.length + 1,
-      testId: lessonData.testId,
-      isDemo: lessonData.isDemo ?? false,
-      lessonType: lessonData.lessonType || 'thematic',
-      requiredPassingPercent: lessonData.requiredPassingPercent || 70,
+      courseId: clean.courseId!,
+      moduleId: clean.moduleId || '',
+      title: clean.title || 'Yangi Dars',
+      description: clean.description || '',
+      videoUrl: clean.videoUrl || '',
+      durationMinutes: clean.durationMinutes ?? 30,
+      pdfUrl: clean.pdfUrl,
+      notesMarkdown: clean.notesMarkdown || '',
+      mathFormula: clean.mathFormula || '',
+      orderIndex: clean.orderIndex ?? db.lessons.length + 1,
+      testId: clean.testId,
+      isDemo: clean.isDemo ?? false,
+      lessonType: clean.lessonType || 'thematic',
+      requiredPassingPercent: clean.requiredPassingPercent ?? 70,
       // A lesson always follows its course's track.
-      track: db.courses.find((c) => c.id === lessonData.courseId)?.track || lessonData.track || 'ielts',
+      track: course.track || 'ielts',
       lessonCode: requestedCode || nextLessonCode(db.lessons),
-      vocabularyKeywords: lessonData.vocabularyKeywords || [],
-      homework: typeof lessonData.homework === 'string' ? lessonData.homework.slice(0, 4000) : undefined,
-      subtitleUrl: lessonData.subtitleUrl || undefined,
-      resources: Array.isArray(lessonData.resources) ? lessonData.resources.slice(0, 30) : [],
-      isPublished: lessonData.isPublished !== false,
-      videoTiers: normalizeVideoTiers(lessonData.videoTiers),
-      bunnyVideoId: parseBunnyVideoId(lessonData.bunnyVideoId) || undefined
+      vocabularyKeywords: clean.vocabularyKeywords || [],
+      homework: clean.homework,
+      subtitleUrl: clean.subtitleUrl,
+      resources: clean.resources || [],
+      isPublished: clean.isPublished !== false,
+      videoTiers: clean.videoTiers || [],
+      bunnyVideoId: clean.bunnyVideoId
     };
     db.lessons.push(newLesson);
     if (newLesson.isPublished !== false) announceNewLesson(db, newLesson.id);
-    const course = db.courses.find((c) => c.id === newLesson.courseId);
-    if (course) {
-      const cLessons = db.lessons.filter((l) => l.courseId === course.id);
-      course.lessonsCount = cLessons.length;
-      course.totalDurationMinutes = cLessons.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
-    }
+    const cLessons = db.lessons.filter((l) => l.courseId === course.id);
+    course.lessonsCount = cLessons.length;
+    course.totalDurationMinutes = cLessons.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
     logAudit('Owner', 'CREATE', 'Lesson', `Yangi dars qo'shildi: ${newLesson.title}`);
     
     return NextResponse.json({ success: true, lesson: newLesson });
@@ -4070,7 +4154,55 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('courses/', '');
     const idx = db.courses.findIndex((c) => c.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Kurs topilmadi' }, { status: 404 });
-    db.courses[idx] = { ...db.courses[idx], ...body };
+    if (body.id !== undefined || body.createdAt !== undefined || body.lessonsCount !== undefined || body.totalDurationMinutes !== undefined) {
+      return NextResponse.json({ success: false, message: 'Kursning tizim maydonlarini o‘zgartirib bo‘lmaydi.' }, { status: 400 });
+    }
+    const current = db.courses[idx];
+    const patch: Partial<Course> = {};
+    const textFields = [['title', 160], ['description', 3000], ['coverColor', 200], ['coverIcon', 60]] as const;
+    for (const [field, max] of textFields) {
+      if (body[field] === undefined) continue;
+      if (typeof body[field] !== 'string') return NextResponse.json({ success: false, message: `Kurs ${field} maydoni noto‘g‘ri.` }, { status: 400 });
+      const value = body[field].trim().slice(0, max + 1);
+      if ((field === 'title' && !value) || value.length > max) return NextResponse.json({ success: false, message: `Kurs ${field} maydonini tekshiring.` }, { status: 400 });
+      (patch as Record<string, unknown>)[field] = value;
+    }
+    if (body.level !== undefined) {
+      if (!(['ielts', 'cefr', 'general', 'grammar', 'vocabulary', 'masterclass'] as const).includes(body.level)) return NextResponse.json({ success: false, message: 'Kurs darajasi noto‘g‘ri.' }, { status: 400 });
+      patch.level = body.level;
+    }
+    if (body.track !== undefined) {
+      if (!(['ielts', 'cefr', 'general'] as const).includes(body.track)) return NextResponse.json({ success: false, message: 'Kurs yo‘nalishi noto‘g‘ri.' }, { status: 400 });
+      patch.track = body.track;
+    }
+    if (body.price !== undefined) {
+      if (!Number.isSafeInteger(body.price) || body.price < 0 || body.price > 1_000_000_000_000) return NextResponse.json({ success: false, message: 'Kurs narxi noto‘g‘ri.' }, { status: 400 });
+      patch.price = body.price;
+    }
+    if (body.requiredVIP !== undefined) {
+      if (!Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return NextResponse.json({ success: false, message: 'Kurs VIP tarifi noma’lum.' }, { status: 400 });
+      patch.requiredVIP = body.requiredVIP;
+    }
+    if (body.published !== undefined) {
+      if (typeof body.published !== 'boolean') return NextResponse.json({ success: false, message: 'Kurs nashr holati noto‘g‘ri.' }, { status: 400 });
+      patch.published = body.published;
+    }
+    if (body.modules !== undefined) {
+      if (!Array.isArray(body.modules) || body.modules.length > 50) return NextResponse.json({ success: false, message: 'Kurs modullari noto‘g‘ri.' }, { status: 400 });
+      const moduleIds = new Set<string>();
+      const modules: Course['modules'] = [];
+      for (const [moduleIndex, module] of body.modules.entries()) {
+        if (!module || typeof module !== 'object' || typeof module.id !== 'string' || !/^[A-Za-z0-9_-]{3,100}$/.test(module.id) ||
+            typeof module.title !== 'string' || !module.title.trim() || module.title.trim().length > 160 || !Number.isSafeInteger(module.orderIndex) || moduleIds.has(module.id)) {
+          return NextResponse.json({ success: false, message: `${moduleIndex + 1}-kurs moduli noto‘g‘ri yoki takroriy.` }, { status: 400 });
+        }
+        moduleIds.add(module.id);
+        modules.push({ id: module.id, courseId: id, title: module.title.trim(), orderIndex: module.orderIndex });
+      }
+      patch.modules = modules;
+    }
+    db.courses[idx] = { ...current, ...patch, id: current.id, createdAt: current.createdAt, lessonsCount: current.lessonsCount, totalDurationMinutes: current.totalDurationMinutes };
+    logAudit('Owner', 'UPDATE', 'Course', `Kurs tahrirlandi: ${db.courses[idx].title}`);
     
     return NextResponse.json({ success: true, course: db.courses[idx] });
   }
@@ -4080,18 +4212,28 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('lessons/', '');
     const idx = db.lessons.findIndex((l) => l.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Dars topilmadi' }, { status: 404 });
-    const patch: Record<string, unknown> = { ...body };
-    if (body.videoTiers !== undefined) patch.videoTiers = normalizeVideoTiers(body.videoTiers);
-    if (body.bunnyVideoId !== undefined) patch.bunnyVideoId = parseBunnyVideoId(body.bunnyVideoId) || undefined;
+    const checked = validateLessonPayload(body, db, db.lessons[idx]);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const patch: Partial<Lesson> = checked.value;
     if (body.lessonCode !== undefined) {
+      if (typeof body.lessonCode !== 'string') return NextResponse.json({ success: false, message: 'Dars kodi noto‘g‘ri.' }, { status: 400 });
       const code = cleanLessonCode(body.lessonCode);
       if (!code) return NextResponse.json({ success: false, message: 'Dars kodi 3–20 belgi bo‘lsin: harf, raqam yoki tire (masalan EDU-L05).' }, { status: 400 });
       if (lessonCodeTaken(db.lessons, code, id)) return NextResponse.json({ success: false, message: 'Bu kod boshqa darsda bor. Boshqa kod tanlang.' }, { status: 400 });
       patch.lessonCode = code;
     }
     const wasPublished = db.lessons[idx].isPublished !== false;
-    db.lessons[idx] = { ...db.lessons[idx], ...patch };
+    const previousCourseId = db.lessons[idx].courseId;
+    const nextCourse = db.courses.find((course) => course.id === (patch.courseId || previousCourseId));
+    db.lessons[idx] = { ...db.lessons[idx], ...patch, id, track: nextCourse?.track || db.lessons[idx].track || 'ielts' };
     if (!wasPublished && db.lessons[idx].isPublished !== false) announceNewLesson(db, id);
+    for (const courseId of new Set([previousCourseId, db.lessons[idx].courseId])) {
+      const course = db.courses.find((candidate) => candidate.id === courseId);
+      if (!course) continue;
+      const lessons = db.lessons.filter((lesson) => lesson.courseId === courseId);
+      course.lessonsCount = lessons.length;
+      course.totalDurationMinutes = lessons.reduce((total, lesson) => total + (lesson.durationMinutes || 0), 0);
+    }
     
     return NextResponse.json({ success: true, lesson: db.lessons[idx] });
   }

@@ -9,6 +9,8 @@
 - Owner kurs, test/savol va o‘quvchi natijasi yaratish/tahrirlash modalari server rad javobida yopilmaydi yoki formani tozalamaydi; aniq xato ko‘rsatib qayta urinish uchun kiritilgan ma’lumotni saqlaydi.
 - Review moderatsiyasi noma’lum status va mavjud bo‘lmagan delete’ni muvaffaqiyat deb qaytarmaydi; rasm URLi xavfsiz sxema bilan cheklangan. FAQ katalogi obyektga aylantirilgan matn, takroriy ID, bo‘sh/uzun maydon va noto‘g‘ri tartibni butun ro‘yxat mutatsiyasidan oldin rad etadi.
 - Kurs yaratish endpointi matn turlari/uzunligi, level/track/VIP, narx, publish holati, muqova va modul ID/tartibini mutatsiyadan oldin tekshiradi; minimal legacy payload uchun xavfsiz defaultlar saqlangan.
+- Kurs tahrirlash endpointi mass-assignment o‘rniga ruxsat etilgan maydonlarni alohida tekshiradi; ID, yaratilgan sana va hisoblagichlarni klient o‘zgartira olmaydi, rad etilgan so‘rov katalogni mutatsiya qilmaydi.
+- Dars yaratish/tahrirlash endpointlari kurs/test bog‘lanishi, URL sxemasi, vaqt/tartib/foiz, matn, resurs, lug‘at, video tariflari va boolean holatlarni mutatsiyadan oldin tekshiradi; mass-assignment yopildi va kurs hisoblagichlari ko‘chirish/tahrirda qayta hisoblanadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

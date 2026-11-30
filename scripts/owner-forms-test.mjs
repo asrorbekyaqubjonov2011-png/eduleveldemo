@@ -86,6 +86,20 @@ if (awardStudent) {
   check('FAQ editor rejects object-valued question', (await call(O, 'POST', '/api/owner/faqs', { faqs: [{ id: 'unsafe-faq', question: { injected: true }, answer: 'answer' }] })).s === 400);
   check('course editor rejects object-valued title', (await call(O, 'POST', '/api/courses', { title: { injected: true }, level: 'ielts', track: 'ielts', price: 0 })).s === 400);
   check('course editor rejects invalid price', (await call(O, 'POST', '/api/courses', { title: 'Invalid fixture', level: 'ielts', track: 'ielts', price: -1 })).s === 400);
+  const existingCourse = (ownerDbForAward.courses || [])[0];
+  if (existingCourse) {
+    check('course editor rejects immutable identity fields', (await call(O, 'PUT', `/api/courses/${encodeURIComponent(existingCourse.id)}`, { id: 'forged-course-id', title: existingCourse.title })).s === 400);
+    check('course editor rejects invalid update price', (await call(O, 'PUT', `/api/courses/${encodeURIComponent(existingCourse.id)}`, { price: -1 })).s === 400);
+    const courseAfterReject = (await call(O, 'GET', '/api/db/all')).b.data.courses.find((course) => course.id === existingCourse.id);
+    check('rejected course update preserves catalog record', courseAfterReject?.title === existingCourse.title && courseAfterReject?.price === existingCourse.price);
+  }
+  const existingLesson = (ownerDbForAward.lessons || [])[0];
+  if (existingLesson) {
+    check('lesson editor rejects immutable identity fields', (await call(O, 'PUT', `/api/lessons/${encodeURIComponent(existingLesson.id)}`, { id: 'forged-lesson-id' })).s === 400);
+    check('lesson editor rejects active-scheme video URL', (await call(O, 'PUT', `/api/lessons/${encodeURIComponent(existingLesson.id)}`, { videoUrl: 'javascript:alert(1)' })).s === 400);
+    check('lesson editor rejects negative duration', (await call(O, 'PUT', `/api/lessons/${encodeURIComponent(existingLesson.id)}`, { durationMinutes: -1 })).s === 400);
+  }
+  check('lesson creator rejects missing course', (await call(O, 'POST', '/api/lessons', { courseId: 'missing-course', title: 'Invalid fixture' })).s === 400);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
