@@ -120,6 +120,9 @@ if (awardStudent) {
   check('missing question delete returns not found', (await call(O, 'DELETE', '/api/questions/fixture-missing-question')).s === 404);
   check('missing result delete returns not found', (await call(O, 'DELETE', '/api/student-results/fixture-missing-result')).s === 404);
   check('missing student delete returns not found', (await call(O, 'DELETE', '/api/owner/students/fixture-missing-student')).s === 404);
+  check('reading editor rejects empty passage catalog', (await call(O, 'POST', '/api/reading-tests', { title: 'Invalid fixture', track: 'ielts', durationMinutes: 10, passages: [] })).s === 400);
+  check('reading editor rejects invalid track', (await call(O, 'POST', '/api/reading-tests', { title: 'Invalid fixture', track: 'paid-track', durationMinutes: 10, passages: [{}] })).s === 400);
+  check('missing reading test delete returns not found', (await call(O, 'DELETE', '/api/reading-tests/fixture-missing-reading')).s === 404);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);

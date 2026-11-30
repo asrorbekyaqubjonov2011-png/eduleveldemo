@@ -495,6 +495,74 @@ function validateStudentResultPayload(body: any): { value: Partial<StudentResult
   return { value };
 }
 
+function validateReadingTestPayload(body: any, db: AppDatabase): { value: ReadingTest } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Reading test formati noto‘g‘ri.' };
+  const id = typeof body.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(body.id) ? body.id : `reading-${Date.now()}`;
+  if (db.readingTests?.some((test) => test.id === id)) return { error: 'Bu Reading test ID allaqachon mavjud.' };
+  if (body.title !== undefined && typeof body.title !== 'string') return { error: 'Reading test nomi noto‘g‘ri.' };
+  const title = typeof body.title === 'string' ? body.title.trim() : 'Yangi Reading Test';
+  if (!title || title.length > 180) return { error: 'Reading test nomini tekshiring.' };
+  if (!['ielts', 'cefr', 'general'].includes(body.track ?? 'cefr')) return { error: 'Reading test yo‘nalishi noto‘g‘ri.' };
+  const durationMinutes = body.durationMinutes ?? 60;
+  if (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 300) return { error: 'Reading test vaqti noto‘g‘ri.' };
+  if (!Array.isArray(body.passages) || body.passages.length < 1 || body.passages.length > 20) return { error: 'Reading test 1–20 ta matndan iborat bo‘lsin.' };
+  const passageIds = new Set<string>();
+  const questionIds = new Set<string>();
+  const questionTypes = ['true_false_not_given', 'yes_no_not_given', 'multiple_choice', 'matching_headings', 'matching_statements', 'open_cloze', 'summary_completion'];
+  const passages: ReadingTest['passages'] = [];
+  for (const [passageIndex, raw] of body.passages.entries()) {
+    if (!raw || typeof raw !== 'object') return { error: `${passageIndex + 1}-Reading matni noto‘g‘ri.` };
+    const passageId = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(raw.id) ? raw.id : `passage-${Date.now()}-${passageIndex}`;
+    const passageNumber = raw.passageNumber ?? passageIndex + 1;
+    const passageTitle = typeof raw.title === 'string' ? raw.title.trim() : '';
+    if (passageIds.has(passageId) || !passageTitle || passageTitle.length > 300 || !Number.isSafeInteger(passageNumber) || passageNumber < 1 || passageNumber > 20) return { error: `${passageIndex + 1}-Reading matni bo‘sh, takroriy yoki tartibi noto‘g‘ri.` };
+    passageIds.add(passageId);
+    const partNumber = raw.partNumber;
+    if (partNumber !== undefined && ![1, 2, 3, 4, 5].includes(partNumber)) return { error: `${passageIndex + 1}-Reading qismi noto‘g‘ri.` };
+    const cleanText = (value: unknown, max: number) => typeof value === 'string' && value.trim().length <= max ? value.trim() : null;
+    const optionalText = (value: unknown, max: number) => value === undefined ? undefined : cleanText(value, max);
+    const subheading = optionalText(raw.subheading, 500), instruction = optionalText(raw.instruction, 2000);
+    if (subheading === null || instruction === null) return { error: `${passageIndex + 1}-Reading ko‘rsatmasi noto‘g‘ri.` };
+    const cleanPairs = (items: unknown, textMax: number) => {
+      if (items === undefined) return undefined;
+      if (!Array.isArray(items) || items.length > 100) return null;
+      const out: { key: string; text: string }[] = [];
+      for (const item of items) {
+        const key = cleanText((item as any)?.key ?? (item as any)?.label, 30);
+        const text = cleanText((item as any)?.text, textMax);
+        if (!key || !text) return null;
+        out.push({ key, text });
+      }
+      return out;
+    };
+    const paragraphsRaw = cleanPairs(raw.paragraphs, 50000);
+    const shortTextsRaw = raw.shortTexts === undefined ? undefined : Array.isArray(raw.shortTexts) && raw.shortTexts.length <= 100 ? raw.shortTexts : null;
+    const headingsList = cleanPairs(raw.headingsList, 1000), statementsList = cleanPairs(raw.statementsList, 2000);
+    if (paragraphsRaw === null || shortTextsRaw === null || headingsList === null || statementsList === null) return { error: `${passageIndex + 1}-Reading matni ro‘yxati noto‘g‘ri.` };
+    const shortTexts = shortTextsRaw?.map((item: any) => ({ label: cleanText(item?.label, 30), title: cleanText(item?.title, 300), text: cleanText(item?.text, 50000) }));
+    if (shortTexts?.some((item: any) => !item.label || !item.title || !item.text)) return { error: `${passageIndex + 1}-Reading qisqa matni noto‘g‘ri.` };
+    if (!Array.isArray(raw.questions) || raw.questions.length < 1 || raw.questions.length > 200) return { error: `${passageIndex + 1}-Reading savollari noto‘g‘ri.` };
+    const questions: ReadingTest['passages'][number]['questions'] = [];
+    for (const [questionIndex, question] of raw.questions.entries()) {
+      const questionId = typeof question?.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(question.id) ? question.id : `rq-${Date.now()}-${passageIndex}-${questionIndex}`;
+      const questionNumber = question?.questionNumber;
+      const prompt = cleanText(question?.prompt, 5000);
+      const correctAnswer = cleanText(question?.correctAnswer, 2000);
+      if (questionIds.has(questionId) || !Number.isSafeInteger(questionNumber) || questionNumber < 1 || questionNumber > 1000 || !questionTypes.includes(question?.type) || !prompt || !correctAnswer) return { error: `${questionIndex + 1}-Reading savoli noto‘g‘ri.` };
+      const options = question.options === undefined ? undefined : Array.isArray(question.options) && question.options.length <= 20 ? question.options.map((option: unknown) => cleanText(option, 1000)) : null;
+      if (options === null || options?.some((option: string | null) => !option) || (question.type === 'multiple_choice' && (!options || options.length < 2))) return { error: `${questionIndex + 1}-Reading savol variantlari noto‘g‘ri.` };
+      const qPart = question.partNumber;
+      if (qPart !== undefined && ![1, 2, 3, 4, 5].includes(qPart)) return { error: `${questionIndex + 1}-Reading savol qismi noto‘g‘ri.` };
+      const evidenceParagraphLabel = optionalText(question.evidenceParagraphLabel, 30), evidenceQuote = optionalText(question.evidenceQuote, 5000), explanation = optionalText(question.explanation, 5000);
+      if (evidenceParagraphLabel === null || evidenceQuote === null || explanation === null || (question.wordLimit !== undefined && (!Number.isSafeInteger(question.wordLimit) || question.wordLimit < 1 || question.wordLimit > 20))) return { error: `${questionIndex + 1}-Reading savol izohi noto‘g‘ri.` };
+      questionIds.add(questionId);
+      questions.push({ id: questionId, questionNumber, partNumber: qPart, type: question.type, prompt, options: options as string[] | undefined, correctAnswer, evidenceParagraphLabel, evidenceQuote, explanation, wordLimit: question.wordLimit });
+    }
+    passages.push({ id: passageId, passageNumber, partNumber, title: passageTitle, subheading, instruction, paragraphs: paragraphsRaw?.map((item) => ({ label: item.key, text: item.text })), shortTexts: shortTexts as any, headingsList, statementsList, questions });
+  }
+  return { value: { id, title, track: body.track ?? 'cefr', durationMinutes, passages } };
+}
+
 function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
   if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
     return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
@@ -3392,14 +3460,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 23C. POST /api/reading-tests
   if (fullPath === 'reading-tests') {
-    const testData = body as Partial<ReadingTest>;
-    const newReadingTest: ReadingTest = {
-      id: testData.id || 'reading-' + Date.now(),
-      title: testData.title || 'Yangi Reading Test',
-      track: (testData.track || 'cefr') as any,
-      durationMinutes: testData.durationMinutes || 60,
-      passages: testData.passages || []
-    };
+    const checked = validateReadingTestPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const newReadingTest = checked.value;
     if (!db.readingTests) db.readingTests = [];
     db.readingTests.unshift(newReadingTest);
     logAudit('Owner', 'CREATE_READING_TEST', 'ReadingTest', `Yangi reading test qo'shildi: ${newReadingTest.title} (${newReadingTest.track})`);
@@ -4498,8 +4561,10 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // DELETE /api/reading-tests/:id
   if (fullPath.startsWith('reading-tests/')) {
     const id = fullPath.replace('reading-tests/', '');
+    const test = (db.readingTests || []).find((candidate) => candidate.id === id);
+    if (!test) return NextResponse.json({ success: false, message: 'Reading test topilmadi' }, { status: 404 });
     db.readingTests = (db.readingTests || []).filter((t) => t.id !== id);
-    logAudit('Owner', 'DELETE', 'ReadingTest', `Reading test o'chirildi: ${id}`);
+    logAudit('Owner', 'DELETE', 'ReadingTest', `Reading test o‘chirildi: ${test.title}`);
     
     return NextResponse.json({ success: true });
   }
