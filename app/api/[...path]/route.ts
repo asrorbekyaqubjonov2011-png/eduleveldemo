@@ -393,6 +393,80 @@ function validateLessonPayload(body: any, db: AppDatabase, current?: Lesson): { 
   return { value };
 }
 
+function validateTestPayload(body: any): { value: Partial<Test> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Test formati noto‘g‘ri.' };
+  if (body.id !== undefined || body.createdAt !== undefined || body.questionsCount !== undefined) return { error: 'Testning tizim maydonlarini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Test> = {};
+  for (const [field, max] of [['title', 160], ['description', 3000], ['category', 100]] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Test ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'title' && !text) || text.length > max) return { error: `Test ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  if (body.type !== undefined) {
+    if (!['mock', 'quiz', 'diagnostic', 'reading', 'listening', 'writing', 'speaking'].includes(body.type)) return { error: 'Test turi noto‘g‘ri.' };
+    value.type = body.type;
+  }
+  for (const [field, min, max] of [['durationMinutes', 1, 1440], ['maxScore', 1, 100000], ['passingScore', 0, 100000]] as const) {
+    if (body[field] === undefined) continue;
+    if (!Number.isSafeInteger(body[field]) || body[field] < min || body[field] > max) return { error: `Test ${field} qiymati noto‘g‘ri.` };
+    (value as Record<string, unknown>)[field] = body[field];
+  }
+  if (body.requiredVIP !== undefined) {
+    if (!Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return { error: 'Test VIP tarifi noma’lum.' };
+    value.requiredVIP = body.requiredVIP;
+  }
+  if (body.published !== undefined) {
+    if (typeof body.published !== 'boolean') return { error: 'Test nashr holati noto‘g‘ri.' };
+    value.published = body.published;
+  }
+  if (body.track !== undefined) {
+    if (!['ielts', 'cefr', 'general'].includes(body.track)) return { error: 'Test yo‘nalishi noto‘g‘ri.' };
+    value.track = body.track;
+  }
+  return { value };
+}
+
+function validateQuestionPayload(body: any, db: AppDatabase): { value: Partial<Question> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Savol formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Savol ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Question> = {};
+  if (body.testId !== undefined) {
+    if (typeof body.testId !== 'string' || !db.tests.some((test) => test.id === body.testId)) return { error: 'Savol testi topilmadi.' };
+    value.testId = body.testId;
+  }
+  for (const [field, max] of [['prompt', 5000], ['mathFormula', 2000], ['explanation', 5000]] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Savol ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'prompt' && !text) || text.length > max) return { error: `Savol ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  if (body.options !== undefined) {
+    if (!Array.isArray(body.options) || body.options.length < 2 || body.options.length > 10) return { error: 'Savol variantlari 2–10 ta bo‘lsin.' };
+    const options = body.options.map((option: unknown) => typeof option === 'string' ? option.trim() : '');
+    if (options.some((option: string) => !option || option.length > 500) || new Set(options.map((option: string) => option.toLocaleLowerCase('uz'))).size !== options.length) return { error: 'Savol variantlari bo‘sh, takroriy yoki juda uzun.' };
+    value.options = options;
+  }
+  if (body.correctAnswerIndex !== undefined) {
+    if (!Number.isSafeInteger(body.correctAnswerIndex)) return { error: 'To‘g‘ri javob indeksi noto‘g‘ri.' };
+    value.correctAnswerIndex = body.correctAnswerIndex;
+  }
+  if (body.difficulty !== undefined) {
+    if (!['easy', 'medium', 'hard'].includes(body.difficulty)) return { error: 'Savol qiyinligi noto‘g‘ri.' };
+    value.difficulty = body.difficulty;
+  }
+  if (body.points !== undefined) {
+    if (!Number.isSafeInteger(body.points) || body.points < 1 || body.points > 1000) return { error: 'Savol bali noto‘g‘ri.' };
+    value.points = body.points;
+  }
+  const effectiveOptions = value.options || ['A', 'B', 'C', 'D'];
+  const effectiveCorrect = value.correctAnswerIndex ?? 0;
+  if (effectiveCorrect < 0 || effectiveCorrect >= effectiveOptions.length) return { error: 'To‘g‘ri javob varianti mavjud emas.' };
+  return { value };
+}
+
 function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
   if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
     return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
@@ -1263,17 +1337,22 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 8. POST /api/tests
   if (fullPath === 'tests') {
-    const testData = body as Partial<Test>;
+    const checked = validateTestPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const testData = checked.value;
+    if (testData.passingScore !== undefined && testData.passingScore > (testData.maxScore ?? 100)) return NextResponse.json({ success: false, message: 'O‘tish bali maksimal balldan oshmasin.' }, { status: 400 });
     const newTest: Test = {
       id: 'test-' + Date.now(),
       title: testData.title || 'Yangi Mock Test',
       description: testData.description || '',
       type: testData.type || 'mock',
-      durationMinutes: testData.durationMinutes || 60,
-      maxScore: testData.maxScore || 100,
+      durationMinutes: testData.durationMinutes ?? 60,
+      maxScore: testData.maxScore ?? 100,
       requiredVIP: testData.requiredVIP || 'start',
       published: testData.published ?? true,
       questionsCount: 0,
+      passingScore: testData.passingScore,
+      category: testData.category,
       createdAt: new Date().toISOString(),
       track: testData.track || 'ielts'
     };
@@ -1285,7 +1364,10 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 9. POST /api/questions
   if (fullPath === 'questions') {
-    const qData = body as Partial<Question>;
+    const checked = validateQuestionPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const qData = checked.value;
+    if (!qData.testId) return NextResponse.json({ success: false, message: 'Savol uchun mavjud test tanlang.' }, { status: 400 });
     const newQuestion: Question = {
       id: 'q-' + Date.now(),
       testId: qData.testId || '',
@@ -4243,7 +4325,13 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('tests/', '');
     const idx = db.tests.findIndex((t) => t.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
-    db.tests[idx] = { ...db.tests[idx], ...body, id };
+    const checked = validateTestPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const patch = checked.value;
+    const effectiveMaxScore = patch.maxScore ?? db.tests[idx].maxScore;
+    const effectivePassingScore = patch.passingScore ?? db.tests[idx].passingScore;
+    if (effectivePassingScore !== undefined && effectivePassingScore > effectiveMaxScore) return NextResponse.json({ success: false, message: 'O‘tish bali maksimal balldan oshmasin.' }, { status: 400 });
+    db.tests[idx] = { ...db.tests[idx], ...patch, id, createdAt: db.tests[idx].createdAt, questionsCount: db.tests[idx].questionsCount };
     logAudit('Owner', 'UPDATE', 'Test', `Test tahrirlandi: ${db.tests[idx].title}`);
     
     return NextResponse.json({ success: true, test: db.tests[idx] });

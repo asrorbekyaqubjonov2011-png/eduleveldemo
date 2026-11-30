@@ -100,6 +100,14 @@ if (awardStudent) {
     check('lesson editor rejects negative duration', (await call(O, 'PUT', `/api/lessons/${encodeURIComponent(existingLesson.id)}`, { durationMinutes: -1 })).s === 400);
   }
   check('lesson creator rejects missing course', (await call(O, 'POST', '/api/lessons', { courseId: 'missing-course', title: 'Invalid fixture' })).s === 400);
+  const existingTest = (ownerDbForAward.tests || [])[0];
+  if (existingTest) {
+    check('test editor rejects immutable identity fields', (await call(O, 'PUT', `/api/tests/${encodeURIComponent(existingTest.id)}`, { id: 'forged-test-id' })).s === 400);
+    check('test editor rejects negative duration', (await call(O, 'PUT', `/api/tests/${encodeURIComponent(existingTest.id)}`, { durationMinutes: -1 })).s === 400);
+    check('question creator rejects duplicate options', (await call(O, 'POST', '/api/questions', { testId: existingTest.id, prompt: 'Duplicate fixture?', options: ['same', 'same'], correctAnswerIndex: 0 })).s === 400);
+    check('question creator rejects missing answer option', (await call(O, 'POST', '/api/questions', { testId: existingTest.id, prompt: 'Index fixture?', options: ['A', 'B'], correctAnswerIndex: 2 })).s === 400);
+  }
+  check('question creator rejects missing test', (await call(O, 'POST', '/api/questions', { testId: 'missing-test', prompt: 'Invalid fixture?', options: ['A', 'B'], correctAnswerIndex: 0 })).s === 400);
   const observedBalance = awardStudent.balance || 0;
   check('owner student editor rejects stale balance', (await call(O, 'POST', '/api/owner/students/update', { id: awardStudent.id, balance: observedBalance, expectedBalance: observedBalance + 1, balanceReason: 'stale fixture' })).s === 409);
   const studentAfterOwnerReject = (await call(O, 'GET', '/api/db/all')).b.data.users.find((user) => user.id === awardStudent.id);
