@@ -47,6 +47,7 @@ const TOOLTIP_STYLE: React.CSSProperties = {
 };
 
 export const GlobalAnalyticsManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db } = useApp();
 
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
@@ -67,7 +68,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
   const totalLessons = db.lessons.length;
 
   // KPI trends from stored records only (no estimates).
-  const nowMs = Date.now();
+  const nowMs = mountedAt;
   const inWindow = (iso: string | undefined, fromDays: number, toDays: number) => {
     if (!iso) return false;
     const t = new Date(iso).getTime();
@@ -125,7 +126,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
   // Daily activity for the last 14 days (Tashkent days), computed from stored records only.
   const TASHKENT_OFFSET = 5 * 3600 * 1000;
   const dayOf = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + TASHKENT_OFFSET).toISOString().slice(0, 10) : '');
-  const today = new Date(Date.now() + TASHKENT_OFFSET);
+  const today = new Date(mountedAt + TASHKENT_OFFSET);
   const lastDays = Array.from({ length: 14 }, (_, i) => new Date(today.getTime() - (13 - i) * 86400000).toISOString().slice(0, 10));
   const activityData = lastDays.map((day) => {
     const attempts = (db.testAttempts || []).filter((a) => dayOf(a.createdAt) === day);

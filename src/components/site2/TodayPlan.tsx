@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React, { useState } from 'react';
 import { BookOpen, ClipboardList, Layers, Award, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -10,6 +10,7 @@ import { useApp } from '../../context/AppContext';
  */
 export const TodayPlan: React.FC<{ onNavigateTab: (tab: string) => void }> = ({ onNavigateTab }) => {
   const { db, currentUser } = useApp();
+  const [mountedAt] = useState(Date.now);
   if (!currentUser) return null;
   const track = currentUser.track || 'general';
   const done = new Set(currentUser.completedLessons || []);
@@ -18,7 +19,7 @@ export const TodayPlan: React.FC<{ onNavigateTab: (tab: string) => void }> = ({ 
   const attempted = new Set((db.exerciseAttempts || []).filter((a) => a.userId === currentUser.id).map((a) => a.exerciseId));
   const exercises = (db.exercises || []).filter((e) => e.status === 'published');
   const exercisesOpen = exercises.filter((exercise) => !attempted.has(exercise.id)).length;
-  const now = Date.now();
+  const now = mountedAt;
   const cards = (db.flashcards || []).filter((c) => c.userId === currentUser.id);
   const cardsDue = cards.filter((card) => Date.parse(card.nextReviewDate) <= now).length;
   const testTaken = new Set((db.testAttempts || []).filter((a) => a.userId === currentUser.id).map((a) => a.testId));

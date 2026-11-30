@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React, { useState } from 'react';
 import { BookOpen, Flame, GraduationCap, Medal, Sparkles, Target, Trophy, Zap } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { getRankByXp } from '../../../lib/eduLogic';
@@ -24,6 +24,7 @@ const Tile: React.FC<{ label: string; value: string; hint?: string }> = ({ label
 
 /** Real numbers only: everything below is counted from the student's own records. */
 export const StatsScreen: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db, currentUser } = useApp();
   if (!currentUser) return null;
   const attempts = (db.testAttempts || []).filter((a) => a.userId === currentUser.id);
@@ -52,7 +53,7 @@ export const StatsScreen: React.FC = () => {
 
   // Tests handed in during the last seven days, oldest first.
   const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(Date.now() + 5 * 3600_000 - (6 - i) * 86400_000).toISOString().slice(0, 10);
+    const d = new Date(mountedAt + 5 * 3600_000 - (6 - i) * 86400_000).toISOString().slice(0, 10);
     return { d, n: attempts.filter((a) => (a.createdAt || '').slice(0, 10) === d).length };
   });
   const maxN = Math.max(1, ...days.map((x) => x.n));

@@ -140,7 +140,9 @@ export const Site2LMS: React.FC = () => {
 
   // A plan chosen on the landing page opens the subscriptions tab right after sign-in.
   useEffect(() => {
-    if (peekPendingPlan()) setActiveTab('vip');
+    if (!peekPendingPlan()) return;
+    const timer = window.setTimeout(() => setActiveTab('vip'), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // If activeTestId is set, launch MockExamPlayer full-width

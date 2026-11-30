@@ -14,7 +14,9 @@ export const FaqManager: React.FC = () => {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!dirty) setItems([...(db.faqs || [])].sort((a, b) => a.orderIndex - b.orderIndex));
+    if (dirty) return;
+    const timer = window.setTimeout(() => setItems([...(db.faqs || [])].sort((a, b) => a.orderIndex - b.orderIndex)), 0);
+    return () => window.clearTimeout(timer);
   }, [db.faqs, dirty]);
 
   const change = (next: FaqItem[]) => {

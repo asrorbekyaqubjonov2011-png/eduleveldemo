@@ -41,10 +41,11 @@ const NoticeBar: React.FC<{ n: Notice }> = ({ n }) =>
 
 /** Owner: the Yangiliklar section on the landing page, the news posts, and the limited-time VIP for everyone. */
 export const NewsManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db, refreshDb } = useApp();
   const sec = db.siteSections.find((s) => s.key === 'news');
   const visible = sec ? sec.isVisible : true;
-  const gift = db.vipGift && db.vipGift.active && Date.parse(db.vipGift.endsAt) > Date.now() ? db.vipGift : undefined;
+  const gift = db.vipGift && db.vipGift.active && Date.parse(db.vipGift.endsAt) > mountedAt ? db.vipGift : undefined;
   const count = useCountdown(gift?.endsAt);
   const plans = db.vipPlans || [];
 

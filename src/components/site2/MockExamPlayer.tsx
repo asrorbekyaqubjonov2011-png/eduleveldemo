@@ -56,6 +56,7 @@ const MockExamInner: React.FC<MockExamPlayerProps> = ({ testId, onClose }) => {
   const [summary, setSummary] = useState<ExamResultSummary | null>(null);
   const [onlyWrong, setOnlyWrong] = useState(false);
   const submittingRef = React.useRef(false);
+  const flagsHydratedFor = React.useRef('');
 
   const exam = useExamSession(test.id, { onExpire: () => handleSubmitTest() });
   const answers = exam.answers as Record<string, number>;
@@ -67,13 +68,18 @@ const MockExamInner: React.FC<MockExamPlayerProps> = ({ testId, onClose }) => {
   // Flags survive reloads for the same session
   useEffect(() => {
     if (!exam.sessionId) return;
-    try {
-      const raw = localStorage.getItem(`examflags:${exam.sessionId}`);
-      if (raw) setFlagged(JSON.parse(raw));
-    } catch {}
+    const sessionId = exam.sessionId;
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(`examflags:${sessionId}`);
+        flagsHydratedFor.current = sessionId;
+        setFlagged(raw ? JSON.parse(raw) : {});
+      } catch { flagsHydratedFor.current = sessionId; }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [exam.sessionId]);
   useEffect(() => {
-    if (!exam.sessionId) return;
+    if (!exam.sessionId || flagsHydratedFor.current !== exam.sessionId) return;
     try {
       localStorage.setItem(`examflags:${exam.sessionId}`, JSON.stringify(flagged));
     } catch {}

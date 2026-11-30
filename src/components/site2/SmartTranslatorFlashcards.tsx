@@ -24,6 +24,7 @@ import { VocabTranslationItem, Flashcard, RankedXPCard } from '../../types';
 import confetti from 'canvas-confetti';
 
 export const SmartTranslatorFlashcards: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db, translate3Level, addFlashcard, currentUser, refreshDb } = useApp();
 
   const [activeTab, setActiveTab] = useState<'translator' | 'sm2_cards' | 'xp_blitz'>('translator');
@@ -41,7 +42,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const myCards = [...(db.flashcards || []).filter((c) => c.userId === currentUser?.id)].sort(
     (a, b) => new Date(a.nextReviewDate).getTime() - new Date(b.nextReviewDate).getTime()
   );
-  const dueCount = myCards.filter((c) => new Date(c.nextReviewDate).getTime() <= Date.now()).length;
+  const dueCount = myCards.filter((c) => new Date(c.nextReviewDate).getTime() <= mountedAt).length;
   const [cardIdx, setCardIdx] = useState(0);
   const [cardBusy, setCardBusy] = useState(false);
   const [cardError, setCardError] = useState('');
@@ -78,7 +79,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   };
   const dueLabel = (iso?: string) => {
     if (!iso) return '';
-    const ms = new Date(iso).getTime() - Date.now();
+    const ms = new Date(iso).getTime() - mountedAt;
     if (ms <= 0) return 'Takrorlash vaqti keldi';
     const h = Math.round(ms / 3600000);
     return h < 24 ? `Keyingi takror: ${Math.max(1, h)} soatdan keyin` : `Keyingi takror: ${Math.round(h / 24)} kundan keyin`;
@@ -97,21 +98,23 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const [blitzScore, setBlitzScore] = useState(0);
   const [blitzCardIdx, setBlitzCardIdx] = useState(0);
   const [blitzFinished, setBlitzFinished] = useState(false);
+  const blitzRemaining = useRef(60);
 
   // Blitz timer
   useEffect(() => {
-    let t: any;
-    if (blitzActive && blitzSeconds > 0) {
-      t = setInterval(() => setBlitzSeconds((s) => s - 1), 1000);
-    } else if (blitzSeconds === 0 && blitzActive) {
-      setBlitzActive(false);
-      setBlitzFinished(true);
-      try {
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-      } catch {}
-    }
-    return () => clearInterval(t);
-  }, [blitzActive, blitzSeconds]);
+    if (!blitzActive) return;
+    const timer = window.setInterval(() => {
+      blitzRemaining.current = Math.max(0, blitzRemaining.current - 1);
+      setBlitzSeconds(blitzRemaining.current);
+      if (blitzRemaining.current === 0) {
+        window.clearInterval(timer);
+        setBlitzActive(false);
+        setBlitzFinished(true);
+        try { confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } }); } catch {}
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [blitzActive]);
 
   const handleTranslate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -188,6 +191,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     setBlitzScore(0);
     setBlitzCardIdx(0);
     setBlitzSeconds(60);
+    blitzRemaining.current = 60;
     setBlitzActive(true);
     setBlitzFinished(false);
   };

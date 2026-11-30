@@ -108,6 +108,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   onOpenCourse,
   onOpenTest
 }) => {
+  const [mountedAt] = useState(Date.now);
   const { db, currentUser, claimDailyQuest, addFlashcard } = useApp();
 
   const userTrack = currentUser?.track || 'cefr';
@@ -159,7 +160,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   // 1. Interactive Daily Quest Checklist State
   const [completedQuestIds, setCompletedQuestIds] = useState<number[]>([]);
   // The server records the claim per day (Tashkent time), so it survives reloads.
-  const todayKey = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const todayKey = new Date(mountedAt + 5 * 3600 * 1000).toISOString().slice(0, 10);
   const [questClaimedLocal, setQuestClaimed] = useState<boolean>(false);
   const questClaimed = questClaimedLocal || currentUser?.lastDailyQuestDate === todayKey;
 
@@ -409,7 +410,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </p>
 
               {db.features?.dashEdubekTip === false ? null : (<p className="mt-4 max-w-xl rounded-2xl bg-[#f2650f]/[0.07] px-4 py-3 text-[13px] leading-relaxed text-[#8a3a09] dark:bg-[#ffa149]/10 dark:text-[#ffc08a]">
-                <b>Edubek maslahati:</b> {DAILY_TIPS[Math.floor(Date.now() / 86400000) % DAILY_TIPS.length]}
+                <b>Edubek maslahati:</b> {DAILY_TIPS[Math.floor(mountedAt / 86400000) % DAILY_TIPS.length]}
               </p>)}
 
               {db.features?.dashTodayPlan === false ? null : <div className="mt-6"><TodayPlan onNavigateTab={onNavigateTab} /></div>}
