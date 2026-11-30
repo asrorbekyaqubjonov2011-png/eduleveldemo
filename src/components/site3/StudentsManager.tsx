@@ -40,6 +40,7 @@ const exportStudents = (users: Array<Record<string, any>>) =>
   ]);
 
 export const StudentsManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const {
     db,
     updateStudentVIP,
@@ -151,7 +152,7 @@ export const StudentsManager: React.FC = () => {
       (s.telegramUsername || '').toLowerCase().includes(q) ||
       (s.region || '').toLowerCase().includes(q);
     // "inactive": no visit for seven days or more (lastActiveDate is a Tashkent calendar day).
-    const inactiveDays = s.lastActiveDate ? Math.floor((Date.now() - Date.parse(s.lastActiveDate)) / 86_400_000) : 999;
+    const inactiveDays = s.lastActiveDate ? Math.floor((mountedAt - Date.parse(s.lastActiveDate)) / 86_400_000) : 999;
     const matchesTier =
       selectedTierFilter === 'all' ||
       (selectedTierFilter === 'inactive' ? inactiveDays >= 7 : s.vipTier === selectedTierFilter);
@@ -173,7 +174,7 @@ export const StudentsManager: React.FC = () => {
       region: student.region || 'Toshkent',
       vipTier: student.vipTier,
       track: student.track || 'ielts',
-      vipExpiresAt: student.vipExpiresAt || new Date(Date.now() + 30 * 86400000).toISOString(),
+      vipExpiresAt: student.vipExpiresAt || new Date(mountedAt + 30 * 86400000).toISOString(),
       isBlocked: !!student.isBlocked
     });
     setBonusPointsInput(0);

@@ -57,6 +57,19 @@ const audit = (await call(O, 'GET', '/api/db/all')).b.data.auditLogs || [];
 check('audit log records owner actions', audit.some((a) => /FAQ|REPLY|PROMO/i.test(a.action)));
 check('students get no audit log', ((await call(S, 'GET', '/api/db/all')).b.data.auditLogs || []).length === 0);
 
+// XP/EduCoin awards are atomic: a retry with stale observed values must not apply twice.
+const ownerDbForAward = (await call(O, 'GET', '/api/db/all')).b.data;
+const awardStudent = (ownerDbForAward.users || []).find((user) => user.email === email);
+if (awardStudent) {
+  const award = { id: awardStudent.id, xpDelta: 7, coinsDelta: 3, expectedXp: awardStudent.xp || 0, expectedPoints: awardStudent.points || 0, expectedCoins: awardStudent.coins || 0, reason: 'Owner form fixture' };
+  check('student cannot award own XP or EduCoin', (await call(S, 'POST', '/api/owner/students/award', award)).s === 403);
+  const firstAward = await call(O, 'POST', '/api/owner/students/award', award);
+  check('owner award updates XP, points and EduCoin once', firstAward.s === 200 && firstAward.b.user?.xp === award.expectedXp + 7 && firstAward.b.user?.points === award.expectedPoints + 7 && firstAward.b.user?.coins === award.expectedCoins + 3);
+  check('repeated award with stale values is rejected', (await call(O, 'POST', '/api/owner/students/award', award)).s === 409);
+  const restoreAward = await call(O, 'POST', '/api/owner/students/award', { id: awardStudent.id, xpDelta: -7, coinsDelta: -3, expectedXp: award.expectedXp + 7, expectedPoints: award.expectedPoints + 7, expectedCoins: award.expectedCoins + 3, reason: 'Fixture restore' });
+  check('award fixture values restored', restoreAward.s === 200 && restoreAward.b.user?.xp === award.expectedXp && restoreAward.b.user?.points === award.expectedPoints && restoreAward.b.user?.coins === award.expectedCoins);
+}
+
 // Site Builder must not delete News/Books and other rows that its editor hides.
 const sectionsBefore = (await call(O, 'GET', '/api/db/all')).b.data.siteSections || [];
 if (sectionsBefore.length > 1) {
