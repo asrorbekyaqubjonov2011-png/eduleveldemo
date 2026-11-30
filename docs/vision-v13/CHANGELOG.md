@@ -20,6 +20,8 @@
 - AI Quick Mock va Owner test nusxalash oqimlari savol save natijalarini tekshiradi; qisman xatoda yangi testni o‘chirib rollback qiladi. Nusxalash immutable `id/createdAt/questionsCount` ni serverga qayta yubormaydi va formula/point maydonlarini saqlaydi.
 - CSV savol importi endi faqat aniq `success` javoblarini hisoblaydi, parallel so‘rov rad etilsa qolganlarini yo‘qotmaydi va qisman muvaffaqiyatda faqat saqlanmagan savollarni xavfsiz qayta urinish uchun maydonda qoldiradi. Muvaffaqiyatsiz unban, dars progressi yoki depozit so‘rovi snapshotni behuda yangilamaydi.
 - Kurs/dars paneli publish, delete va duplicate server javoblarini tekshiradi. Dars nusxasi immutable maydonlarni qayta yubormaydi; hujjatdan yaratilgan test darsga biriktirilmasa orphan test rollback qilinadi.
+- Darslarni tugma yoki drag-and-drop bilan tartiblash endi serverni parallel refreshlar bilan bosmaydi: o‘zgarishlar ketma-ket yoziladi, bir qadam xato bo‘lsa yozilgan tartiblar kompensatsion rollback qilinib snapshot bir marta yangilanadi.
+- Test va savol o‘chirish UI server muvaffaqiyatini tekshirmasdan elementni tanlovdan olib tashlamaydi; tanlangan track bo‘shasa stale test ID ham tozalanadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

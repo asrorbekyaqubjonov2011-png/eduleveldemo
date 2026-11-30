@@ -227,11 +227,14 @@ export const TestsManager: React.FC = () => {
                   onClick={async (e) => {
                     e.stopPropagation();
                     if (confirm(`"${test.title}" testini rostdan ham o‘chirasizmi?`)) {
-                      await deleteTest(test.id);
-                      const remaining = trackTests.filter(t => t.id !== test.id);
-                      if (remaining.length > 0) {
-                        setSelectedTestId(remaining[0].id);
+                      setMutationError('');
+                      const result = await deleteTest(test.id);
+                      if (!result?.success) {
+                        setMutationError(result?.message || 'Test o‘chirilmadi.');
+                        return;
                       }
+                      const remaining = trackTests.filter(t => t.id !== test.id);
+                      setSelectedTestId(remaining[0]?.id || '');
                     }
                   }}
                   title="O‘chirish"
@@ -289,11 +292,14 @@ export const TestsManager: React.FC = () => {
                   className="border-red-500/25 px-3 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
                   onClick={async () => {
                     if (confirm('Ushbu test va uning savollarini rostdan ham o‘chirasizmi?')) {
-                      await deleteTest(activeTest.id);
-                      const remaining = db.tests.filter(t => t.id !== activeTest.id);
-                      if (remaining.length > 0) {
-                        setSelectedTestId(remaining[0].id);
+                      setMutationError('');
+                      const result = await deleteTest(activeTest.id);
+                      if (!result?.success) {
+                        setMutationError(result?.message || 'Test o‘chirilmadi.');
+                        return;
                       }
+                      const remaining = trackTests.filter(t => t.id !== activeTest.id);
+                      setSelectedTestId(remaining[0]?.id || '');
                     }
                   }}
                   title="Testni o‘chirish"
@@ -342,7 +348,9 @@ export const TestsManager: React.FC = () => {
                         <button
                           onClick={async () => {
                             if (confirm('Ushbu savolni o‘chirasizmi?')) {
-                              await deleteQuestion(q.id);
+                              setMutationError('');
+                              const result = await deleteQuestion(q.id);
+                              if (!result?.success) setMutationError(result?.message || 'Savol o‘chirilmadi.');
                             }
                           }}
                           className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-red-500/[0.08] hover:text-red-600 dark:text-stone-500"

@@ -79,17 +79,34 @@ export const CoursesManager: React.FC = () => {
     setShowLessonModal(true);
   };
 
+  const persistLessonOrder = async (ordered: Lesson[]) => {
+    const changes = ordered
+      .map((lesson, index) => ({ lesson, nextOrder: index + 1 }))
+      .filter(({ lesson, nextOrder }) => lesson.orderIndex !== nextOrder);
+    if (changes.length === 0) return true;
+
+    setCourseError(null);
+    const applied: Array<{ id: string; previousOrder: number }> = [];
+    for (const { lesson, nextOrder } of changes) {
+      const result = await api.updateLesson(lesson.id, { orderIndex: nextOrder }).catch(() => null);
+      if (!result?.success) {
+        await Promise.allSettled(applied.map(({ id, previousOrder }) => api.updateLesson(id, { orderIndex: previousOrder })));
+        await refreshDb();
+        setCourseError(`${result?.message || 'Darslar tartibi saqlanmadi.'} Oldingi tartibni tiklash urinishi bajarildi va holat qayta yuklandi.`);
+        return false;
+      }
+      applied.push({ id: lesson.id, previousOrder: lesson.orderIndex });
+    }
+    await refreshDb();
+    return true;
+  };
+
   const moveLesson = async (idx: number, dir: -1 | 1) => {
-    const a = activeLessons[idx];
-    const b = activeLessons[idx + dir];
-    if (!a || !b) return;
-    // Normalise order indexes, then swap the two neighbours.
-    await Promise.all(
-      activeLessons.map((l, i) => {
-        const order = i === idx ? idx + dir + 1 : i === idx + dir ? idx + 1 : i + 1;
-        return l.orderIndex === order ? null : updateLesson(l.id, { orderIndex: order });
-      })
-    );
+    const target = idx + dir;
+    if (!activeLessons[idx] || !activeLessons[target]) return;
+    const ordered = [...activeLessons];
+    [ordered[idx], ordered[target]] = [ordered[target], ordered[idx]];
+    await persistLessonOrder(ordered);
   };
 
   // Drag a lesson row onto another to move it there; the arrows stay for keyboards and phones.
@@ -103,7 +120,7 @@ export const CoursesManager: React.FC = () => {
     const next = [...activeLessons];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    await Promise.all(next.map((l, i) => (l.orderIndex === i + 1 ? null : updateLesson(l.id, { orderIndex: i + 1 }))));
+    await persistLessonOrder(next);
   };
 
   const handleCreateCourse = async (e: React.FormEvent) => {
