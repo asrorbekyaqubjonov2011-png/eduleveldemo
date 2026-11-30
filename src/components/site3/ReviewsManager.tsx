@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { MessageSquareQuote, Plus, Star, Check, EyeOff, Trash2, Pencil, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Review } from '../../types';
@@ -17,7 +17,7 @@ export const ReviewsManager: React.FC = () => {
   const [editing, setEditing] = useState<Partial<Review> | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const list = useMemo(() => reviews.filter((r) => filter === 'all' || r.status === filter), [reviews, filter]);
+  const list = reviews.filter((review) => filter === 'all' || review.status === filter);
   const counts = {
     all: reviews.length,
     pending: reviews.filter((r) => r.status === 'pending').length,

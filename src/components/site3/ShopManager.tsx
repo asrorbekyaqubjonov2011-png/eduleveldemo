@@ -61,7 +61,7 @@ export const ShopManager: React.FC = () => {
       void updateShopItems(updated);
     } else {
       const newItem: ShopItem = {
-        id: `shop-${Date.now()}`,
+        id: `shop-${crypto.randomUUID()}`,
         title,
         category,
         pricePoints: Number(pricePoints),

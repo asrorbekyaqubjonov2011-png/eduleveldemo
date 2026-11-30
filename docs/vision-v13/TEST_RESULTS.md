@@ -112,3 +112,5 @@ Owner mukofoti: `d6aa711` da TypeScript, 233 unit test, ESLint 0 xato va product
 Owner tema/Telegram sozlamalari: noma’lum tema va mavjud bo‘lmagan bonus dars uchun 400 kontrakti, rad etilgan so‘rovdan keyin saqlangan konfiguratsiya o‘zgarmasligi `owner-forms-test.mjs` ga qo‘shildi. Klient faqat muvaffaqiyatli server javobidan keyin kontekstni yangilaydi.
 
 Student profil kontrakti: obyekt ko‘rinishidagi ism va noto‘g‘ri Telegram username 400 qaytarishi, rad etilgan kiritishdan keyin ism/username o‘zgarmasligi izolyatsiyalangan `owner-forms-test.mjs` ssenariysiga qo‘shildi. Profil UI server xabarini ko‘rsatadi.
+
+Lint/performance: AppContext effect dependency va sinxron setState ogohlantirishlari, Header/Owner/Promo impure time hamda Reviews dependency ogohlantirishlari kodni yashirmasdan tuzatildi. To‘liq ESLint: 0 xato, 67 ogohlantirish.

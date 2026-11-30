@@ -274,8 +274,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       params.delete('lesson');
       const query = params.toString();
       window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
-      setActiveSite('site2_lms');
-      setActiveCourseId(lesson.courseId);
+      const timer = window.setTimeout(() => {
+        setActiveSite('site2_lms');
+        setActiveCourseId(lesson.courseId);
+      }, 0);
+      return () => window.clearTimeout(timer);
     } catch {
       /* storage or history unavailable: the normal start page stays */
     }
@@ -288,7 +291,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let saved: 'light' | 'dark' | null = null;
       try { saved = localStorage.getItem('theme_preference') as 'light' | 'dark' | null; } catch {}
       if (saved) {
-        setTheme(saved);
+        const selected = saved;
+        queueMicrotask(() => setTheme(selected));
         if (saved === 'dark') document.documentElement.classList.add('dark');
         else document.documentElement.classList.remove('dark');
       } else {
@@ -334,7 +338,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setCurrentUser]);
 
   useEffect(() => {
     // Sync client auth state with the server session (httpOnly cookie).
@@ -361,7 +365,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     // The database request does not depend on the session answer (the server reads the cookie
     // itself), so both run at once instead of one after the other.
-    refreshDb();
+    Promise.resolve().then(refreshDb);
   }, [refreshDb, setCurrentUser]);
 
 

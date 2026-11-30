@@ -41,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCommandPalette,
   variant = 'solid',
 }) => {
+  const [mountedAt] = useState(Date.now);
   const {
     db,
     activeSite,
@@ -181,7 +182,7 @@ export const Header: React.FC<HeaderProps> = ({
   /* ---------------------------------------------------------------- */
   /* Navigation model                                                  */
   /* ---------------------------------------------------------------- */
-  const hasNews = (db?.news || []).some((n) => n.published) || !!(db?.vipGift && db.vipGift.active && Date.parse(db.vipGift.endsAt) > Date.now());
+  const hasNews = (db?.news || []).some((n) => n.published) || !!(db?.vipGift && db.vipGift.active && Date.parse(db.vipGift.endsAt) > mountedAt);
   const navLinksAll: NavLink[] = [
     { label: 'Bosh sahifa', onClick: () => scrollToSection(null, 'top') },
     ...(hasNews ? [{ label: 'Yangiliklar', target: 'news' }] : []),
