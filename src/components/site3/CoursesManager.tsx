@@ -26,6 +26,7 @@ export const CoursesManager: React.FC = () => {
   const [coursePrice, setCoursePrice] = useState(390000);
   const [courseVIP, setCourseVIP] = useState<VIPTier>('start');
   const [courseTrack, setCourseTrack] = useState<'ielts' | 'cefr' | 'general'>('ielts');
+  const [courseError, setCourseError] = useState<string | null>(null);
   const [trackFilter, setTrackFilter] = useState<'all' | 'ielts' | 'cefr' | 'general'>('all');
   const visibleCourses = db.courses.filter((c) => trackFilter === 'all' || (c.track || 'ielts') === trackFilter);
   const TRACK_LABEL: Record<string, string> = { ielts: 'IELTS', cefr: 'CEFR', general: 'General' };
@@ -109,7 +110,8 @@ export const CoursesManager: React.FC = () => {
     e.preventDefault();
     if (!courseTitle) return;
 
-    await createCourse({
+    setCourseError(null);
+    const result = await createCourse({
       title: courseTitle,
       description: courseDesc,
       level: courseLevel,
@@ -118,6 +120,10 @@ export const CoursesManager: React.FC = () => {
       requiredVIP: courseVIP,
       published: true
     });
+    if (!result?.success) {
+      setCourseError(result?.message || 'Kurs saqlanmadi.');
+      return;
+    }
     setShowCourseModal(false);
     setCourseTitle('');
     setCourseDesc('');
@@ -212,6 +218,8 @@ export const CoursesManager: React.FC = () => {
           </Button>
         </header>
       </Reveal>
+
+      {courseError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{courseError}</p> : null}
 
       {/* Course selector */}
       <Reveal delay={60}>

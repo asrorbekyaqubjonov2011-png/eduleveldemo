@@ -23,6 +23,7 @@ export const ResultsManager: React.FC = () => {
   const [description, setDescription] = useState('');
   const [story, setStory] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mutationError, setMutationError] = useState('');
 
   const resetForm = () => {
     setStudentName('');
@@ -60,6 +61,7 @@ export const ResultsManager: React.FC = () => {
     e.preventDefault();
     if (!studentName.trim()) return;
     setIsSubmitting(true);
+    setMutationError('');
 
     try {
       const payload: Partial<StudentResult> = {
@@ -77,14 +79,11 @@ export const ResultsManager: React.FC = () => {
         isPublished: true
       };
 
-      if (editingId) {
-        await updateStudentResult(editingId, payload);
-      } else {
-        await createStudentResult(payload);
-      }
+      const result = editingId ? await updateStudentResult(editingId, payload) : await createStudentResult(payload);
+      if (!result?.success) throw new Error(result?.message || 'Natija saqlanmadi.');
       resetForm();
     } catch (err) {
-      console.error(err);
+      setMutationError(err instanceof Error ? err.message : 'Natija saqlanmadi.');
     } finally {
       setIsSubmitting(false);
     }
@@ -92,12 +91,14 @@ export const ResultsManager: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     if (confirm('Ushbu natijani o‘chirishni xohlaysizmi?')) {
-      await deleteStudentResult(id);
+      const result = await deleteStudentResult(id);
+      if (!result?.success) setMutationError(result?.message || 'Natija o‘chirilmadi.');
     }
   };
 
   const handleTogglePublish = async (res: StudentResult) => {
-    await updateStudentResult(res.id, { isPublished: !res.isPublished });
+    const result = await updateStudentResult(res.id, { isPublished: !res.isPublished });
+    if (!result?.success) setMutationError(result?.message || 'Nashr holati o‘zgarmadi.');
   };
 
   const badgeColorOptions = [
@@ -143,7 +144,14 @@ export const ResultsManager: React.FC = () => {
                 const hidden = (db.studentResults || []).filter((r) => !r.isPublished);
                 if (!hidden.length) return alert('Hammasi allaqachon chiqarilgan.');
                 if (!confirm(`${hidden.length} ta natija saytda chiqariladi. Davom etasizmi?`)) return;
-                for (const r of hidden) await updateStudentResult(r.id, { isPublished: true });
+                setMutationError('');
+                for (const r of hidden) {
+                  const result = await updateStudentResult(r.id, { isPublished: true });
+                  if (!result?.success) {
+                    setMutationError(`${r.studentName}: ${result?.message || 'nashr qilinmadi.'}`);
+                    break;
+                  }
+                }
               }}
               className="ml-2 inline-flex h-8 items-center rounded-full border border-stone-200 px-3 text-[12px] font-semibold text-stone-700 dark:border-stone-700 dark:text-stone-200"
             >
@@ -168,6 +176,8 @@ export const ResultsManager: React.FC = () => {
           </button>
         )}
       </div>
+
+      {mutationError ? <p role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-700 dark:text-red-300">{mutationError}</p> : null}
 
       {/* Add / Edit Form Card */}
       {isAdding && (

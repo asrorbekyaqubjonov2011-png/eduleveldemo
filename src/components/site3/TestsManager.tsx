@@ -35,6 +35,7 @@ export const TestsManager: React.FC = () => {
   const [optD, setOptD] = useState('');
   const [correctIdx, setCorrectIdx] = useState(0);
   const [explanation, setExplanation] = useState('');
+  const [mutationError, setMutationError] = useState('');
 
   // Filter tests by selected track
   const trackTests = db.tests.filter(t => (t.track || 'ielts') === selectedTrack);
@@ -45,7 +46,8 @@ export const TestsManager: React.FC = () => {
     e.preventDefault();
     if (!title) return;
 
-    await createTest({
+    setMutationError('');
+    const result = await createTest({
       title,
       description: desc,
       type,
@@ -55,6 +57,10 @@ export const TestsManager: React.FC = () => {
       published: true,
       track: selectedTrack
     });
+    if (!result?.success) {
+      setMutationError(result?.message || 'Test saqlanmadi.');
+      return;
+    }
     setShowTestModal(false);
     setTitle('');
     setDesc('');
@@ -64,7 +70,8 @@ export const TestsManager: React.FC = () => {
     e.preventDefault();
     if (!activeTest || !prompt || !optA || !optB) return;
 
-    await createQuestion({
+    setMutationError('');
+    const result = await createQuestion({
       testId: activeTest.id,
       prompt,
       mathFormula: formula,
@@ -73,6 +80,10 @@ export const TestsManager: React.FC = () => {
       explanation,
       difficulty: 'medium'
     });
+    if (!result?.success) {
+      setMutationError(result?.message || 'Savol saqlanmadi.');
+      return;
+    }
 
     setShowQuestionModal(false);
     setPrompt('');
@@ -92,6 +103,7 @@ export const TestsManager: React.FC = () => {
 
   return (
     <div className="space-y-7">
+      {mutationError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{mutationError}</p> : null}
       {/* Header */}
       <Reveal>
         <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
