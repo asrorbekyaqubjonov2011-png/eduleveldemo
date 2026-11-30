@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 
 interface EduLevelLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -49,7 +50,7 @@ export const EduLevelLogo: React.FC<EduLevelLogoProps> = ({
           isWhite ? 'ring-white/25' : 'ring-ink/10 dark:ring-white/15'
         }`}
       >
-        <img src="/brand/edulevel-mark.webp" alt="" width={512} height={512} className="h-full w-full object-cover" decoding="async" />
+        <Image src="/brand/edulevel-mark.webp" alt="" width={512} height={512} className="h-full w-full object-cover" />
       </div>
 
       {/* Wordmark */}

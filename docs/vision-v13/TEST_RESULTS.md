@@ -120,3 +120,5 @@ Effect lifecycle: Owner AI/SEO/Environment/IndexNow yuklanishlari, Command Palet
 Student lifecycle/lint: Dashboard, Today Plan, Stats, flashcard Blitz, VIP handoff, FAQ sync va Mock flag hydration targeted TypeScript/ESLint tekshiruvidan o‘tdi. To‘liq ESLint: 0 xato, 41 ogohlantirish; qoidalar o‘chirilmagan.
 
 Placement/Level Test lifecycle: attempt/flag/fullscreen/clock/warning/deadline va Owner polling targeted TypeScript/ESLint tekshiruvidan 0 ogohlantirish bilan o‘tdi. To‘liq ESLint: 0 xato, 30 ogohlantirish; mavjud test assertionlari yoki lint qoidalari o‘chirilmagan.
+
+Font/image va dependency: self-host Google font hamda statik Next Image o‘zgarishlari TypeScript, ESLint va production build’dan o‘tdi. ESLint 0 xato/26 ogohlantirish. `bun audit --production`: 228 production paketida 0 advisory; to‘liq tree’da 5 moderate dev/transitive advisory bor, `bun audit fix --dry-run` ularni dependent range sabab avtomatik yangilamadi. High/critical 0.

@@ -26,4 +26,6 @@ Owner va moliya regressiyasidan keyingi lokal rampda 2240 so‘rovning hech biri
 
 `GET /api/db/all` yangi snapshotni klonlash va qayta fingerprint qilishni kesh mavjud bo‘lganda faqat VIP gift o‘zgarishi talab etilsa bajaradi. Owner, o‘quvchi va mehmon bir xil keshdan parallel javob olganda kutubxona ruxsatlari saqlanishi tekshirildi.
 
+2026-11-30 qayta audit: `bun audit --production` 228 production paketida advisory topmadi. To‘liq 936 paketli tree’da 5 ta moderate transitive advisory qoldi; high va critical 0. `bun audit fix --dry-run` xavfsiz range ichida 0 ta fix topdi: zarur versiyalar `firebase-tools`, `@google-cloud/pubsub`, `gaxios`, `glob` va typography dependent range’lari bilan to‘silgan. Majburiy major override qo‘llanmadi.
+
 Yangidan ishga tushirilgan ikki lokal jarayonda 2240 tadan so‘rov yuborildi. RSS cho‘qqisi 433 264 KiB dan 418 240 KiB gacha, 24 mijoz bosqichining p95 ko‘rsatkichi 250 ms dan 210 ms gacha tushdi. Shu bosqichda CPU vaqti 5410 ms dan 6710 ms gacha ko‘tarildi. Ikkala sinovda 503 soni 0 va health 200. Bu bitta oldin/keyin juftligi. Uzoq vaqt ishlagan instance xotirasi va production Render telemetriyasi hali tekshiriladi. [Oldin](evidence/projection-before.json) · [Keyin](evidence/projection-after.json)

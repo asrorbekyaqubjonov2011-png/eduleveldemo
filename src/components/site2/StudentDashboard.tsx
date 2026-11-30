@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import Image from 'next/image';
 import { TodayPlan } from './TodayPlan';
 import { VipGiftBanner } from '../ui/VipGiftBanner';
 import { attemptPercent, computeStudentAnalytics } from '../../lib/studentAnalytics';
@@ -374,10 +375,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           <div className="animate-orb pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-sun-300/40 soft-blob dark:bg-sun-400/10" style={{ animationDelay: '-9s' }} />
 
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
-            <img
+            <Image
               data-dash-parallax
               src="/media/intro-london.webp"
               alt=""
+              width={1600}
+              height={900}
               loading="lazy"
               className="absolute -inset-y-[8%] inset-x-0 h-[116%] w-full object-cover object-right opacity-30 dark:opacity-40"
             />

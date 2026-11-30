@@ -12,9 +12,9 @@
    Warm, editorial system: ivory paper, deep ink, one molten-amber accent.
    ========================================================================= */
 @theme {
-  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
-  --font-mono: 'Space Grotesk', ui-monospace, monospace;
+  --font-sans: var(--font-dm-sans), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-dm-sans), system-ui, sans-serif;
+  --font-mono: var(--font-space-grotesk), ui-monospace, monospace;
 
   --color-paper: #f7f4ef;
   --color-paper-raised: #fdfbf8;
@@ -57,9 +57,9 @@
 
 @layer base {
   :root {
-    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-heading: 'Plus Jakarta Sans', sans-serif;
-    --font-body: 'DM Sans', sans-serif;
+    --font-sans: var(--font-dm-sans), system-ui, -apple-system, sans-serif;
+    --font-heading: var(--font-jakarta), sans-serif;
+    --font-body: var(--font-dm-sans), sans-serif;
 
     --glass-1-bg: rgba(255, 255, 255, 0.55);
     --glass-1-border: rgba(255, 255, 255, 0.7);
