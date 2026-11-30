@@ -927,13 +927,18 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!db.reviews) db.reviews = [];
     const action = String(body.action || '');
     if (action === 'delete') {
+      if (typeof body.id !== 'string' || !body.id) return NextResponse.json({ success: false, message: 'Fikr IDsi noto‘g‘ri.' }, { status: 400 });
+      if (!db.reviews.some((r) => r.id === body.id)) return NextResponse.json({ success: false, message: 'Topilmadi' }, { status: 404 });
       db.reviews = db.reviews.filter((r) => r.id !== body.id);
     } else if (action === 'status') {
       const r = db.reviews.find((x) => x.id === body.id);
       if (!r) return NextResponse.json({ success: false, message: 'Topilmadi' }, { status: 404 });
-      if (['pending', 'approved', 'hidden'].includes(body.status)) r.status = body.status;
+      if (!['pending', 'approved', 'hidden'].includes(body.status)) return NextResponse.json({ success: false, message: 'Moderatsiya holati noto‘g‘ri.' }, { status: 400 });
+      r.status = body.status;
     } else if (action === 'save') {
       const inp = body.review || {};
+      const photoUrl = cleanLibraryUrl(inp.photoUrl);
+      if (photoUrl === null) return NextResponse.json({ success: false, message: 'Rasm faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' }, { status: 400 });
       const clean = {
         id: String(inp.id || 'rev-' + Date.now()),
         userId: inp.userId ? String(inp.userId) : undefined,
@@ -942,7 +947,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         track: ['ielts', 'cefr', 'general'].includes(inp.track) ? inp.track : undefined,
         text: String(inp.text || '').trim().slice(0, 600),
         rating: Math.min(5, Math.max(1, Math.round(Number(inp.rating) || 5))),
-        photoUrl: inp.photoUrl ? String(inp.photoUrl).slice(0, 500) : undefined,
+        photoUrl: photoUrl || undefined,
         status: ['pending', 'approved', 'hidden'].includes(inp.status) ? inp.status : 'approved',
         createdAt: inp.createdAt || new Date().toISOString()
       };
@@ -961,13 +966,21 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/owner/faqs (owner only)
   if (fullPath === 'owner/faqs') {
     if (!Array.isArray(body.faqs)) return NextResponse.json({ success: false, message: 'Noto‘g‘ri format' }, { status: 400 });
-    db.faqs = body.faqs.slice(0, 60).map((f: any, i: number) => ({
-      id: String(f.id || 'faq-' + Date.now() + '-' + i),
-      question: String(f.question || '').trim().slice(0, 240),
-      answer: String(f.answer || '').trim().slice(0, 2000),
-      orderIndex: Number.isFinite(Number(f.orderIndex)) ? Number(f.orderIndex) : i,
-      isVisible: f.isVisible !== false
-    })).filter((f: any) => f.question && f.answer);
+    if (body.faqs.length > 60) return NextResponse.json({ success: false, message: 'Ko‘pi bilan 60 ta savol saqlash mumkin.' }, { status: 400 });
+    const ids = new Set<string>();
+    const faqs: NonNullable<AppDatabase['faqs']> = [];
+    for (const [i, f] of body.faqs.entries()) {
+      if (!f || typeof f !== 'object' || typeof f.question !== 'string' || typeof f.answer !== 'string') return NextResponse.json({ success: false, message: `${i + 1}-savol formati noto‘g‘ri.` }, { status: 400 });
+      const id = typeof f.id === 'string' && f.id.trim() ? f.id.trim().slice(0, 100) : `faq-${Date.now()}-${i}`;
+      const question = f.question.trim();
+      const answer = f.answer.trim();
+      if (ids.has(id) || !question || question.length > 240 || !answer || answer.length > 2000) return NextResponse.json({ success: false, message: `${i + 1}-savol bo‘sh, takroriy yoki juda uzun.` }, { status: 400 });
+      const orderIndex = f.orderIndex === undefined ? i : Number(f.orderIndex);
+      if (!Number.isSafeInteger(orderIndex) || Math.abs(orderIndex) > 10000) return NextResponse.json({ success: false, message: `${i + 1}-savol tartibi noto‘g‘ri.` }, { status: 400 });
+      ids.add(id);
+      faqs.push({ id, question, answer, orderIndex, isVisible: f.isVisible !== false });
+    }
+    db.faqs = faqs;
     logAudit('Owner', 'UPDATE_FAQ', 'FAQ', `Savol-javoblar yangilandi (${db.faqs!.length} ta)`);
     
     return NextResponse.json({ success: true, faqs: db.faqs });

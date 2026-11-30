@@ -7,6 +7,7 @@
 - Edu Coin do‘koni katalogi takroriy/noto‘g‘ri ID, narx, kategoriya, ko‘rinish va zararli fayl URLlarini butun katalog almashtirilishidan oldin rad etadi. Owner UI server tasdig‘isiz lokal katalogni o‘zgartirmaydi va saqlash xatosini ko‘rsatadi.
 - AppContext kurs, dars, test, savol, natija, Site Builder, VIP, review/FAQ, bloklash, support, depozit, kutubxona va live-stream mutatsiyalarida faqat `success` javobidan keyin global DB snapshotni yangilaydi; rad javobi foydalanuvchi formasini keraksiz qayta yuklamaydi.
 - Owner kurs, test/savol va o‘quvchi natijasi yaratish/tahrirlash modalari server rad javobida yopilmaydi yoki formani tozalamaydi; aniq xato ko‘rsatib qayta urinish uchun kiritilgan ma’lumotni saqlaydi.
+- Review moderatsiyasi noma’lum status va mavjud bo‘lmagan delete’ni muvaffaqiyat deb qaytarmaydi; rasm URLi xavfsiz sxema bilan cheklangan. FAQ katalogi obyektga aylantirilgan matn, takroriy ID, bo‘sh/uzun maydon va noto‘g‘ri tartibni butun ro‘yxat mutatsiyasidan oldin rad etadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.
