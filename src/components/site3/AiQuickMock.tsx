@@ -149,7 +149,7 @@ export const AiQuickMock: React.FC<Props> = ({ track, onCreated }) => {
     setBusy('Nashr qilinmoqda…');
     try {
       const r = await api.updateTest(made.id, { published: true });
-      if (r?.success === false) setError(r.message || 'Nashr qilib bo‘lmadi.');
+      if (r?.success !== true) setError(r?.message || 'Nashr qilib bo‘lmadi.');
       else {
         await refreshDb();
         setMade({ ...made, published: true });

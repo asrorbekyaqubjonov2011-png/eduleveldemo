@@ -1,5 +1,5 @@
 import { BunnyVideoPicker } from './BunnyVideoPicker';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { detectVideoProvider, isPlaceholderVideo, VIDEO_PROVIDER_LABEL } from '../../lib/video';
 import { lessonBotCode } from '../../lib/telegramLessons';
 import { api } from '../../services/api';
@@ -57,6 +57,8 @@ export const CoursesManager: React.FC = () => {
   const [lessonResources, setLessonResources] = useState('');
   const [lessonPublished, setLessonPublished] = useState(true);
   const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
+  const [orderingLessons, setOrderingLessons] = useState(false);
+  const orderingLessonsRef = useRef(false);
 
   const openLessonEditor = (lesson?: (typeof db.lessons)[number]) => {
     setEditingLessonId(lesson?.id || null);
@@ -80,25 +82,33 @@ export const CoursesManager: React.FC = () => {
   };
 
   const persistLessonOrder = async (ordered: Lesson[]) => {
+    if (orderingLessonsRef.current) return false;
     const changes = ordered
       .map((lesson, index) => ({ lesson, nextOrder: index + 1 }))
       .filter(({ lesson, nextOrder }) => lesson.orderIndex !== nextOrder);
     if (changes.length === 0) return true;
 
-    setCourseError(null);
-    const applied: Array<{ id: string; previousOrder: number }> = [];
-    for (const { lesson, nextOrder } of changes) {
-      const result = await api.updateLesson(lesson.id, { orderIndex: nextOrder }).catch(() => null);
-      if (!result?.success) {
-        await Promise.allSettled(applied.map(({ id, previousOrder }) => api.updateLesson(id, { orderIndex: previousOrder })));
-        await refreshDb();
-        setCourseError(`${result?.message || 'Darslar tartibi saqlanmadi.'} Oldingi tartibni tiklash urinishi bajarildi va holat qayta yuklandi.`);
-        return false;
+    orderingLessonsRef.current = true;
+    setOrderingLessons(true);
+    try {
+      setCourseError(null);
+      const applied: Array<{ id: string; previousOrder: number }> = [];
+      for (const { lesson, nextOrder } of changes) {
+        const result = await api.updateLesson(lesson.id, { orderIndex: nextOrder }).catch(() => null);
+        if (!result?.success) {
+          await Promise.allSettled(applied.map(({ id, previousOrder }) => api.updateLesson(id, { orderIndex: previousOrder })));
+          await refreshDb();
+          setCourseError(`${result?.message || 'Darslar tartibi saqlanmadi.'} Oldingi tartibni tiklash urinishi bajarildi va holat qayta yuklandi.`);
+          return false;
+        }
+        applied.push({ id: lesson.id, previousOrder: lesson.orderIndex });
       }
-      applied.push({ id: lesson.id, previousOrder: lesson.orderIndex });
+      await refreshDb();
+      return true;
+    } finally {
+      orderingLessonsRef.current = false;
+      setOrderingLessons(false);
     }
-    await refreshDb();
-    return true;
   };
 
   const moveLesson = async (idx: number, dir: -1 | 1) => {
@@ -396,7 +406,7 @@ export const CoursesManager: React.FC = () => {
                   {activeLessons.map((lesson, idx) => (
                     <div
                       key={lesson.id}
-                      draggable
+                      draggable={!orderingLessons}
                       onDragStart={(e) => { setDragFrom(idx); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragOver={(e) => { e.preventDefault(); setDragOver(idx); }}
                       onDragLeave={() => setDragOver((v) => (v === idx ? null : v))}
@@ -454,7 +464,7 @@ export const CoursesManager: React.FC = () => {
                         {lesson.isPublished === false ? (
                           <span className="rounded-full bg-ink/[0.06] px-2.5 py-1 text-[10.5px] font-semibold text-ink-muted dark:bg-white/10 dark:text-stone-400">Qoralama</span>
                         ) : null}
-                        <button onClick={() => moveLesson(idx, -1)} disabled={idx === 0} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Yuqoriga" aria-label="Yuqoriga">↑</button>
+                        <button onClick={() => moveLesson(idx, -1)} disabled={orderingLessons || idx === 0} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Yuqoriga" aria-label="Yuqoriga">↑</button>
                         <button
                           onClick={async () => {
                             // A copy goes to the end of the course as a draft, so the original stays untouched.
@@ -492,7 +502,7 @@ export const CoursesManager: React.FC = () => {
                         >
                           ⧉
                         </button>
-                        <button onClick={() => moveLesson(idx, 1)} disabled={idx === activeLessons.length - 1} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Pastga" aria-label="Pastga">↓</button>
+                        <button onClick={() => moveLesson(idx, 1)} disabled={orderingLessons || idx === activeLessons.length - 1} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Pastga" aria-label="Pastga">↓</button>
                         <button
                           onClick={async () => {
                             setCourseError(null);

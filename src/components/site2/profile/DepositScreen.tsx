@@ -62,7 +62,7 @@ export const DepositScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     setBusy(true);
     try {
       const res = await requestDeposit(amount, undefined, 'card', receipt.url);
-      if (res && res.success === false) return setError(res.message || 'So‘rovni yuborib bo‘lmadi.');
+      if (res?.success !== true) return setError(res?.message || 'So‘rovni yuborib bo‘lmadi.');
       setSent(true);
     } catch {
       setError('So‘rovni yuborib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.');

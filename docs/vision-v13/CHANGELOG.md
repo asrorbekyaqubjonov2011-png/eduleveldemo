@@ -26,6 +26,9 @@
 - Owner moliya paneli Telegram sozlamasini faqat server aniq `success: true` qaytarganda saqlandi deb ko‘rsatadi.
 - Jonli efir sozlamalari boolean holat, sarlavha va HTTPS havolalarni serverda tekshiradi; `javascript:` havola rad etiladi va faol efirni oddiy tahrirlash `startedAt` vaqtini yangidan boshlamaydi. Owner UI server rad etsa optimistik LIVE holatiga o‘tmaydi va aniq xabar ko‘rsatadi.
 - Tarixiy bazada xavfsiz bo‘lmagan tashqi havola qolgan taqdirda ham Student Dashboard uni `href` sifatida chiqarmaydi; Telegram kontaktlari handle/t.me formatidan kanonik HTTPS ga o‘tkaziladi va begona host rad etiladi.
+- Dars tartibini saqlash davomida tugma va drag qayta ishga tushmaydi; ref-lock bir render oralig‘idagi tez ikki bosishni ham bloklab, qarama-qarshi reorder so‘rovlarining race holatini yopadi.
+- Yangilik, VIP sovg‘a va public section boshqaruvi server javobi yo‘q yoki noaniq bo‘lsa endi muvaffaqiyat xabari ko‘rsatmaydi; faqat aniq `success: true` holati snapshotni yangilaydi.
+- EduBek chat thread save endi resolve bo‘lgan xato javobni unhandled Promise rejectionga aylantirmaydi: bitta boshqariladigan retry timer ishlaydi, unmountda tozalanadi va muvaffaqiyatda xato banneri yopiladi. Depozit va Quick Mock publish ham noaniq javobni muvaffaqiyat deb qabul qilmaydi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

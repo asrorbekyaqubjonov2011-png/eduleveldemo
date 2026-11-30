@@ -68,8 +68,8 @@ export const NewsManager: React.FC = () => {
     setNotice(null);
     try {
       const res = await fn();
-      if (res?.success === false || res?.error) {
-        setNotice({ tone: 'error', text: res.message || 'Saqlab bo‘lmadi.' });
+      if (res?.success !== true || res?.error) {
+        setNotice({ tone: 'error', text: res?.message || 'Saqlab bo‘lmadi.' });
         return;
       }
       await refreshDb();

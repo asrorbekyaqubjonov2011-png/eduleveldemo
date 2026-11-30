@@ -212,30 +212,39 @@ export const EdubekChat: React.FC = () => {
   const threadsRef = useRef<Thread[] | null>(null);
   useEffect(() => { threadsRef.current = threads; }, [threads]);
   const saveRetry = useRef(0);
-  const saveThreads = (list: Thread[]) => {
+  const saveRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveThreadsRef = useRef<(list: Thread[]) => void>(() => undefined);
+  const saveThreads = useCallback((list: Thread[]) => {
     dirty.current = false;
-    api.saveAiThreads(list).then(
-      (res) => {
-        if (res && res.success === false) throw new Error('save');
+    void api.saveAiThreads(list)
+      .then((res) => {
+        if (res?.success !== true) throw new Error('save');
         saveRetry.current = 0;
-      },
-      () => {
+        if (saveRetryTimer.current) clearTimeout(saveRetryTimer.current);
+        saveRetryTimer.current = null;
+        setError((current) => current === 'Suhbat saqlanmadi. Qayta urinilmoqda…' ? '' : current);
+      })
+      .catch(() => {
         dirty.current = true;
         saveRetry.current += 1;
         setError('Suhbat saqlanmadi. Qayta urinilmoqda…');
         const wait = Math.min(15000, 2000 * saveRetry.current);
-        setTimeout(() => {
-          if (dirty.current && threadsRef.current) saveThreads(threadsRef.current);
+        if (saveRetryTimer.current) clearTimeout(saveRetryTimer.current);
+        saveRetryTimer.current = setTimeout(() => {
+          saveRetryTimer.current = null;
+          if (dirty.current && threadsRef.current) saveThreadsRef.current(threadsRef.current);
         }, wait);
-      }
-    );
-  };
+      });
+  }, []);
+  useEffect(() => { saveThreadsRef.current = saveThreads; }, [saveThreads]);
+  useEffect(() => () => {
+    if (saveRetryTimer.current) clearTimeout(saveRetryTimer.current);
+  }, []);
   useEffect(() => {
     if (!threads || !dirty.current) return;
     const t = setTimeout(() => saveThreads(threads), 400);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threads]);
+  }, [threads, saveThreads]);
   // Leaving the page: the full list is sent with keepalive so the request survives. Keepalive is limited
   // to about 64 KB; when the list is bigger the normal save above (or the retry) takes care of it.
   useEffect(() => {

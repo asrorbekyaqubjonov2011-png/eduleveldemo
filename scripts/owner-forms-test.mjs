@@ -157,6 +157,11 @@ const liveBefore = settingsBefore.liveStream;
 check('livestream rejects active-scheme URL', (await call(O, 'POST', '/api/owner/livestream', { isLive: true, title: 'Unsafe fixture', telegramChannel: 'https://t.me/edulevel', streamUrl: 'javascript:alert(1)' })).s === 400);
 check('livestream rejects string status', (await call(O, 'POST', '/api/owner/livestream', { isLive: 'true', title: 'Invalid fixture', telegramChannel: 'https://t.me/edulevel', streamUrl: 'https://t.me/edulevel' })).s === 400);
 check('livestream survives rejected save', JSON.stringify((await call(O, 'GET', '/api/db/all')).b.data.liveStream) === JSON.stringify(liveBefore));
+const liveStarted = await call(O, 'POST', '/api/owner/livestream', { isLive: true, title: 'Fixture live', telegramChannel: '@edulevel_english', streamUrl: 'https://t.me/edulevel_english' });
+check('livestream accepts a safe Telegram handle and starts', liveStarted.s === 200 && liveStarted.b.liveStream?.telegramChannel === 'https://t.me/edulevel_english' && liveStarted.b.liveStream?.startedAt);
+const liveEdited = await call(O, 'POST', '/api/owner/livestream', { isLive: true, title: 'Fixture live edited', telegramChannel: 'https://t.me/edulevel_english', streamUrl: 'https://t.me/edulevel_english' });
+check('editing a live broadcast preserves start time', liveEdited.s === 200 && liveEdited.b.liveStream?.startedAt === liveStarted.b.liveStream?.startedAt);
+check('livestream can be stopped safely', (await call(O, 'POST', '/api/owner/livestream', { isLive: false, title: 'Fixture live edited', telegramChannel: 'https://t.me/edulevel_english', streamUrl: 'https://t.me/edulevel_english' })).s === 200);
 
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
 const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
