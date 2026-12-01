@@ -103,6 +103,8 @@ export const EdubekChat: React.FC = () => {
   // Owner's Edubek settings: greeting and whether the figure moves.
   const eduSettings = ((db.features as { edubekSettings?: { greeting?: string; animations?: boolean; voiceNotes?: boolean; files?: boolean; stickers?: boolean } } | undefined)?.edubekSettings) || {};
   const [threads, setThreads] = useState<Thread[] | null>(null);
+  const [threadLoadError, setThreadLoadError] = useState('');
+  const [threadLoadAttempt, setThreadLoadAttempt] = useState(0);
   const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
   // The student's own message being edited: sending then replaces it and the answers after it.
@@ -187,25 +189,31 @@ export const EdubekChat: React.FC = () => {
   // Load saved conversations; open a first one when there are none.
   useEffect(() => {
     let alive = true;
-    api.getAiThreads().then((res) => {
-      if (!alive) return;
-      const list: Thread[] = Array.isArray(res?.threads) ? res.threads : [];
-      if (list.length === 0) {
-        const first: Thread = { id: newId('thread'), title: 'Yangi suhbat', updatedAt: now(), messages: [] };
-        setThreads([first]);
-        setActiveId(first.id);
-      } else {
-        // Blank conversations left over from earlier visits are dropped; the newest real one opens.
-        const real = list.filter((t) => t.messages.length > 0 || t.lessonId || t.scenario);
-        const kept = real.length ? real : list.slice(0, 1);
-        setThreads(kept);
-        setActiveId(kept[0].id);
-      }
-    });
+    void api.getAiThreads()
+      .then((res) => {
+        if (!alive) return;
+        if (res?.success === false) throw new Error('Suhbat tarixini yuklab bo‘lmadi.');
+        const list: Thread[] = Array.isArray(res?.threads) ? res.threads : [];
+        if (list.length === 0) {
+          const first: Thread = { id: newId('thread'), title: 'Yangi suhbat', updatedAt: now(), messages: [] };
+          setThreads([first]);
+          setActiveId(first.id);
+        } else {
+          // Blank conversations left over from earlier visits are dropped; the newest real one opens.
+          const real = list.filter((t) => t.messages.length > 0 || t.lessonId || t.scenario);
+          const kept = real.length ? real : list.slice(0, 1);
+          setThreads(kept);
+          setActiveId(kept[0].id);
+        }
+      })
+      .catch((cause) => {
+        if (!alive) return;
+        setThreadLoadError(cause instanceof Error ? cause.message : 'Suhbat tarixini yuklab bo‘lmadi.');
+      });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [threadLoadAttempt]);
 
   // Save after the student changes something (not on the initial load). A failed save is retried,
   // and the latest copy is also sent when the page is hidden or closed, so a chat is not lost.
@@ -949,7 +957,14 @@ export const EdubekChat: React.FC = () => {
 
         {/* Messages */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6" aria-live="polite">
-          {!threads ? (
+          {!threads && threadLoadError ? (
+            <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] p-5 text-center">
+              <p className="text-[13px] font-semibold text-rose-700 dark:text-rose-300">{threadLoadError}</p>
+              <button type="button" onClick={() => { setThreadLoadError(''); setThreadLoadAttempt((attempt) => attempt + 1); }} className="min-h-[40px] rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white dark:bg-white dark:text-ink">
+                Qayta urinish
+              </button>
+            </div>
+          ) : !threads ? (
             <p className="text-[13px] text-ink-muted dark:text-stone-400">Suhbatlar yuklanmoqda…</p>
           ) : !active || active.messages.length === 0 ? (
             <div className="animate-msg flex min-h-full flex-col items-center justify-center gap-4 py-4 text-center">
