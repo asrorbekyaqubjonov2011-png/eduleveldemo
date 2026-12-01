@@ -147,12 +147,18 @@ export const ThematicPacksManager: React.FC = () => {
   const removePack = async () => {
     if (!selected || !window.confirm(`“${selected.title}” paketini o‘chirasizmi?`)) return;
     setBusy('O‘chirilmoqda…');
-    const res = await api.deleteThematicPack(selected.id);
-    setBusy(null);
-    if (res?.success) {
-      selectPack(null);
-      await refreshDb();
-    } else setMsg({ ok: false, text: res?.message || 'O‘chirib bo‘lmadi' });
+    setMsg(null);
+    try {
+      const res = await api.deleteThematicPack(selected.id);
+      if (res?.success) {
+        selectPack(null);
+        await refreshDb();
+      } else setMsg({ ok: false, text: res?.message || 'O‘chirib bo‘lmadi' });
+    } catch {
+      setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi. Paket o‘chirilgani tasdiqlanmadi.' });
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (

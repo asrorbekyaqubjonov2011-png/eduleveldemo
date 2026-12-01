@@ -34,6 +34,7 @@
 - Owner Panel’dagi global, Students va Finance uchta parallel polling timeri bitta 5 soniyalik owner-wide timerga birlashtirildi. Yashirin oynada polling to‘xtaydi, in-flight snapshot ustiga yangi so‘rov boshlanmaydi; bu `db/all` concurrency va ortiqcha RAM/CPU bosimini kamaytiradi.
 - Placement attempt monitori ham yashirin oynada so‘rov yubormaydi, 10 soniyalik poll oldingi request tugamasa skip qiladi va oyna qayta ko‘ringanda darhol yangilanadi.
 - AppContext snapshot refreshlari bir auth avlodida parallel ketmaydi: poll davomida mutation tugasa bitta yangi snapshot navbatga qo‘yiladi. Login/logout avlodi almashganda eski private javob UI’ga qo‘llanmaydi; bu stale state va logoutdan keyingi private snapshot race’ini yopadi.
+- Kunlik mukofot, student sharhi, promo tekshiruvi, VIP va Edu Coin xaridi double-submit/network xatolarida busy holatda qolmaydi. Matn/formalar saqlanadi, moliyaviy noaniq javob muvaffaqiyat deb ko‘rsatilmaydi va qayta urinishdan oldin balans/inventarni tekshirish xabari beriladi. FAQ saqlash va test paketi o‘chirish ham xatoda foydalanuvchi draftini yo‘qotmaydi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

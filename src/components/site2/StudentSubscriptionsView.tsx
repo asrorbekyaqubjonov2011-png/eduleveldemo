@@ -57,13 +57,18 @@ export const StudentSubscriptionsView: React.FC<{
 
   const applyPromo = async () => {
     if (!purchasingPlan || !promoInput.trim()) return;
-    const res = await api.checkPromo(promoInput.trim(), purchasingPlan.id);
-    if (res.success) {
-      setPromoQuote({ code: res.code, percent: res.percent, discount: res.discount, price: res.price });
-      setPromoError('');
-    } else {
+    setPromoError('');
+    try {
+      const res = await api.checkPromo(promoInput.trim(), purchasingPlan.id);
+      if (res.success) {
+        setPromoQuote({ code: res.code, percent: res.percent, discount: res.discount, price: res.price });
+        return;
+      }
       setPromoQuote(null);
       setPromoError(res.message || 'Promo kod qo‘llanmadi.');
+    } catch {
+      setPromoQuote(null);
+      setPromoError('Promo kodni tekshirib bo‘lmadi. Internet aloqasini tekshiring.');
     }
   };
 
@@ -71,6 +76,7 @@ export const StudentSubscriptionsView: React.FC<{
     if (!purchasingPlan) return;
 
     setLoading(true);
+    setPromoError('');
     try {
       const res = await purchaseVIPPlan(purchasingPlan.id, promoQuote?.code || undefined);
       if (res.success) {
@@ -87,9 +93,9 @@ export const StudentSubscriptionsView: React.FC<{
           currentBalance: res.currentBal,
           missing: res.missing
         });
-      }
-    } catch (e) {
-      console.error(e);
+      } else setPromoError(res.message || 'Tarifni faollashtirib bo‘lmadi. Balans yechilmadi.');
+    } catch {
+      setPromoError('Server bilan bog‘lanib bo‘lmadi. Qayta urinishdan oldin balans va tarif holatini tekshiring.');
     } finally {
       setLoading(false);
     }

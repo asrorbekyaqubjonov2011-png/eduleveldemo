@@ -165,6 +165,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   // The server records the claim per day (Tashkent time), so it survives reloads.
   const todayKey = new Date(mountedAt + 5 * 3600 * 1000).toISOString().slice(0, 10);
   const [questClaimedLocal, setQuestClaimed] = useState<boolean>(false);
+  const [questBusy, setQuestBusy] = useState(false);
+  const [questError, setQuestError] = useState('');
   const questClaimed = questClaimedLocal || currentUser?.lastDailyQuestDate === todayKey;
 
   const coinOn = db.features?.coinEnabled !== false;
@@ -205,13 +207,23 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   };
 
   const handleClaimDailyQuest = async () => {
-    if (questClaimed || doneQuestIds.length < dailyQuests.length) return;
-    const res = await claimDailyQuest();
-    if (res?.success) {
-      setQuestClaimed(true);
-      confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-    } else if (res?.message?.includes('allaqachon')) {
-      setQuestClaimed(true);
+    if (questBusy || questClaimed || doneQuestIds.length < dailyQuests.length) return;
+    setQuestBusy(true);
+    setQuestError('');
+    try {
+      const res = await claimDailyQuest();
+      if (res?.success) {
+        setQuestClaimed(true);
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+      } else if (res?.message?.includes('allaqachon')) {
+        setQuestClaimed(true);
+      } else {
+        setQuestError(res?.message || 'Mukofotni olib bo‘lmadi. Qayta urinib ko‘ring.');
+      }
+    } catch {
+      setQuestError('Server bilan bog‘lanib bo‘lmadi. Mukofot yechilmadi.');
+    } finally {
+      setQuestBusy(false);
     }
   };
 
@@ -669,7 +681,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             {/* Claim Quest Reward */}
             <div className="mt-5 flex items-center justify-between gap-3 border-t border-line/70 pt-4 dark:border-white/5">
               <div className="text-[10.5px] leading-snug text-ink-muted dark:text-stone-400">
-                {questClaimed
+                {questError
+                  ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{questError}</span>
+                  : questClaimed
                   ? '✓ Mukofot muvaffaqiyatli hisobingizga o‘tkazildi!'
                   : doneQuestIds.length === dailyQuests.length
                   ? 'Barcha vazifalar bajarildi, mukofotni oling!'
@@ -677,7 +691,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
               <button
                 onClick={handleClaimDailyQuest}
-                disabled={questClaimed || doneQuestIds.length < dailyQuests.length}
+                disabled={questBusy || questClaimed || doneQuestIds.length < dailyQuests.length}
                 className={cn(
                   'shrink-0 rounded-full px-4 py-2 text-[11.5px] font-bold transition-all duration-200 disabled:cursor-not-allowed',
                   questClaimed
@@ -687,7 +701,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     : 'bg-line/60 text-ink-muted/70 dark:bg-white/5 dark:text-stone-500'
                 )}
               >
-                {questClaimed ? 'Olingan ✓' : 'Mukofotni Yechish'}
+                {questBusy ? 'Tekshirilmoqda…' : questClaimed ? 'Olingan ✓' : 'Mukofotni Yechish'}
               </button>
             </div>
           </Glass>
