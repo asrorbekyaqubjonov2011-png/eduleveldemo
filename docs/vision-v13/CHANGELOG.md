@@ -29,6 +29,7 @@
 - Dars tartibini saqlash davomida tugma va drag qayta ishga tushmaydi; ref-lock bir render oralig‘idagi tez ikki bosishni ham bloklab, qarama-qarshi reorder so‘rovlarining race holatini yopadi.
 - Yangilik, VIP sovg‘a va public section boshqaruvi server javobi yo‘q yoki noaniq bo‘lsa endi muvaffaqiyat xabari ko‘rsatmaydi; faqat aniq `success: true` holati snapshotni yangilaydi.
 - EduBek chat thread save endi resolve bo‘lgan xato javobni unhandled Promise rejectionga aylantirmaydi: bitta boshqariladigan retry timer ishlaydi, unmountda tozalanadi va muvaffaqiyatda xato banneri yopiladi. Depozit va Quick Mock publish ham noaniq javobni muvaffaqiyat deb qabul qilmaydi.
+- Student dars “ko‘rib bo‘ldim”, Owner yordam javobi va Telegram sharh moderatsiyasi server tasdig‘isiz keyingi holatga o‘tmaydi. Tugma double-submitdan himoyalangan, xatoda matn saqlanib aniq retry xabari ko‘rsatiladi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.
