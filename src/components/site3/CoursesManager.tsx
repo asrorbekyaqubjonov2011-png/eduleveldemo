@@ -725,24 +725,6 @@ export const CoursesManager: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={label}>Subtitr (.vtt havola, ixtiyoriy)</label>
-                  <input type="url" value={lessonSubtitle} onChange={(e) => setLessonSubtitle(e.target.value)} placeholder="https://…/en.vtt" className={field} />
-                </div>
-                <div>
-                  <label className={label}>PDF konspekt havolasi</label>
-                  <input type="url" value={lessonPdf} onChange={(e) => setLessonPdf(e.target.value)} placeholder="https://…" className={field} />
-                </div>
-              </div>
-              <div>
-                <label className={label}>Qo‘shimcha materiallar (har qatorda: Nomi | havola)</label>
-                <textarea rows={2} value={lessonResources} onChange={(e) => setLessonResources(e.target.value)} placeholder="Lug‘at ro‘yxati | https://…" className={cn(field, 'resize-y font-mono text-[12px]')} />
-              </div>
-              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line/70 bg-white/40 px-4 py-3 text-[13px] font-semibold text-ink dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
-                <input type="checkbox" checked={lessonPublished} onChange={(e) => setLessonPublished(e.target.checked)} className="h-4 w-4 accent-[#f2650f]" />
-                O‘quvchilarga ko‘rinadi (nashr qilingan)
-              </label>
               <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
                 {mutationBusy === 'create-course' ? 'Saqlanmoqda…' : 'Kursni Saqlash'}
               </Button>
@@ -785,6 +767,11 @@ export const CoursesManager: React.FC = () => {
                   placeholder="Masalan, 3. Trigonometrik ayniyatlar va tenglamalar"
                   className={cn(field, 'font-semibold')}
                 />
+              </div>
+
+              <div>
+                <label className={label}>Dars tavsifi</label>
+                <textarea rows={2} value={lessonDesc} onChange={(e) => setLessonDesc(e.target.value)} placeholder="Dars maqsadi va qisqa mazmuni…" className={cn(field, 'resize-y')} />
               </div>
 
               <div>
@@ -865,6 +852,21 @@ export const CoursesManager: React.FC = () => {
                 />
                 <p className="mt-1.5 text-[11.5px] text-ink-muted">Bunny ID kiritilsa, video serverda imzolangan havola orqali ochiladi. Bunny o‘chiq bo‘lsa, video ko‘rinmaydi.</p>
                 <BunnyVideoPicker current={lessonBunnyId} onPick={setLessonBunnyId} />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={label}>Subtitr (.vtt havola, ixtiyoriy)</label>
+                  <input type="url" value={lessonSubtitle} onChange={(e) => setLessonSubtitle(e.target.value)} placeholder="https://…/en.vtt" className={field} />
+                </div>
+                <div>
+                  <label className={label}>PDF konspekt havolasi</label>
+                  <input type="url" value={lessonPdf} onChange={(e) => setLessonPdf(e.target.value)} placeholder="https://…" className={field} />
+                </div>
+              </div>
+              <div>
+                <label className={label}>Qo‘shimcha materiallar (har qatorda: Nomi | havola)</label>
+                <textarea rows={2} value={lessonResources} onChange={(e) => setLessonResources(e.target.value)} placeholder="Lug‘at ro‘yxati | https://…" className={cn(field, 'resize-y font-mono text-[12px]')} />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -957,6 +959,11 @@ export const CoursesManager: React.FC = () => {
                   )}
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line/70 bg-white/40 px-4 py-3 text-[13px] font-semibold text-ink dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
+                <input type="checkbox" checked={lessonPublished} onChange={(e) => setLessonPublished(e.target.checked)} className="h-4 w-4 accent-[#f2650f]" />
+                O‘quvchilarga ko‘rinadi (nashr qilingan)
+              </label>
 
               <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
                 {mutationBusy === 'save-lesson' ? 'Saqlanmoqda…' : editingLessonId ? 'Darsni Yangilash' : 'Darsni Qo‘shish'}
