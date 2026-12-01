@@ -1,5 +1,6 @@
 # V13 o‘zgarishlari
 
+- Student Dashboard va Owner Panel uchun bir xil premium app-atmosphere qatlamlari qo‘shildi: nozik grid, uch rangli aurora, rail rim va sahifa kirish chizig‘i ichki bo‘limlarga Liquid Glass chuqurligini olib kirdi. Navigatsiya faol holati yaltirash mikromotioniga ega; touch/kichik ekranlarda blur arzonlashtiriladi, ambient animatsiya o‘chadi, scroll vaqtida esa pauza qiladi. Reduced-motion foydalanuvchilari uchun barcha yangi loop va sheen bekor qilinadi.
 - `c2dd060` Hero va glass material, klaviatura navigatsiyasi, route transition, EduBek animatsiyasi va abort, Owner so‘rov filtri va logout, Telegram HMAC, Gemini fail-closed va sakkiz adapter sinovi.
 - Owner AI konsoli server routeriga mos ravishda barcha sakkiz provayderni routing turi va model katalogi filtrida ko‘rsatadi. Katalog, routing reset, 402 blokidan chiqarish va benchmark HTTP xatolari endi bo‘sh/yolg‘on muvaffaqiyat o‘rniga aniq ko‘rsatiladi.
 - Legacy Owner VIP endpointi noma’lum tarif, student bo‘lmagan ID va 1–3650 kundan tashqari muddatni mutatsiyadan oldin rad etadi; eski `days` va amaldagi `durationDays` klientlari bir xil tekshiriladi.

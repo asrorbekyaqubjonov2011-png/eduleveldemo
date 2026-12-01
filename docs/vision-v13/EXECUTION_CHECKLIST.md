@@ -3,8 +3,8 @@
 | № | Band | Holat | Dalil | Qolgan qabul mezoni |
 |---|---|---|---|---|
 | 01 | Bosh sahifa premium redesign | IMPLEMENTED | Yangi optik hero, CTA, SSR va Chromium ekranlari | Site Builder tahrirlash oqimi va oldin/keyin vizual qabul |
-| 02 | Apple-inspired Liquid Glass | IMPLEMENTED | Light/dark glass tokenlari, header, avatar va Mini App materiallari | Kontrast va barcha ichki komponentlar auditi |
-| 03 | Scrolling animatsiyalar | IMPLEMENTED | CSS scroll timeline, native fallback, sahifa almashuvi; reduced-motion rejimida kechikkan reveal bekor qilindi | Touch qurilmada kadr va scroll o‘lchovi |
+| 02 | Apple-inspired Liquid Glass | IMPLEMENTED | Light/dark glass tokenlari, header, avatar, Mini App hamda Student/Owner atmosfera va glass rail materiallari | Kontrast va barcha ichki komponentlar auditi |
+| 03 | Scrolling animatsiyalar | IMPLEMENTED | CSS scroll timeline, native fallback, sahifa almashuvi; ichki route-stage/nav mikromotionlari scroll paytida pauza qiladi, reduced-motion rejimida bekor qilinadi | Touch qurilmada kadr va scroll o‘lchovi |
 | 04 | Mobil va desktop | IMPLEMENTED | Chromium, WebKit, Firefox va Linux Microsoft Edge’da 27 tadan public holat | Haqiqiy Android va qolgan interaktiv holatlar |
 | 05 | EduBek avatar | LOCAL_VERIFIED | SVG visor, tana va EduLevel identifikatsiyasi. Voice PNG | — |
 | 06 | EduBek mimika/lip-sync | IMPLEMENTED | Bosh, blink, playback va browser word-boundary | Haqiqiy mikrofon va fonema bo‘yicha sinov |

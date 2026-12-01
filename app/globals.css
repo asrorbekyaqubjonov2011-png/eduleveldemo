@@ -877,6 +877,160 @@ html.lenis body {
   --color-blue-800: #2f2b27; --color-blue-900: #1f1c19; --color-blue-950: #12100e;
 }
 
+/* =========================================================================
+   AUTHENTICATED APP ATMOSPHERE
+   A restrained, cinematic depth layer for Student and Owner workspaces.
+   Only opacity and transforms animate; scrolling pauses ambient work below.
+   ========================================================================= */
+.app-shell-canvas {
+  --app-aura-primary: rgba(255, 138, 43, 0.2);
+  --app-aura-secondary: rgba(70, 125, 255, 0.13);
+  --app-aura-tertiary: rgba(255, 209, 102, 0.13);
+}
+.dark .app-shell-canvas {
+  --app-aura-primary: rgba(255, 138, 43, 0.14);
+  --app-aura-secondary: rgba(85, 132, 255, 0.1);
+  --app-aura-tertiary: rgba(255, 209, 102, 0.08);
+}
+.app-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+.app-atmosphere--owner {
+  --app-aura-primary: rgba(242, 101, 15, 0.17);
+  --app-aura-secondary: rgba(73, 109, 255, 0.12);
+  --app-aura-tertiary: rgba(27, 194, 180, 0.08);
+}
+.app-atmosphere__grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  background-image:
+    linear-gradient(rgba(93, 82, 70, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(93, 82, 70, 0.055) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: linear-gradient(to bottom, black, transparent 68%);
+}
+.dark .app-atmosphere__grid { opacity: 0.13; }
+.app-atmosphere__orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(54px);
+  opacity: 0.9;
+  will-change: transform;
+  animation: appAuraDrift 22s var(--ease-liquid) infinite alternate;
+}
+.app-atmosphere__orb--one {
+  left: 12%;
+  top: -9rem;
+  width: min(42vw, 34rem);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--app-aura-primary), transparent 70%);
+}
+.app-atmosphere__orb--two {
+  right: -8rem;
+  top: 24rem;
+  width: min(45vw, 38rem);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--app-aura-secondary), transparent 70%);
+  animation-delay: -8s;
+  animation-duration: 27s;
+}
+.app-atmosphere__orb--three {
+  left: 34%;
+  top: 62rem;
+  width: min(34vw, 28rem);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--app-aura-tertiary), transparent 70%);
+  animation-delay: -15s;
+  animation-duration: 31s;
+}
+.app-atmosphere__glow {
+  position: absolute;
+  left: 18%;
+  right: 4%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.85), transparent);
+  opacity: 0.7;
+}
+@keyframes appAuraDrift {
+  from { transform: translate3d(-2%, -2%, 0) scale(0.96); }
+  to { transform: translate3d(5%, 7%, 0) scale(1.07); }
+}
+
+.app-rail {
+  position: relative;
+  isolation: isolate;
+  transition: box-shadow 500ms var(--ease-liquid), border-color 500ms var(--ease-liquid);
+}
+.app-rail::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(128deg, rgba(255,255,255,0.16), transparent 26%, transparent 72%, rgba(255,138,43,0.07));
+}
+.app-nav-item {
+  isolation: isolate;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+.app-nav-item::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 12%, rgba(255,255,255,0.15) 48%, transparent 82%);
+  transform: translate3d(-115%, 0, 0);
+  transition: transform 650ms var(--ease-liquid);
+}
+.app-nav-item:hover::after,
+.app-nav-item[data-active='true']::after { transform: translate3d(115%, 0, 0); }
+.app-stage { position: relative; }
+.app-stage::before {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: -1rem;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,138,43,0.24), transparent);
+  animation: appStageLine 850ms var(--ease-liquid) both;
+}
+@keyframes appStageLine {
+  from { opacity: 0; transform: scaleX(0.2); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+.app-mobile-command {
+  box-shadow: 0 14px 30px -18px rgba(18,16,14,0.45), inset 0 1px 0 rgba(255,255,255,0.7);
+  transition: transform 240ms var(--ease-liquid), box-shadow 240ms var(--ease-liquid);
+}
+.app-mobile-command:active { transform: scale(0.97); }
+
+html[data-scrolling] .app-atmosphere__orb { animation-play-state: paused; }
+@media (hover: hover) and (pointer: fine) {
+  .app-nav-item:not([data-active='true']):hover { transform: translate3d(2px, 0, 0); }
+  .app-rail:hover { box-shadow: 0 34px 70px -40px rgba(18,16,14,0.5); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .app-atmosphere__orb { filter: blur(36px); animation: none; opacity: 0.72; }
+  .app-atmosphere__grid { background-size: 40px 40px; opacity: 0.14; }
+  .app-atmosphere__orb--three { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-atmosphere__orb,
+  .app-stage::before { animation: none; }
+  .app-nav-item::after { display: none; }
+}
+
 /* Page heading card used at the top of app views: calm, light-first */
 .page-hero {
   position: relative;

@@ -1,5 +1,6 @@
 # Test natijalari
 
+- Student/Owner premium atmosphere batchi: `tsc --noEmit`, o‘zgargan fayllar ESLint’i, to‘liq ESLint (0 xato/26 tahlil qilingan dinamik rasm ogohlantirishi), `git diff --check` va 110 sahifali Next production build lokal o‘tdi. Managed browser preview Next CLI uchun noto‘g‘ri `--host` argumenti sabab ishga tushmadi; bu holat vizual dalil sifatida ko‘rsatilmaydi va CI browser suite bilan qayta tekshiriladi.
 - `ad11aba` commitida [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/46561694995) va [Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/46561694871) o‘tdi. Verification locked install, TypeScript, 237 unit/regression test, ESLint va 110 sahifali production buildni; Integration disposable Postgres, browser/auth/burst, EduBek Dock, Placement, voice cancellation, Mini App, kutubxona/Mock, Telegram hamda Owner formalarini qamradi. Lokal ESLint 0 xato/26 tahlil qilingan dinamik rasm ogohlantirishini qaytardi.
 
 - Sakkiz provayderli Owner AI konsoli: TypeScript va `OwnerAiRouting`, `OwnerAiProviders`, `OwnerAiModelCatalog` uchun maqsadli ESLint o‘tdi. Hech bir lint qoidasi o‘chirilmadi; real chaqiruvlar kalit va tasdiqlangan bepul model siyosati bilan yopiq qoladi.

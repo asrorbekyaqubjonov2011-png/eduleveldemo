@@ -58,6 +58,7 @@ import {
 import { renderWithAnimatedEmojis } from '../common/AnimatedSticker';
 import { cn } from '../ui/styles';
 import { OWNER_NAV_LOCKED } from '../../lib/ownerNav';
+import { AppAtmosphere } from '../ui/AppAtmosphere';
 
 /**
  * Site3Owner — the control centre.
@@ -228,11 +229,12 @@ export const Site3Owner: React.FC = () => {
                     key={item.id}
                     onClick={() => handleTabChange(item.id)}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all',
+                      'app-nav-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all',
                       isActive
                         ? 'bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white shadow-[0_10px_24px_-10px_rgba(242,101,15,0.85)]'
                         : 'text-white/55 hover:bg-white/[0.07] hover:text-white'
                     )}
+                    data-active={isActive ? 'true' : undefined}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
                     <span className="flex-1 truncate text-[12px] font-semibold">
@@ -277,10 +279,11 @@ export const Site3Owner: React.FC = () => {
   );
 
   return (
-    <div className="app-theme relative flex min-h-[calc(100vh-80px)] bg-transparent">
+    <div className="app-theme app-shell-canvas relative isolate flex min-h-[calc(100vh-80px)] overflow-clip bg-transparent">
+      <AppAtmosphere tone="owner" />
       {/* Desktop rail — dark, always-on identity for "control centre" */}
-      <aside className="sticky top-[82px] hidden h-[calc(100vh-96px)] w-[244px] shrink-0 self-start px-3 pb-3 lg:block">
-        <div className="flex h-full flex-col rounded-[1.5rem] bg-[#151311] p-2.5 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.06]">
+      <aside className="sticky top-[82px] z-10 hidden h-[calc(100vh-96px)] w-[244px] shrink-0 self-start px-3 pb-3 lg:block">
+        <div className="app-rail flex h-full flex-col rounded-[1.5rem] bg-[#151311] p-2.5 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.06]">
           {Rail}
         </div>
       </aside>
@@ -303,11 +306,11 @@ export const Site3Owner: React.FC = () => {
       </div>
 
       {/* Content */}
-      <main className="min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+      <main className="relative z-10 min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
         <div className="mb-4 flex items-center gap-2 lg:hidden">
           <button
             onClick={() => setMobileNavOpen(true)}
-            className="glass-1 flex h-9 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-semibold text-ink dark:text-white"
+            className="app-mobile-command glass-1 flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold text-ink dark:text-white"
           >
             <PanelLeftOpen className="h-3.5 w-3.5" />
             {currentLabel}
@@ -315,7 +318,7 @@ export const Site3Owner: React.FC = () => {
           </button>
         </div>
 
-        <div key={activeTab} className="mx-auto max-w-6xl animate-section">
+        <div key={activeTab} className="app-stage mx-auto max-w-6xl animate-section">
           {activeTab === 'dashboard' && <OwnerDashboard onNavigateTab={setActiveTab} />}
           {activeTab === 'global_analytics' && <GlobalAnalyticsManager />}
           {activeTab === 'deposits' && <DepositsFinanceManager />}
