@@ -23,6 +23,7 @@ export const ResultsManager: React.FC = () => {
   const [description, setDescription] = useState('');
   const [story, setStory] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mutationBusyId, setMutationBusyId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState('');
 
   const resetForm = () => {
@@ -59,7 +60,7 @@ export const ResultsManager: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentName.trim()) return;
+    if (isSubmitting || !studentName.trim()) return;
     setIsSubmitting(true);
     setMutationError('');
 
@@ -90,15 +91,31 @@ export const ResultsManager: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('Ushbu natijani o‘chirishni xohlaysizmi?')) {
+    if (mutationBusyId || !confirm('Ushbu natijani o‘chirishni xohlaysizmi?')) return;
+    setMutationBusyId(id);
+    setMutationError('');
+    try {
       const result = await deleteStudentResult(id);
       if (!result?.success) setMutationError(result?.message || 'Natija o‘chirilmadi.');
+    } catch {
+      setMutationError('Server bilan bog‘lanib bo‘lmadi. Natija o‘chirilgani tasdiqlanmadi.');
+    } finally {
+      setMutationBusyId(null);
     }
   };
 
   const handleTogglePublish = async (res: StudentResult) => {
-    const result = await updateStudentResult(res.id, { isPublished: !res.isPublished });
-    if (!result?.success) setMutationError(result?.message || 'Nashr holati o‘zgarmadi.');
+    if (mutationBusyId) return;
+    setMutationBusyId(res.id);
+    setMutationError('');
+    try {
+      const result = await updateStudentResult(res.id, { isPublished: !res.isPublished });
+      if (!result?.success) setMutationError(result?.message || 'Nashr holati o‘zgarmadi.');
+    } catch {
+      setMutationError('Server bilan bog‘lanib bo‘lmadi. Nashr holati o‘zgartirilmadi.');
+    } finally {
+      setMutationBusyId(null);
+    }
   };
 
   const badgeColorOptions = [
@@ -141,21 +158,30 @@ export const ResultsManager: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
+                if (mutationBusyId) return;
                 const hidden = (db.studentResults || []).filter((r) => !r.isPublished);
                 if (!hidden.length) return alert('Hammasi allaqachon chiqarilgan.');
                 if (!confirm(`${hidden.length} ta natija saytda chiqariladi. Davom etasizmi?`)) return;
                 setMutationError('');
-                for (const r of hidden) {
-                  const result = await updateStudentResult(r.id, { isPublished: true });
-                  if (!result?.success) {
-                    setMutationError(`${r.studentName}: ${result?.message || 'nashr qilinmadi.'}`);
-                    break;
+                setMutationBusyId('bulk-publish');
+                try {
+                  for (const r of hidden) {
+                    const result = await updateStudentResult(r.id, { isPublished: true });
+                    if (!result?.success) {
+                      setMutationError(`${r.studentName}: ${result?.message || 'nashr qilinmadi.'}`);
+                      break;
+                    }
                   }
+                } catch {
+                  setMutationError('Server bilan bog‘lanib bo‘lmadi. Qolgan natijalar chiqarilmadi.');
+                } finally {
+                  setMutationBusyId(null);
                 }
               }}
+              disabled={mutationBusyId !== null}
               className="ml-2 inline-flex h-8 items-center rounded-full border border-stone-200 px-3 text-[12px] font-semibold text-stone-700 dark:border-stone-700 dark:text-stone-200"
             >
-              Hammasini chiqarish
+              {mutationBusyId === 'bulk-publish' ? 'Chiqarilmoqda…' : 'Hammasini chiqarish'}
             </button>
             <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold">
               {db.studentResults?.length || 0} ta
@@ -464,6 +490,8 @@ export const ResultsManager: React.FC = () => {
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => handleTogglePublish(res)}
+                  disabled={mutationBusyId !== null}
+                  aria-busy={mutationBusyId === res.id}
                   title={res.isPublished ? "Yashirish" : "Chiqarish"}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
                 >
@@ -471,12 +499,15 @@ export const ResultsManager: React.FC = () => {
                 </button>
                 <button
                   onClick={() => handleStartEdit(res)}
+                  disabled={mutationBusyId !== null}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600"
                 >
                   <Edit3 className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => handleDelete(res.id)}
+                  disabled={mutationBusyId !== null}
+                  aria-busy={mutationBusyId === res.id}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />
