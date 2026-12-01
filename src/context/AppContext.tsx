@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from 'react';
 import {
   AppDatabase,
   User,
@@ -46,8 +46,8 @@ interface AppContextType {
   refreshDb: () => Promise<void>;
 
   // Mute & 2-Tier Ban Actions
-  banStudentLevel1: (userId: string, days: number, reason: string) => Promise<void>;
-  unbanStudent: (userId: string) => Promise<void>;
+  banStudentLevel1: (userId: string, days: number, reason: string) => Promise<any>;
+  unbanStudent: (userId: string) => Promise<any>;
 
   // Unified Auth Actions
   unifiedLogin: (loginInput: string, password?: string) => Promise<{ success: boolean; message?: string; role?: 'student' | 'owner' }>;
@@ -322,22 +322,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try { localStorage.setItem('edulevel_db_cache', JSON.stringify({ kind: 'public-db-v1', data: db })); } catch {}
   }, [db, dbReady, currentUser, isOwnerAuth, publicSessionConfirmed]);
 
-  const refreshDb = useCallback(async () => {
-    try {
-      const data = await api.fetchAllDb();
-      if (data && data.courses) {
-        setDb((prev) => ({ ...prev, ...data }));
-        setDbReady(true);
-        setDbError(null);
-        setCurrentUser((previous) => previous?.role === 'student'
-          ? data.users.find((user) => user.id === previous.id) || previous
-          : previous);
-      }
-    } catch (e) {
-      setDbError((e as Error)?.message || 'Server bilan aloqa yo‘q');
-    } finally {
-      setLoading(false);
+  const refreshGeneration = useRef(0);
+  const refreshRun = useRef<{ generation: number; requested: boolean; promise: Promise<void> } | null>(null);
+  const refreshDb = useCallback((): Promise<void> => {
+    const generation = refreshGeneration.current;
+    const existing = refreshRun.current;
+    if (existing?.generation === generation) {
+      // A mutation may finish while a poll is in flight. Queue one fresh snapshot instead of
+      // overlapping requests or returning the potentially stale first response.
+      existing.requested = true;
+      return existing.promise;
     }
+
+    const run = { generation, requested: false, promise: Promise.resolve() };
+    run.promise = (async () => {
+      do {
+        run.requested = false;
+        try {
+          const data = await api.fetchAllDb();
+          if (refreshGeneration.current !== generation) return;
+          if (data && data.courses) {
+            setDb((prev) => ({ ...prev, ...data }));
+            setDbReady(true);
+            setDbError(null);
+            setCurrentUser((previous) => previous?.role === 'student'
+              ? data.users.find((user) => user.id === previous.id) || previous
+              : previous);
+          }
+        } catch (e) {
+          if (refreshGeneration.current === generation) setDbError((e as Error)?.message || 'Server bilan aloqa yo‘q');
+        } finally {
+          if (refreshGeneration.current === generation) setLoading(false);
+        }
+      } while (run.requested && refreshGeneration.current === generation);
+    })().finally(() => {
+      if (refreshRun.current === run) refreshRun.current = null;
+    });
+    refreshRun.current = run;
+    return run.promise;
   }, [setCurrentUser]);
 
   useEffect(() => {
@@ -390,6 +412,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.unifiedLogin(loginInput, password);
       if (res.success) {
+        refreshGeneration.current += 1;
         if (res.role === 'owner') {
           setIsOwnerAuth(true);
           setActiveSite('site3_owner');
@@ -411,6 +434,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.googleLogin(googleData);
       if (res.success && res.user) {
+        refreshGeneration.current += 1;
         setCurrentUser(res.user);
         setActiveSite('site2_lms');
         void refreshDb();
@@ -426,6 +450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.registerStudent(data);
       if (res.success && res.user) {
+        refreshGeneration.current += 1;
         setCurrentUser(res.user);
         setActiveSite('site2_lms');
         void refreshDb();
@@ -448,6 +473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.alert('Chiqib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.');
       return;
     }
+    refreshGeneration.current += 1;
     setCurrentUser(null);
     setIsOwnerAuth(false);
     setPublicSessionConfirmed(false);

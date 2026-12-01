@@ -72,14 +72,28 @@ export const Site3Owner: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Auto-refresh DB every 4s while in admin panel (preserved)
+  const refreshOwnerRef = React.useRef(refreshDb);
+  React.useEffect(() => { refreshOwnerRef.current = refreshDb; }, [refreshDb]);
+  // One owner-wide poll replaces per-module timers. Hidden tabs and an in-flight snapshot never overlap.
   React.useEffect(() => {
-    refreshDb();
-    const interval = setInterval(() => {
-      refreshDb();
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [refreshDb]);
+    let polling = false;
+    const poll = async () => {
+      if (document.hidden || polling) return;
+      polling = true;
+      try {
+        await refreshOwnerRef.current();
+      } finally {
+        polling = false;
+      }
+    };
+    void poll();
+    const interval = setInterval(poll, 5000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, []);
 
   const pendingDepositsCount = (db.depositTransactions || []).filter((t) => t.status === 'pending').length;
   const nonOwnerUsersCount = (db.users || []).filter((u) => u.role === 'student' || (u as any).role !== 'owner').length;

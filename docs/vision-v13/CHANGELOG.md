@@ -30,6 +30,10 @@
 - Yangilik, VIP sovg‘a va public section boshqaruvi server javobi yo‘q yoki noaniq bo‘lsa endi muvaffaqiyat xabari ko‘rsatmaydi; faqat aniq `success: true` holati snapshotni yangilaydi.
 - EduBek chat thread save endi resolve bo‘lgan xato javobni unhandled Promise rejectionga aylantirmaydi: bitta boshqariladigan retry timer ishlaydi, unmountda tozalanadi va muvaffaqiyatda xato banneri yopiladi. Depozit va Quick Mock publish ham noaniq javobni muvaffaqiyat deb qabul qilmaydi.
 - Student dars “ko‘rib bo‘ldim”, Owner yordam javobi va Telegram sharh moderatsiyasi server tasdig‘isiz keyingi holatga o‘tmaydi. Tugma double-submitdan himoyalangan, xatoda matn saqlanib aniq retry xabari ko‘rsatiladi.
+- Owner student block/ban/unban amallari server tasdig‘ini tekshiradi, bajarilayotgan paytda takroriy bosishni bloklaydi va rad javobida detail kartasini yolg‘on optimistik holatga o‘tkazmaydi.
+- Owner Panel’dagi global, Students va Finance uchta parallel polling timeri bitta 5 soniyalik owner-wide timerga birlashtirildi. Yashirin oynada polling to‘xtaydi, in-flight snapshot ustiga yangi so‘rov boshlanmaydi; bu `db/all` concurrency va ortiqcha RAM/CPU bosimini kamaytiradi.
+- Placement attempt monitori ham yashirin oynada so‘rov yubormaydi, 10 soniyalik poll oldingi request tugamasa skip qiladi va oyna qayta ko‘ringanda darhol yangilanadi.
+- AppContext snapshot refreshlari bir auth avlodida parallel ketmaydi: poll davomida mutation tugasa bitta yangi snapshot navbatga qo‘yiladi. Login/logout avlodi almashganda eski private javob UI’ga qo‘llanmaydi; bu stale state va logoutdan keyingi private snapshot race’ini yopadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

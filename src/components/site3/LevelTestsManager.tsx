@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { field, label } from '../ui/styles';
 
 type Test = {
@@ -277,6 +277,7 @@ const TestDetail: React.FC<{ test: Test; onBack: () => void; onChanged: () => vo
   const [importPreview, setImportPreview] = useState<{ count: number; errors: { line: number; message: string }[]; file: File } | null>(null);
   const [editingQ, setEditingQ] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState('');
+  const attemptsLoading = useRef(false);
 
   const loadDetail = useCallback(async () => {
     try {
@@ -286,10 +287,16 @@ const TestDetail: React.FC<{ test: Test; onBack: () => void; onChanged: () => vo
   }, [test.id]);
 
   const loadAttempts = useCallback(async () => {
+    if (document.hidden || attemptsLoading.current) return;
+    attemptsLoading.current = true;
     try {
       const d = await api<{ attempts: Attempt[] }>(`/api/levels/owner/${encodeURIComponent(test.id)}/attempts${filter ? `?status=${filter}` : ''}`);
       setAttempts(d.attempts || []);
-    } catch (e) { setMsg(e instanceof Error ? e.message : ''); }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : '');
+    } finally {
+      attemptsLoading.current = false;
+    }
   }, [test.id, filter]);
 
   useEffect(() => {
@@ -299,7 +306,13 @@ const TestDetail: React.FC<{ test: Test; onBack: () => void; onChanged: () => vo
   useEffect(() => {
     const firstLoad = window.setTimeout(() => void loadAttempts(), 0);
     const t = window.setInterval(() => void loadAttempts(), 10000);
-    return () => { window.clearTimeout(firstLoad); window.clearInterval(t); };
+    const onVisible = () => { if (!document.hidden) void loadAttempts(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(firstLoad);
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadAttempts]);
 
   const duplicate = async () => {

@@ -123,15 +123,6 @@ export const StudentsManager: React.FC = () => {
     }
   };
 
-  // Auto-poll every 4 seconds so any newly registered student appears instantly
-  React.useEffect(() => {
-    refreshDb();
-    const interval = setInterval(() => {
-      refreshDb();
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [refreshDb]);
-
   const handleManualRefresh = async () => {
     setRefreshing(true);
     await refreshDb();
@@ -213,7 +204,17 @@ export const StudentsManager: React.FC = () => {
   };
 
   const handleToggleBlock = async (id: string) => {
-    await toggleStudentBlock(id);
+    if (saving) return;
+    setSaving(true);
+    setActionError('');
+    try {
+      const result = await toggleStudentBlock(id);
+      if (!result?.success) setActionError(result?.message || 'Blok holati o‘zgarmadi.');
+    } catch {
+      setActionError('Server bilan bog‘lanib bo‘lmadi. Blok holati o‘zgartirilmadi.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const totalCompletedLessons = students.reduce((acc, s) => acc + (s.completedLessons?.length || 0), 0);
@@ -922,9 +923,22 @@ export const StudentsManager: React.FC = () => {
                         variant="outline"
                         size="sm"
                         className="border-red-500/30 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
+                        disabled={saving}
                         onClick={async () => {
-                          await banStudentLevel1(selectedDetailStudent.id, banDaysInput, banReasonInput);
-                          setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 1, isBlocked: true, banReason: banReasonInput });
+                          setSaving(true);
+                          setActionError('');
+                          try {
+                            const result = await banStudentLevel1(selectedDetailStudent.id, banDaysInput, banReasonInput);
+                            if (!result?.success) {
+                              setActionError(result?.message || 'Ban saqlanmadi.');
+                              return;
+                            }
+                            setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 1, isBlocked: true, banReason: banReasonInput });
+                          } catch {
+                            setActionError('Server bilan bog‘lanib bo‘lmadi. Ban holati o‘zgartirilmadi.');
+                          } finally {
+                            setSaving(false);
+                          }
                         }}
                       >
                         1-Ban Berish
@@ -936,9 +950,22 @@ export const StudentsManager: React.FC = () => {
                         <Button
                           variant="glass"
                           size="sm"
+                          disabled={saving}
                           onClick={async () => {
-                            await unbanStudent(selectedDetailStudent.id);
-                            setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 0, isBlocked: false });
+                            setSaving(true);
+                            setActionError('');
+                            try {
+                              const result = await unbanStudent(selectedDetailStudent.id);
+                              if (!result?.success) {
+                                setActionError(result?.message || 'Ban yechilmadi.');
+                                return;
+                              }
+                              setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 0, isBlocked: false });
+                            } catch {
+                              setActionError('Server bilan bog‘lanib bo‘lmadi. Ban holati o‘zgartirilmadi.');
+                            } finally {
+                              setSaving(false);
+                            }
                           }}
                         >
                           Banni Yechish

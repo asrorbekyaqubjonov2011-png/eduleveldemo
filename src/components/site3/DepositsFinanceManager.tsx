@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { downloadCsv } from '../../lib/csvDownload';
 import { api } from '../../services/api';
 import { TelegramSetup } from './TelegramSetup';
@@ -38,29 +38,6 @@ export const DepositsFinanceManager: React.FC<{ botOnly?: boolean }> = ({ botOnl
   const [botError, setBotError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
-
-  const refreshVisibleDeposits = useRef(refreshDb);
-  React.useEffect(() => { refreshVisibleDeposits.current = refreshDb; }, [refreshDb]);
-  // Keep the finance view current without overlapping polls or refreshing a hidden tab.
-  React.useEffect(() => {
-    let polling = false;
-    const poll = async () => {
-      if (document.hidden || polling) return;
-      polling = true;
-      try {
-        await refreshVisibleDeposits.current();
-      } finally {
-        polling = false;
-      }
-    };
-    void poll();
-    const interval = setInterval(poll, 3500);
-    document.addEventListener('visibilitychange', poll);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', poll);
-    };
-  }, []);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
