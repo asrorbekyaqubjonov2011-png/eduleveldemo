@@ -37,6 +37,7 @@
 - Kunlik mukofot, student sharhi, promo tekshiruvi, VIP va Edu Coin xaridi double-submit/network xatolarida busy holatda qolmaydi. Matn/formalar saqlanadi, moliyaviy noaniq javob muvaffaqiyat deb ko‘rsatilmaydi va qayta urinishdan oldin balans/inventarni tekshirish xabari beriladi. FAQ saqlash va test paketi o‘chirish ham xatoda foydalanuvchi draftini yo‘qotmaydi.
 - Owner natijalar boshqaruvida create/update, nashr, ommaviy nashr va o‘chirish amallari parallel bosishni bloklaydi; tarmoq xatosi UI’da tasdiqlanmagan o‘zgarishni muvaffaqiyat deb ko‘rsatmaydi.
 - Owner fikrlar moderatsiyasida saqlash, tasdiqlash, yashirish va o‘chirish server javobi bilan tasdiqlanadi; double-submit bloklanadi va saqlash xatosida tahrir matni modalda qoladi.
+- Test konstruktori create/question/duplicate/delete amallarini bir vaqtda bittadan bajaradi, tarmoq xatosida formani saqlaydi va xabarni modalning o‘zida ko‘rsatadi. Nusxalash yarim yo‘lda to‘xtasa qisman test rollback qilinadi, rollback ham tasdiqlanmagan bo‘lsa Owner’ga ro‘yxatni tekshirish xabari chiqadi.
 - `1106f68` So‘z chegarasidagi TTS animatsiyasi va browser timing, student progress tuzatishi, kutubxona ruxsati va PDF, Mock sessiyasi, Placement eksport skripti, aralash yuklama.
 
 - `9a64002` Kutish navbati va snapshot fingerprint, xavfsiz dependency daraxti, React hydration lint tuzatishlari va EduBek chat playback lifecycle.

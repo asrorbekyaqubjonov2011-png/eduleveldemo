@@ -36,6 +36,7 @@ export const TestsManager: React.FC = () => {
   const [correctIdx, setCorrectIdx] = useState(0);
   const [explanation, setExplanation] = useState('');
   const [mutationError, setMutationError] = useState('');
+  const [mutationBusy, setMutationBusy] = useState<string | null>(null);
 
   // Filter tests by selected track
   const trackTests = db.tests.filter(t => (t.track || 'ielts') === selectedTrack);
@@ -44,55 +45,129 @@ export const TestsManager: React.FC = () => {
 
   const handleCreateTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title) return;
+    if (!title || mutationBusy) return;
 
     setMutationError('');
-    const result = await createTest({
-      title,
-      description: desc,
-      type,
-      durationMinutes: duration,
-      maxScore,
-      requiredVIP: vipTier,
-      published: true,
-      track: selectedTrack
-    });
-    if (!result?.success) {
-      setMutationError(result?.message || 'Test saqlanmadi.');
-      return;
+    setMutationBusy('create-test');
+    try {
+      const result = await createTest({
+        title,
+        description: desc,
+        type,
+        durationMinutes: duration,
+        maxScore,
+        requiredVIP: vipTier,
+        published: true,
+        track: selectedTrack
+      });
+      if (!result?.success) {
+        setMutationError(result?.message || 'Test saqlanmadi.');
+        return;
+      }
+      setShowTestModal(false);
+      setTitle('');
+      setDesc('');
+    } catch {
+      setMutationError('Server bilan bog‘lanib bo‘lmadi. Test formasi saqlandi.');
+    } finally {
+      setMutationBusy(null);
     }
-    setShowTestModal(false);
-    setTitle('');
-    setDesc('');
   };
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTest || !prompt || !optA || !optB) return;
+    if (!activeTest || !prompt || !optA || !optB || mutationBusy) return;
 
     setMutationError('');
-    const result = await createQuestion({
-      testId: activeTest.id,
-      prompt,
-      mathFormula: formula,
-      options: [optA, optB, optC || 'Variant C', optD || 'Variant D'],
-      correctAnswerIndex: correctIdx,
-      explanation,
-      difficulty: 'medium'
-    });
-    if (!result?.success) {
-      setMutationError(result?.message || 'Savol saqlanmadi.');
-      return;
-    }
+    setMutationBusy('create-question');
+    try {
+      const result = await createQuestion({
+        testId: activeTest.id,
+        prompt,
+        mathFormula: formula,
+        options: [optA, optB, optC || 'Variant C', optD || 'Variant D'],
+        correctAnswerIndex: correctIdx,
+        explanation,
+        difficulty: 'medium'
+      });
+      if (!result?.success) {
+        setMutationError(result?.message || 'Savol saqlanmadi.');
+        return;
+      }
 
-    setShowQuestionModal(false);
-    setPrompt('');
-    setFormula('');
-    setOptA('');
-    setOptB('');
-    setOptC('');
-    setOptD('');
-    setExplanation('');
+      setShowQuestionModal(false);
+      setPrompt('');
+      setFormula('');
+      setOptA('');
+      setOptB('');
+      setOptC('');
+      setOptD('');
+      setExplanation('');
+    } catch {
+      setMutationError('Server bilan bog‘lanib bo‘lmadi. Savol formasi saqlandi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const duplicateTest = async (test: Test) => {
+    if (mutationBusy) return;
+    setMutationBusy(test.id);
+    setMutationError('');
+    let createdId = '';
+    try {
+      const qs = db.questions.filter((q) => q.testId === test.id);
+      const copy = await createTest({
+        title: `${test.title} (nusxa)`, description: test.description, type: test.type,
+        durationMinutes: test.durationMinutes, maxScore: test.maxScore, requiredVIP: test.requiredVIP,
+        published: false, passingScore: test.passingScore, category: test.category, track: test.track
+      });
+      createdId = copy?.test?.id || copy?.id || '';
+      if (!copy?.success || !createdId) throw new Error(copy?.message || 'Test nusxasi yaratilmadi.');
+      for (const q of qs) {
+        const saved = await createQuestion({ testId: createdId, prompt: q.prompt, mathFormula: q.mathFormula, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation || '', difficulty: q.difficulty || 'medium', points: q.points });
+        if (!saved?.success) throw new Error(saved?.message || 'Savol nusxalanmadi.');
+      }
+      setSelectedTestId(createdId);
+    } catch (cause) {
+      if (createdId) {
+        const rollback = await deleteTest(createdId).catch(() => null);
+        const suffix = rollback?.success ? ' Qisman yaratilgan test bekor qilindi.' : ' Qisman yaratilgan testni avtomatik o‘chirib bo‘lmadi; ro‘yxatni tekshiring.';
+        setMutationError(`${cause instanceof Error ? cause.message : 'Test nusxalanmadi.'}${suffix}`);
+      } else setMutationError(cause instanceof Error ? cause.message : 'Test nusxalanmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const removeTest = async (test: Test) => {
+    if (mutationBusy || !confirm(`"${test.title}" testini rostdan ham o‘chirasizmi?`)) return;
+    setMutationBusy(test.id);
+    setMutationError('');
+    try {
+      const result = await deleteTest(test.id);
+      if (!result?.success) throw new Error(result?.message || 'Test o‘chirilmadi.');
+      const remaining = trackTests.filter((candidate) => candidate.id !== test.id);
+      setSelectedTestId(remaining[0]?.id || '');
+    } catch (cause) {
+      setMutationError(cause instanceof Error ? cause.message : 'Test o‘chirilmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const removeQuestion = async (question: Question) => {
+    if (mutationBusy || !confirm('Ushbu savolni o‘chirasizmi?')) return;
+    setMutationBusy(question.id);
+    setMutationError('');
+    try {
+      const result = await deleteQuestion(question.id);
+      if (!result?.success) setMutationError(result?.message || 'Savol o‘chirilmadi.');
+    } catch {
+      setMutationError('Server bilan bog‘lanib bo‘lmadi. Savol o‘chirilgani tasdiqlanmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
   };
 
   const tracks = [
@@ -123,7 +198,7 @@ export const TestsManager: React.FC = () => {
           <Button
             variant="ember"
             size="md"
-            onClick={() => setShowTestModal(true)}
+            onClick={() => { setMutationError(''); setShowTestModal(true); }}
             className="shrink-0 self-start sm:self-end"
             iconLeft={<Plus className="h-4 w-4" />}
           >
@@ -192,31 +267,12 @@ export const TestsManager: React.FC = () => {
                   {test.title}
                 </button>
                 <button
-                  onClick={async (e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
-                    // Copy the test and all its questions as a draft, so a variant can be edited without touching the original.
-                    const qs = db.questions.filter((q) => q.testId === test.id);
-                    setMutationError('');
-                    const copy = await createTest({
-                      title: `${test.title} (nusxa)`, description: test.description, type: test.type,
-                      durationMinutes: test.durationMinutes, maxScore: test.maxScore, requiredVIP: test.requiredVIP,
-                      published: false, passingScore: test.passingScore, category: test.category, track: test.track
-                    });
-                    const newId = copy?.test?.id || copy?.id;
-                    if (!newId) {
-                      setMutationError(copy?.message || 'Test nusxasi yaratilmadi.');
-                      return;
-                    }
-                    for (const q of qs) {
-                      const saved = await createQuestion({ testId: newId, prompt: q.prompt, mathFormula: q.mathFormula, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation || '', difficulty: q.difficulty || 'medium', points: q.points });
-                      if (!saved?.success) {
-                        await deleteTest(newId);
-                        setMutationError(`${saved?.message || 'Savol nusxalanmadi.'} Qisman yaratilgan test bekor qilindi.`);
-                        return;
-                      }
-                    }
-                    setSelectedTestId(newId);
+                    void duplicateTest(test);
                   }}
+                  disabled={mutationBusy !== null}
+                  aria-busy={mutationBusy === test.id}
                   title="Nusxalash (qoralama sifatida)"
                   aria-label={`${test.title} testini nusxalash`}
                   className="flex h-6 w-6 items-center justify-center rounded-full text-ink-muted/60 transition-colors hover:bg-ink/5 hover:text-ink dark:text-stone-500"
@@ -224,19 +280,12 @@ export const TestsManager: React.FC = () => {
                   <Copy className="h-3 w-3" />
                 </button>
                 <button
-                  onClick={async (e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
-                    if (confirm(`"${test.title}" testini rostdan ham o‘chirasizmi?`)) {
-                      setMutationError('');
-                      const result = await deleteTest(test.id);
-                      if (!result?.success) {
-                        setMutationError(result?.message || 'Test o‘chirilmadi.');
-                        return;
-                      }
-                      const remaining = trackTests.filter(t => t.id !== test.id);
-                      setSelectedTestId(remaining[0]?.id || '');
-                    }
+                    void removeTest(test);
                   }}
+                  disabled={mutationBusy !== null}
+                  aria-busy={mutationBusy === test.id}
                   title="O‘chirish"
                   className="flex h-6 w-6 items-center justify-center rounded-full text-ink-muted/60 transition-colors hover:bg-red-500/10 hover:text-red-600 dark:text-stone-500"
                 >
@@ -278,30 +327,21 @@ export const TestsManager: React.FC = () => {
                 <Button
                   variant="ember"
                   size="sm"
-                  onClick={() => setShowQuestionModal(true)}
+                  disabled={mutationBusy !== null}
+                  onClick={() => { setMutationError(''); setShowQuestionModal(true); }}
                   iconLeft={<Plus className="h-3.5 w-3.5" />}
                 >
                   Savol Qo‘shish
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setShowImport(true)}>
+                <Button variant="outline" size="sm" disabled={mutationBusy !== null} onClick={() => setShowImport(true)}>
                   CSV dan yuklash
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   className="border-red-500/25 px-3 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
-                  onClick={async () => {
-                    if (confirm('Ushbu test va uning savollarini rostdan ham o‘chirasizmi?')) {
-                      setMutationError('');
-                      const result = await deleteTest(activeTest.id);
-                      if (!result?.success) {
-                        setMutationError(result?.message || 'Test o‘chirilmadi.');
-                        return;
-                      }
-                      const remaining = trackTests.filter(t => t.id !== activeTest.id);
-                      setSelectedTestId(remaining[0]?.id || '');
-                    }
-                  }}
+                  disabled={mutationBusy !== null}
+                  onClick={() => void removeTest(activeTest)}
                   title="Testni o‘chirish"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -346,13 +386,9 @@ export const TestsManager: React.FC = () => {
                           Savol
                         </span>
                         <button
-                          onClick={async () => {
-                            if (confirm('Ushbu savolni o‘chirasizmi?')) {
-                              setMutationError('');
-                              const result = await deleteQuestion(q.id);
-                              if (!result?.success) setMutationError(result?.message || 'Savol o‘chirilmadi.');
-                            }
-                          }}
+                          onClick={() => void removeQuestion(q)}
+                          disabled={mutationBusy !== null}
+                          aria-busy={mutationBusy === q.id}
                           className="flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-red-500/[0.08] hover:text-red-600 dark:text-stone-500"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -452,6 +488,7 @@ export const TestsManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowTestModal(false)}
+                disabled={mutationBusy !== null}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -459,6 +496,7 @@ export const TestsManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateTest} className="space-y-4">
+              {mutationError ? <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">{mutationError}</p> : null}
               <div>
                 <label className={label}>Test Nomi *</label>
                 <input
@@ -533,8 +571,8 @@ export const TestsManager: React.FC = () => {
                 </div>
               </div>
 
-              <Button variant="ember" size="md" type="submit" className="mt-1 w-full">
-                Testni Saqlash
+              <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
+                {mutationBusy === 'create-test' ? 'Saqlanmoqda…' : 'Testni Saqlash'}
               </Button>
             </form>
           </div>
@@ -556,6 +594,7 @@ export const TestsManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowQuestionModal(false)}
+                disabled={mutationBusy !== null}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -563,6 +602,7 @@ export const TestsManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateQuestion} className="space-y-4">
+              {mutationError ? <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">{mutationError}</p> : null}
               <div>
                 <label className={label}>Savol Matni *</label>
                 <textarea
@@ -635,8 +675,8 @@ export const TestsManager: React.FC = () => {
                 />
               </div>
 
-              <Button variant="ember" size="md" type="submit" className="mt-1 w-full">
-                Savolni Saqlash
+              <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
+                {mutationBusy === 'create-question' ? 'Saqlanmoqda…' : 'Savolni Saqlash'}
               </Button>
             </form>
           </div>
