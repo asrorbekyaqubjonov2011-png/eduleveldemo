@@ -86,7 +86,11 @@ export const ExercisesManager: React.FC = () => {
       }
       setDraft({ ...res.exercise });
       setMessage({ tone: 'ok', text: status === 'published' ? 'Mashq nashr qilindi. O‘quvchilarga ko‘rinadi.' : 'Qoralama saqlandi.' });
-      await refreshDb();
+      try {
+        await refreshDb();
+      } catch {
+        setMessage({ tone: 'error', text: 'Mashq saqlandi, lekin ro‘yxatni yangilab bo‘lmadi. Sahifani yangilang.' });
+      }
     } catch {
       setMessage({ tone: 'error', text: 'Server bilan bog‘lanib bo‘lmadi.' });
     } finally {
@@ -95,14 +99,26 @@ export const ExercisesManager: React.FC = () => {
   };
 
   const remove = async (e: Exercise) => {
-    if (!window.confirm(`“${e.title}” mashqini o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.`)) return;
-    const res = await api.deleteExercise(e.id);
-    if (!res.success) {
-      setMessage({ tone: 'error', text: res.message || 'O‘chirib bo‘lmadi.' });
-      return;
+    if (busy || !window.confirm(`“${e.title}” mashqini o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.`)) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api.deleteExercise(e.id);
+      if (!res.success) {
+        setMessage({ tone: 'error', text: res.message || 'O‘chirib bo‘lmadi.' });
+        return;
+      }
+      if (draft?.id === e.id) setDraft(null);
+      try {
+        await refreshDb();
+      } catch {
+        setMessage({ tone: 'error', text: 'Mashq o‘chirildi, lekin ro‘yxatni yangilab bo‘lmadi. Sahifani yangilang.' });
+      }
+    } catch {
+      setMessage({ tone: 'error', text: 'Server bilan bog‘lanib bo‘lmadi. Mashq o‘chirilgani tasdiqlanmadi.' });
+    } finally {
+      setBusy(false);
     }
-    if (draft?.id === e.id) setDraft(null);
-    await refreshDb();
   };
 
   const generate = async () => {
@@ -178,7 +194,7 @@ export const ExercisesManager: React.FC = () => {
                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${e.status === 'published' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-ink/[0.06] text-ink-muted dark:bg-white/10 dark:text-stone-300'}`}>
                   {e.status === 'published' ? 'Nashr' : 'Qoralama'}
                 </span>
-                <button onClick={() => remove(e)} aria-label={`${e.title} mashqini o‘chirish`} className="rounded-full p-2 text-ink-muted hover:bg-rose-500/10 hover:text-rose-700 dark:text-stone-400">
+                <button onClick={() => remove(e)} disabled={busy} aria-label={`${e.title} mashqini o‘chirish`} className="rounded-full p-2 text-ink-muted hover:bg-rose-500/10 hover:text-rose-700 disabled:opacity-40 dark:text-stone-400">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
