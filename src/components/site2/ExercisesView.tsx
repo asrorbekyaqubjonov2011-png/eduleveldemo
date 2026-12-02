@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Languages, Loader2, Mic, PenTool, Puzzle, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import type { Exercise, ExerciseAttempt, ExerciseLevel, ExerciseQuestion, ExerciseSkill } from '../../types';
+import { exerciseDraftKey, parseExerciseDraft, serializeExerciseDraft } from '../../lib/exerciseDraft';
 
 const SKILLS: Array<{ id: ExerciseSkill; label: string; hint: string; icon: React.ElementType }> = [
   { id: 'reading', label: 'Reading', hint: 'Matnni o‘qing va savollarga javob bering', icon: BookOpen },
@@ -44,6 +45,7 @@ export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ init
     return (
       <ExercisePlayer
         exercise={open}
+        draftOwnerId={currentUser?.id || 'guest'}
         attempts={(db.exerciseAttempts || []).filter((a) => a.exerciseId === open.id)}
         onBack={() => setOpenId(null)}
         onSubmitted={refreshDb}
@@ -148,15 +150,53 @@ export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ init
 
 const ExercisePlayer: React.FC<{
   exercise: Exercise;
+  draftOwnerId: string;
   attempts: ExerciseAttempt[];
   onBack: () => void;
   onSubmitted: () => Promise<void> | void;
-}> = ({ exercise, attempts, onBack, onSubmitted }) => {
+}> = ({ exercise, draftOwnerId, attempts, onBack, onSubmitted }) => {
   const [answers, setAnswers] = useState<Record<string, string | number>>({});
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<'idle' | 'restored' | 'saving' | 'saved' | 'unavailable' | 'submitted'>('idle');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ attempt: ExerciseAttempt; results: any[] } | null>(null);
   const [aiState, setAiState] = useState<Record<string, { busy: boolean; text?: string; error?: string }>>({});
+  const storageKey = useMemo(() => exerciseDraftKey(draftOwnerId, exercise.id), [draftOwnerId, exercise.id]);
+
+  useEffect(() => {
+    let restored: Record<string, string | number> = {};
+    let status: typeof draftStatus = 'idle';
+    try {
+      restored = parseExerciseDraft(window.localStorage.getItem(storageKey), exercise.questions);
+      if (Object.keys(restored).length) status = 'restored';
+    } catch {
+      status = 'unavailable';
+    }
+    const timer = window.setTimeout(() => {
+      if (Object.keys(restored).length) setAnswers(restored);
+      setDraftStatus(status);
+      setDraftReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [exercise.questions, storageKey]);
+
+  useEffect(() => {
+    if (!draftReady || result || Object.keys(answers).length === 0) return;
+    const statusTimer = window.setTimeout(() => setDraftStatus('saving'), 0);
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(storageKey, serializeExerciseDraft(answers));
+        setDraftStatus('saved');
+      } catch {
+        setDraftStatus('unavailable');
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(statusTimer);
+      window.clearTimeout(timer);
+    };
+  }, [answers, draftReady, result, storageKey]);
 
   const unanswered = exercise.questions.filter((q) => answers[q.id] === undefined || answers[q.id] === '').length;
 
@@ -174,6 +214,12 @@ const ExercisePlayer: React.FC<{
         return;
       }
       setResult({ attempt: res.attempt, results: res.results });
+      try {
+        window.localStorage.removeItem(storageKey);
+        setDraftStatus('submitted');
+      } catch {
+        setDraftStatus('unavailable');
+      }
       await onSubmitted();
     } catch {
       setError('Server bilan bog‘lanib bo‘lmadi.');
@@ -235,6 +281,14 @@ const ExercisePlayer: React.FC<{
         </span>
         <h1 className="text-2xl font-extrabold text-ink dark:text-white">{exercise.title}</h1>
         {exercise.instructions ? <p className="text-[14px] text-ink-muted dark:text-stone-400">{exercise.instructions}</p> : null}
+        <p aria-live="polite" className="text-[11.5px] text-ink-muted dark:text-stone-500">
+          {draftStatus === 'restored' ? 'Oldingi javoblaringiz tiklandi.' :
+            draftStatus === 'saving' ? 'Javoblar saqlanmoqda…' :
+            draftStatus === 'saved' ? 'Javoblar ushbu qurilmada avtomatik saqlandi.' :
+            draftStatus === 'unavailable' ? 'Brauzer xotirasi yopiq: javoblar faqat shu sahifa ochiq turganda saqlanadi.' :
+            draftStatus === 'submitted' ? 'Javoblar topshirildi, vaqtinchalik nusxa tozalandi.' :
+            'Javoblar yozganingiz sari avtomatik saqlanadi.'}
+        </p>
       </header>
 
       {exercise.audioUrl ? (
