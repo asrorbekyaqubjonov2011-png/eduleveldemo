@@ -52,6 +52,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
   const [note, setNote] = useState('');
   const [showVoice, setShowVoice] = useState(false);
   const recRef = useRef<any>(null);
+  const resumeTimerRef = useRef<number | null>(null);
   const activeRef = useRef(false);
   const langRef = useRef('en-US');
   const phaseRef = useRef<Phase>('idle');
@@ -82,6 +83,12 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
     }
   }, []);
 
+  const clearResumeTimer = useCallback(() => {
+    if (resumeTimerRef.current === null) return;
+    window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = null;
+  }, []);
+
 
   // Latest props and queue, read through refs so a turn that started earlier still uses the current ones.
   const turnPropRef = useRef(turn);
@@ -101,6 +108,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
 
   const listen = useCallback(function startListening() {
     if (!SR || !activeRef.current) return;
+    clearResumeTimer();
     stopBargeWatch();
     stopListening();
     let rec: any;
@@ -195,7 +203,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
       setActive(false);
       go('idle');
     }
-  }, [SR, stopListening, stopBargeWatch]);
+  }, [SR, clearResumeTimer, stopListening, stopBargeWatch]);
 
   /**
    * Barge-in: while Edubek speaks, the microphone level is watched. A clear voice for BARGE_MS stops the
@@ -259,6 +267,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
   };
 
   const converse = async (said: string) => {
+    clearResumeTimer();
     const id = ++turnIdRef.current;
     requestRef.current?.abort();
     const request = new AbortController();
@@ -302,7 +311,13 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
         stopBargeWatch();
         silences.current = 0;
         // No sentence at all (no voice): the reply stays on screen and the microphone opens after a short read.
-        if (pushed === 0) setTimeout(() => activeRef.current && turnIdRef.current === id && listen(), 1800);
+        if (pushed === 0) {
+          clearResumeTimer();
+          resumeTimerRef.current = window.setTimeout(() => {
+            resumeTimerRef.current = null;
+            if (activeRef.current && turnIdRef.current === id) listen();
+          }, 1800);
+        }
         else listen();
       }
     );
@@ -354,6 +369,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
       return;
     }
     setNote('');
+    clearResumeTimer();
     activeRef.current = true;
     setActive(true);
     silences.current = 0;
@@ -368,6 +384,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
     setActive(false);
     turnIdRef.current += 1;
     requestRef.current?.abort();
+    clearResumeTimer();
     setAudioPlaying(false);
     queueRef.current?.cancel();
     stopBargeWatch();
@@ -389,6 +406,7 @@ export const EdubekTalk: React.FC<Props> = ({ turn, onClose, opening, modeTitle,
       activeRef.current = false;
       turnIdRef.current += 1;
       requestRef.current?.abort();
+      clearResumeTimer();
       queueRef.current?.cancel();
       stopBargeWatch();
       stopListening();

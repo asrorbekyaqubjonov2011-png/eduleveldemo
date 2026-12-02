@@ -151,14 +151,14 @@ export const EdubekAvatar: React.FC<{ mood?: EdubekMood; size?: number; typing?:
     const updateVisibility = () => {
       element.dataset.documentHidden = String(document.hidden);
     };
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       element.dataset.offscreen = String(!entry.isIntersecting);
     });
-    observer.observe(element);
+    observer?.observe(element);
     updateVisibility();
     document.addEventListener('visibilitychange', updateVisibility);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       document.removeEventListener('visibilitychange', updateVisibility);
       cancelAnimationFrame(pointerFrame.current);
     };

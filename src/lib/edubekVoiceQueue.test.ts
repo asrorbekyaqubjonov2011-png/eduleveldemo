@@ -85,3 +85,20 @@ test('createSpeechQueue: with nothing pushed, end() drains at once', () => {
   q.end();
   assert.equal(drained, 1);
 });
+
+test('createSpeechQueue: repeated end only drains the generation once', async () => {
+  let finish: (() => void) | undefined;
+  let drained = 0;
+  const q = createSpeechQueue(
+    () => new Promise<void>((resolve) => { finish = resolve; }),
+    () => (drained += 1)
+  );
+  q.push('one');
+  q.end();
+  q.end();
+  await tick();
+  finish?.();
+  await tick();
+  q.end();
+  assert.equal(drained, 1);
+});

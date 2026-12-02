@@ -13,7 +13,7 @@
 | 09 | AI tezligi | BLOCKED | Gemini model katalogiga qisqa cold discovery budjeti | Tasdiqlangan bepul hisoblar va jonli TTFT p50/p95 |
 | 10 | 8 AI provider benchmark | BLOCKED | Sakkiz adapter sintetik kontrakt sinovidan o‘tdi | Hisob va model bo‘yicha bepul limit dalili |
 | 11 | Free-only mode | IMPLEMENTED | Gemini katalogi va Jev OpenRouter fail-closed | Hisob eligibility va barcha entry point auditi |
-| 12 | Ovozli suhbat | IMPLEMENTED | Bekor qilish, barge-in, bosqichli timing, mikrofon cleanup, STT network va ishga tushish xatolaridan tiklanish Chromium fixture sinovi | Qurilma mikrofon va real TTS bilan sinov |
+| 12 | Ovozli suhbat | IMPLEMENTED | Bekor qilish, barge-in, bosqichli timing, mikrofon cleanup, STT network va ishga tushish xatolaridan tiklanish Chromium fixture sinovi; delayed auto-listen stop/yopish/unmountda bekor qilinadi | Qurilma mikrofon va real TTS bilan sinov |
 | 13 | IELTS | INVENTORIED | IELTS Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | Jonli Writing/Speaking bahosi hamda audio ijrosi |
 | 14 | CEFR | INVENTORIED | CEFR Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | A1–B2 haqiqiy kontent, audio va natijalar |
 | 15 | General English | IMPLEMENTED | Reading, Listening, Grammar, Tarjima, Mock va lug‘at kartochkalari: track ruxsati, transkript himoyasi, 7 kunlik student-scope autosave/resume, server grading, 6-skill progress va spaced review; exact tarjima baholanadi, ochiq tarjimaga soxta ball berilmaydi | Haqiqiy audio/kontent va jonli AI bahosi bilan yakuniy ssenariylar |
