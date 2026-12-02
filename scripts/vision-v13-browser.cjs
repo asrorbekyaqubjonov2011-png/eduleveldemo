@@ -496,6 +496,28 @@ async function navigation(browser) {
     await shot(ownerPage, 'v13-finance-adjusted-balance-390');
     await ownerPage.setViewportSize({ width: 1440, height: 900 });
     console.log('PASS Owner stale balance is reported, refreshed, and retried successfully from mobile');
+    const ownerSnapshot = await (await context.request.get(new URL('/api/db/all', base).href)).json();
+    const originalEdubekSettings = ownerSnapshot.data.features?.edubekSettings || {};
+    await filter.fill('Sozlamalar');
+    await ownerPage.getByRole('button', { name: 'Sozlamalar', exact: true }).click();
+    const edubekCard = ownerPage.getByRole('heading', { name: 'Edubek sozlamalari', exact: true }).locator('..');
+    const greeting = edubekCard.getByLabel('Salom matni');
+    const fixtureGreeting = 'Salom, fixture sozlamasi';
+    await greeting.fill(fixtureGreeting);
+    await ownerPage.route('**/api/owner/features', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture settings outage' }),
+    }), { times: 1 });
+    const saveEdubek = edubekCard.getByRole('button', { name: 'Saqlash', exact: true });
+    await saveEdubek.click();
+    await edubekCard.getByRole('alert').filter({ hasText: 'Fixture settings outage' }).waitFor();
+    assert.equal(await greeting.inputValue(), fixtureGreeting);
+    await saveEdubek.click();
+    await edubekCard.getByRole('status').filter({ hasText: 'Saqlandi' }).waitFor();
+    const restoredSettings = await context.request.post(new URL('/api/owner/features', base).href, { data: { edubekSettings: originalEdubekSettings } });
+    assert.equal(restoredSettings.status(), 200);
+    console.log('PASS Owner EduBek settings reject false success and remain retryable');
     const logOut = ownerPage.locator('aside').getByRole('button', { name: 'Chiqish', exact: true });
     await ownerPage.route('**/api/auth/logout', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false}' }), { times: 1 });
     const failedLogout = ownerPage.waitForEvent('dialog');
