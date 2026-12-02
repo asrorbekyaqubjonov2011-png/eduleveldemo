@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Film, RotateCcw, AlertTriangle } from 'lucide-react';
 import { isPlaceholderVideo, toEmbedUrl } from '../../lib/video';
 import { api } from '../../services/api';
@@ -32,16 +32,25 @@ function loadYouTubeApi(): Promise<any> {
   if (!ytApiPromise) {
     ytApiPromise = new Promise((resolve, reject) => {
       const prev = w.onYouTubeIframeAPIReady;
+      let timer: number | undefined;
       w.onYouTubeIframeAPIReady = () => {
+        if (timer !== undefined) window.clearTimeout(timer);
         prev?.();
         resolve(w.YT);
       };
       const s = document.createElement('script');
       s.src = 'https://www.youtube.com/iframe_api';
       s.async = true;
-      s.onerror = () => reject(new Error('YouTube API yuklanmadi'));
+      s.onerror = () => {
+        if (timer !== undefined) window.clearTimeout(timer);
+        ytApiPromise = null;
+        reject(new Error('YouTube API yuklanmadi'));
+      };
       document.head.appendChild(s);
-      setTimeout(() => reject(new Error('YouTube API kechikdi')), 12000);
+      timer = window.setTimeout(() => {
+        ytApiPromise = null;
+        reject(new Error('YouTube API kechikdi'));
+      }, 12000);
     });
   }
   return ytApiPromise;
@@ -73,17 +82,29 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({
   const playing = !!url && playingUrl === url;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ytHost = useRef<HTMLDivElement | null>(null);
+  const onEndedRef = useRef(onEnded);
   const lastSaved = useRef(0);
   const ytId = url ? (url.match(YT_RE) || [])[1] : undefined;
   const direct = !!url && isDirectFile(url);
 
-  const save = (position: number, duration: number, force = false) => {
+  useEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
+
+  const save = useCallback((position: number, duration: number, force = false) => {
     if (!lessonId || !Number.isFinite(position)) return;
     const now = Date.now();
     if (!force && now - lastSaved.current < 5000) return;
     lastSaved.current = now;
     api.saveLessonProgress(lessonId, Math.floor(position), Math.floor(duration || 0)).catch(() => {});
-  };
+  }, [lessonId]);
+
+  // Native media elements do not consistently fire `pause` when React removes them.
+  // Persist the last known position explicitly when the lesson/player unmounts.
+  useEffect(() => () => {
+    const video = videoRef.current;
+    if (video) save(video.currentTime, video.duration, true);
+  }, [save]);
 
   // YouTube IFrame API player
   useEffect(() => {
@@ -106,7 +127,7 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({
                 if (poll) clearInterval(poll);
                 poll = null;
                 save(player.getCurrentTime?.() || 0, player.getDuration?.() || 0, true);
-                if (e.data === YT.PlayerState.ENDED) onEnded?.();
+                if (e.data === YT.PlayerState.ENDED) onEndedRef.current?.();
               }
             },
             onError: () => setFailed(true)
@@ -122,8 +143,7 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({
         player?.destroy?.();
       } catch {}
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, ytId, ytFallback]);
+  }, [playing, resumeFrom, save, ytFallback, ytId]);
 
   // Bunny Stream: the server signs a short-lived embed URL for this student. It is renewed before it expires.
   const bunny = !!bunnyVideoId && !!lessonId;

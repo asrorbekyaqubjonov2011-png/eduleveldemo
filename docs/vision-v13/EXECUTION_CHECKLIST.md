@@ -20,7 +20,7 @@
 | 16 | Placement Test | LOCAL_VERIFIED | 44 lokal API, 17 brauzer, XLSX/DOCX, autosave retry va oxirgi urinish expiry | Production smoke release bilan bog‘liq |
 | 17 | Mock Test | IMPLEMENTED | Draft, sessiya, grading, general track ruxsati, mehmon identifikatori, tartibli autosave va Chromium mobil brauzer sinovi | Expiry va barcha ochiq/cheklangan testlar |
 | 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash, serverda kontentni cheklash, xavfsiz URL/strukturaviy validatsiya va minimal legacy payload CI kontrakti | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |
-| 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi | Haqiqiy YouTube va video playback |
+| 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi; native progress pause/timeupdate bilan birga unmountda ham saqlanadi, YouTube API timeout retryable | Haqiqiy YouTube/Bunny video, subtitle va resume playback |
 | 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori, stale update; Owner tarif narxi/ID validatsiyasi, mobil create/reject sinovi | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
 | 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish; boshqa o‘quvchi proyeksiyasi reyting maydonlari bilan cheklangan | Google OAuth, Telegram account link va barcha profil amallari |
 | 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi va Site Builder; student stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija formalari server reject holatini saqlaydi | Qolgan boshqaruv amallari va real integratsiyalar |

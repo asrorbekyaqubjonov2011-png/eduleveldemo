@@ -994,7 +994,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       {/* Quick launch arena                                                */}
       {/* ---------------------------------------------------------------- */}
       <Reveal>
-        <div>
+        <div data-testid="student-quick-launch">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <div className={MICRO}>Tezkor O‘tish</div>

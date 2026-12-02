@@ -713,9 +713,10 @@ async function dailyWordSave(browser) {
     assert.equal(registered.status(), 200);
     const page = await context.newPage();
     await page.goto(new URL('/#/student', base).href, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /3-Level Lug‘at/ }).waitFor();
-    assert.equal(await page.getByRole('button', { name: /Mock imtihon/ }).count(), 1);
-    assert.equal(await page.getByRole('button', { name: /Darajani aniqlash/ }).count(), 1);
+    const quickLaunch = page.getByTestId('student-quick-launch');
+    await quickLaunch.getByRole('button', { name: /3-Level Lug‘at/ }).waitFor();
+    assert.equal(await quickLaunch.getByRole('button', { name: /Mock imtihon/ }).count(), 1);
+    assert.equal(await quickLaunch.getByRole('button', { name: /Darajani aniqlash/ }).count(), 1);
     await page.route('**/api/flashcards', (route) => route.fulfill({
       status: 503,
       contentType: 'application/json',
@@ -728,7 +729,17 @@ async function dailyWordSave(browser) {
     await shot(page, 'v13-daily-word-save-error-390');
     await save.click();
     await page.getByRole('button', { name: 'Saqlandi ✓', exact: true }).waitFor();
-    console.log('PASS daily word waits for server confirmation and quick launch exposes six modules');
+    await quickLaunch.getByRole('button', { name: /3-Level Lug‘at/ }).click();
+    await page.getByText('3-Darajali Aqlli Tarjimon & Flashcards', { exact: true }).waitFor();
+    await page.route('**/api/ai/translate-3level', (route) => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture translation outage' }),
+    }), { times: 1 });
+    await page.getByRole('button', { name: '3 Darajaga O‘girish', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: 'Fixture translation outage' }).waitFor();
+    await shot(page, 'v13-translation-error-390');
+    console.log('PASS daily word waits for server confirmation, translation errors stay retryable and quick launch exposes six modules');
   } finally {
     await context.close();
   }

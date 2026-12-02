@@ -35,6 +35,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const [translationResult, setTranslationResult] = useState<VocabTranslationItem | null>(
     db.vocabTranslations?.[0] || null
   );
+  const [translationError, setTranslationError] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [savingLevel, setSavingLevel] = useState<'b1' | 'b2' | 'c1' | null>(null);
   const [saveError, setSaveError] = useState('');
@@ -57,28 +58,49 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     if (!current || cardBusy) return;
     setCardBusy(true);
     setCardError('');
-    const res = await api.reviewFlashcard(current.id, grade);
-    setCardBusy(false);
-    if (!res.success) return setCardError(res.message || 'Saqlanmadi');
-    setIsFlipped(false);
-    await refreshDb();
-    setCardIdx(0);
+    try {
+      const res = await api.reviewFlashcard(current.id, grade);
+      if (!res.success) return setCardError(res.message || 'Saqlanmadi');
+      setIsFlipped(false);
+      await refreshDb();
+      setCardIdx(0);
+    } catch {
+      setCardError('Takrorlash natijasi saqlanmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const removeCard = async () => {
-    if (!current || !window.confirm(`"${current.englishWord}" kartasini o‘chirasizmi?`)) return;
-    const res = await api.deleteFlashcard(current.id);
-    if (!res.success) return setCardError(res.message || 'O‘chirilmadi');
-    setIsFlipped(false);
-    setCardIdx(0);
-    await refreshDb();
+    if (!current || cardBusy || !window.confirm(`"${current.englishWord}" kartasini o‘chirasizmi?`)) return;
+    setCardBusy(true);
+    setCardError('');
+    try {
+      const res = await api.deleteFlashcard(current.id);
+      if (!res.success) return setCardError(res.message || 'O‘chirilmadi');
+      setIsFlipped(false);
+      setCardIdx(0);
+      await refreshDb();
+    } catch {
+      setCardError('Kartochka o‘chirilmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const saveEdit = async () => {
-    if (!editCard) return;
+    if (!editCard || cardBusy) return;
     const { id, ...fields } = editCard;
-    const res = await api.updateFlashcard(id, fields);
-    if (!res.success) return setCardError(res.message || 'Saqlanmadi');
-    setEditCard(null);
-    await refreshDb();
+    setCardBusy(true);
+    setCardError('');
+    try {
+      const res = await api.updateFlashcard(id, fields);
+      if (!res.success) return setCardError(res.message || 'Saqlanmadi');
+      setEditCard(null);
+      await refreshDb();
+    } catch {
+      setCardError('O‘zgarishlar saqlanmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const dueLabel = (iso?: string) => {
     if (!iso) return '';
@@ -154,13 +176,19 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
     setLoading(true);
+    setTranslationError('');
     try {
       const res = await translate3Level(query.trim());
       if (res.success && res.translation) {
         setTranslationResult(res.translation);
+      } else {
+        setTranslationError(res.message || 'Tarjima olinmadi. Qayta urinib ko‘ring.');
       }
-    } catch {}
-    setLoading(false);
+    } catch {
+      setTranslationError('Tarjima xizmati bilan bog‘lanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const speakText = (text: string) => {
@@ -332,6 +360,12 @@ export const SmartTranslatorFlashcards: React.FC = () => {
               {loading ? 'Tarjima qilinmoqda...' : '3 Darajaga O‘girish'}
             </button>
           </form>
+
+          {translationError ? (
+            <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {translationError}
+            </div>
+          ) : null}
 
           {savedSuccess && (
             <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 rounded-2xl text-xs font-bold flex items-center gap-2">
@@ -616,7 +650,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
                   >
                     Tahrirlash
                   </button>
-                  <button type="button" onClick={removeCard} className="rounded-full px-3 py-1.5 font-semibold text-red-600 hover:bg-red-500/10 cursor-pointer">
+                  <button type="button" onClick={removeCard} disabled={cardBusy} className="rounded-full px-3 py-1.5 font-semibold text-red-600 hover:bg-red-500/10 cursor-pointer disabled:cursor-wait disabled:opacity-50">
                     O‘chirish
                   </button>
                 </span>
@@ -638,8 +672,8 @@ export const SmartTranslatorFlashcards: React.FC = () => {
                     <button type="button" onClick={() => setEditCard(null)} className="rounded-full px-4 py-2 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
                       Bekor qilish
                     </button>
-                    <button type="button" onClick={saveEdit} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white dark:bg-white dark:text-stone-900 cursor-pointer">
-                      Saqlash
+                    <button type="button" onClick={saveEdit} disabled={cardBusy} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white dark:bg-white dark:text-stone-900 cursor-pointer disabled:cursor-wait disabled:opacity-50">
+                      {cardBusy ? 'Saqlanmoqda…' : 'Saqlash'}
                     </button>
                   </div>
                 </div>
