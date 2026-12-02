@@ -1,6 +1,6 @@
 # Joriy checkpoint — V13 davom etmoqda
 
-- Owner Test paketlari server validatsiyasi fail-closed qilindi: noto‘g‘ri javob indeksi endi `0` ga aylantirilmaydi, takror/bo‘sh variant saqlanmaydi. Izolyatsiyalangan Owner Forms suite create, ruxsat, student answer-key projection, delete va katalog restore oqimini qamraydi.
+- Owner Test paketlari server validatsiyasi fail-closed qilindi: noto‘g‘ri javob indeksi endi `0` ga aylantirilmaydi, takror/bo‘sh variant saqlanmaydi. Student submission retry idempotent, bo‘sh paket esa xavfsiz disabled holatda. Izolyatsiyalangan Owner Forms suite create, ruxsat, student answer-key projection, submit/retry, delete va katalog restore oqimini qamraydi.
 - Owner Global analitika boshqaruvlari endi dekorativ emas: vaqt oralig‘i va track grafikni qayta hisoblaydi, invalid/future yozuvlar chiqariladi, faol o‘quvchi kuniga bir marta sanaladi. 3 unit regression va Chromium owner ssenariysi qo‘shildi.
 - Branch: `vision-v12-reliability`; PR #1; so‘nggi ikki-workflow CI tasdiqlangan push: `ad11abaf0522848ab19ffb6dd265bddcbab7a523`. `main` ga merge qilinmadi.
 - Shu bosqichda Owner student balans concurrency/identity tekshiruvi, sakkiz provayderli AI konsoli, kutubxona/VIP/do‘kon server validatsiyasi, server-tasdiqli Owner formalar va self-host font/statik rasm optimizatsiyasi qo‘shildi. CI topgan minimal kitob payload regressiyasi backward-compatible defaultlar bilan tuzatildi.

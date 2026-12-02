@@ -166,7 +166,7 @@ check('livestream can be stopped safely', (await call(O, 'POST', '/api/owner/liv
 // Thematic pack answer keys must be validated before save and hidden from students before grading.
 const packId = `fixture-pack-${Date.now()}`;
 const packsBefore = (await call(O, 'GET', '/api/db/all')).b.data.thematicQuizPacks || [];
-const packBase = { id: packId, title: 'Fixture grammar pack', category: 'grammar', level: 'B1', description: 'Disposable owner fixture', rewardXp: 5, rewardPoints: 3, icon: '🧩' };
+const packBase = { id: packId, title: 'Fixture grammar pack', category: 'grammar', level: 'B1', description: 'Disposable owner fixture', rewardXp: 0, rewardPoints: 0, icon: '🧩' };
 check('thematic editor rejects object title', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, title: { injected: true }, questions: [] } })).s === 400);
 check('thematic editor rejects duplicate options', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [{ id: 'fixture-q', prompt: 'Choose', options: ['Same', 'same'], correctAnswerIndex: 0 }] } })).s === 400);
 check('thematic editor rejects invalid answer index', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [{ id: 'fixture-q', prompt: 'Choose', options: ['A', 'B'], correctAnswerIndex: 2 }] } })).s === 400);
@@ -175,6 +175,13 @@ const createdPack = await call(O, 'POST', '/api/owner/thematic-packs', { pack: {
 check('owner creates validated thematic pack', createdPack.s === 200 && createdPack.b.pack?.questions?.[0]?.correctAnswerIndex === 1);
 const studentPack = ((await call(S, 'GET', '/api/db/all')).b.data.thematicQuizPacks || []).find((pack) => pack.id === packId);
 check('student thematic snapshot hides answer key', studentPack && !('correctAnswerIndex' in studentPack.questions[0]) && !('explanation' in studentPack.questions[0]));
+const submissionId = `fixture-${Date.now()}`;
+const firstGrade = await call(S, 'POST', '/api/thematic-packs/grade', { packId, answers: { 'fixture-q': 1 }, submissionId });
+check('student thematic submission is graded by server', firstGrade.s === 200 && firstGrade.b.result?.correctCount === 1 && firstGrade.b.duplicate !== true);
+const retriedGrade = await call(S, 'POST', '/api/thematic-packs/grade', { packId, answers: { 'fixture-q': 1 }, submissionId });
+check('same thematic submission retries idempotently', retriedGrade.s === 200 && retriedGrade.b.duplicate === true && retriedGrade.b.attemptId === firstGrade.b.attemptId);
+const packAttempts = ((await call(S, 'GET', '/api/db/all')).b.data.testAttempts || []).filter((attempt) => attempt.testId === `thematic:${packId}`);
+check('idempotent thematic retry stores one attempt', packAttempts.length === 1);
 check('owner deletes disposable thematic pack', (await call(O, 'POST', '/api/owner/thematic-packs', { deleteId: packId })).s === 200);
 check('thematic fixture restores original catalog size', ((await call(O, 'GET', '/api/db/all')).b.data.thematicQuizPacks || []).length === packsBefore.length);
 

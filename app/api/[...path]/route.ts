@@ -1635,7 +1635,28 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const user = auth?.role === 'student' ? auth.user : null;
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    const submissionId = body.submissionId === undefined ? null : typeof body.submissionId === 'string' && /^[a-z0-9-]{8,80}$/i.test(body.submissionId) ? body.submissionId : null;
+    if (body.submissionId !== undefined && !submissionId) {
+      return NextResponse.json({ success: false, message: 'Yuborish identifikatori noto‘g‘ri.' }, { status: 400 });
+    }
     if (user) {
+      const previous = submissionId
+        ? (db.testAttempts || []).find((attempt) => attempt.id === `tpack-${submissionId}` && attempt.userId === user.id && attempt.testId === 'thematic:' + pack.id)
+        : null;
+      if (previous) {
+        const replay = gradeThematicPack(pack.questions as any, previous.answers || {});
+        const replayReview = replay.review.map(({ points, ...entry }) => { void points; return entry; });
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          attemptId: previous.id,
+          createdAt: previous.createdAt,
+          result: { correctCount: replay.correctCount, totalQuestions: replay.totalQuestions, score: replay.score, maxScore: replay.maxScore, percentage: replay.percentage },
+          review: replayReview,
+          rewarded: null,
+          user: publicUser(user)
+        });
+      }
       const recent = (db.testAttempts || []).find(
         (a) => a.userId === user.id && a.testId === 'thematic:' + pack.id && nowMs - new Date(a.createdAt).getTime() < 5000
       );
@@ -1652,7 +1673,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     let attemptId: string | null = null;
     if (user) {
       if (!db.testAttempts) db.testAttempts = [];
-      attemptId = 'tpack-' + nowMs + '-' + Math.random().toString(36).slice(2, 6);
+      attemptId = submissionId ? `tpack-${submissionId}` : 'tpack-' + nowMs + '-' + Math.random().toString(36).slice(2, 6);
       db.testAttempts.unshift({
         id: attemptId,
         userId: user.id,

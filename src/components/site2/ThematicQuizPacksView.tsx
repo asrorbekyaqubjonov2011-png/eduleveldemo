@@ -1,25 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Layers,
   Sparkles,
-  Award,
   CheckCircle2,
   XCircle,
-  Clock,
   ArrowRight,
   Flame,
   Zap,
-  BookOpen,
-  Filter,
   Check,
   RotateCcw,
   Trophy
 } from 'lucide-react';
 import { ThematicQuizPack, Question } from '../../types';
 import confetti from 'canvas-confetti';
+
+const createSubmissionId = () => globalThis.crypto?.randomUUID?.() || `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 export const ThematicQuizPacksView: React.FC = () => {
   const { currentUser, db, setCurrentUser } = useApp();
@@ -36,6 +34,7 @@ export const ThematicQuizPacksView: React.FC = () => {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const submissionIdRef = useRef('');
   const [graded, setGraded] = useState<null | {
     result: { correctCount: number; totalQuestions: number; score: number; maxScore: number; percentage: number };
     review: { questionId: string; given: number | null; correct: boolean; expected: number; explanation: string }[];
@@ -49,7 +48,9 @@ export const ThematicQuizPacksView: React.FC = () => {
   );
 
   const handleStartPack = (pack: ThematicQuizPack) => {
+    if (!pack.questions.length) return;
     setSelectedPack(pack);
+    submissionIdRef.current = createSubmissionId();
     setCurrentQIndex(0);
     setAnswers({});
     setSubmitError(null);
@@ -71,7 +72,7 @@ export const ThematicQuizPacksView: React.FC = () => {
       const res = await fetch('/api/thematic-packs/grade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packId: selectedPack.id, answers })
+        body: JSON.stringify({ packId: selectedPack.id, answers, submissionId: submissionIdRef.current })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
@@ -117,7 +118,7 @@ export const ThematicQuizPacksView: React.FC = () => {
           <div className="flex items-center gap-4 mt-4 text-xs font-semibold text-stone-300">
             <div className="flex items-center gap-1.5 text-cyan-400">
               <Zap className="w-4 h-4" />
-              <span>Har bir to‘plamdan +150 XP</span>
+              <span>Ustoz belgilagan XP va ball</span>
             </div>
             <div className="flex items-center gap-1.5 text-amber-400">
               <Flame className="w-4 h-4" />
@@ -368,11 +369,14 @@ export const ThematicQuizPacksView: React.FC = () => {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleStartPack(pack)}
-                  className="px-5 py-2.5 rounded-xl bg-[#FF8A2B] hover:bg-[#00D6BA] text-stone-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                  disabled={!pack.questions.length}
+                  aria-label={pack.questions.length ? `${pack.title} paketini boshlash` : `${pack.title} hali tayyor emas`}
+                  className="px-5 py-2.5 rounded-xl bg-[#FF8A2B] hover:bg-[#00D6BA] text-stone-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none dark:disabled:bg-stone-800"
                 >
-                  <span>Boshlash</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{pack.questions.length ? 'Boshlash' : 'Tayyorlanmoqda'}</span>
+                  {pack.questions.length ? <ArrowRight className="w-3.5 h-3.5" /> : null}
                 </button>
               </div>
             </div>
