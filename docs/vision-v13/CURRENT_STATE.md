@@ -1,5 +1,6 @@
 # Joriy checkpoint — V13 davom etmoqda
 
+- Owner Global analitika boshqaruvlari endi dekorativ emas: vaqt oralig‘i va track grafikni qayta hisoblaydi, invalid/future yozuvlar chiqariladi, faol o‘quvchi kuniga bir marta sanaladi. 3 unit regression va Chromium owner ssenariysi qo‘shildi.
 - Branch: `vision-v12-reliability`; PR #1; so‘nggi ikki-workflow CI tasdiqlangan push: `ad11abaf0522848ab19ffb6dd265bddcbab7a523`. `main` ga merge qilinmadi.
 - Shu bosqichda Owner student balans concurrency/identity tekshiruvi, sakkiz provayderli AI konsoli, kutubxona/VIP/do‘kon server validatsiyasi, server-tasdiqli Owner formalar va self-host font/statik rasm optimizatsiyasi qo‘shildi. CI topgan minimal kitob payload regressiyasi backward-compatible defaultlar bilan tuzatildi.
 - Lokal: 237 unit, TypeScript, ESLint 0 xato/26 ogohlantirish va 110 sahifali production build o‘tdi. 26 ogohlantirish dinamik foydalanuvchi yoki tashqi rasmlarga tegishli; qoidalar o‘chirilmadi. Real Android/audio va production sinovi o‘rniga o‘tmaydi.

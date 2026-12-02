@@ -496,6 +496,16 @@ async function navigation(browser) {
     await shot(ownerPage, 'v13-finance-adjusted-balance-390');
     await ownerPage.setViewportSize({ width: 1440, height: 900 });
     console.log('PASS Owner stale balance is reported, refreshed, and retried successfully from mobile');
+    await filter.fill('Global analitika');
+    await ownerPage.getByRole('button', { name: 'Global analitika', exact: true }).click();
+    const activityRange = ownerPage.getByTestId('owner-activity-range');
+    await ownerPage.getByRole('button', { name: '7 Kun', exact: true }).click();
+    await activityRange.filter({ hasText: 'Tanlangan 7 kun' }).waitFor();
+    await ownerPage.getByLabel("Faollik yo'nalishi").selectOption('general');
+    await activityRange.filter({ hasText: 'GENERAL' }).waitFor();
+    assert.equal(await ownerPage.getByRole('button', { name: '7 Kun', exact: true }).getAttribute('aria-pressed'), 'true');
+    await shot(ownerPage, 'v13-owner-analytics-filtered-1440');
+    console.log('PASS Owner analytics date and track controls change the stored-activity view');
     const ownerSnapshot = await (await context.request.get(new URL('/api/db/all', base).href)).json();
     const originalEdubekSettings = ownerSnapshot.data.features?.edubekSettings || {};
     await filter.fill('Sozlamalar');
