@@ -104,19 +104,25 @@ export function EduPage({
       }
     : null;
   return (
-    <main className="mx-auto max-w-3xl px-5 py-10 text-[16px] leading-relaxed text-neutral-900">
+    <main className="vision-edu-page text-[16px] leading-relaxed">
       {faqLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, '\\u003c') }} /> : null}
       {resourceLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceLd).replace(/</g, '\\u003c') }} /> : null}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, '\\u003c') }} />
       {article ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(article).replace(/</g, '\\u003c') }} /> : null}
-      <nav aria-label="Breadcrumb" className="text-sm text-neutral-600">
+      <div aria-hidden="true" className="vision-edu-orb vision-edu-orb-a" />
+      <div aria-hidden="true" className="vision-edu-orb vision-edu-orb-b" />
+      <div className="vision-edu-shell">
+      <nav aria-label="Breadcrumb" className="vision-edu-breadcrumb text-sm">
         <Link href="/" className="underline">EduLevel</Link> <span aria-hidden="true">/</span> <span>{name}</span>
       </nav>
-      <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{h1}</h1>
-      <p className="mt-4 text-lg text-neutral-700">{lead}</p>
-      {updated ? <p className="mt-2 text-sm text-neutral-500">Yangilangan: <time dateTime={updated}>{updated}</time></p> : null}
+      <header className="vision-edu-hero">
+        <span className="vision-edu-kicker">EduLevel · o‘quv qo‘llanma</span>
+        <h1>{h1}</h1>
+        <p>{lead}</p>
+        {updated ? <p className="vision-edu-updated">Yangilangan: <time dateTime={updated}>{updated}</time></p> : null}
+      </header>
       {sections.map((s) => (
-        <section key={s.heading} className="mt-8">
+        <section key={s.heading} className="vision-edu-section">
           <h2 className="text-2xl font-bold">{s.heading}</h2>
           {s.paragraphs.map((p) => (
             <p key={p.slice(0, 40)} className="mt-3">{p}</p>
@@ -131,12 +137,12 @@ export function EduPage({
         </section>
       ))}
       {exercises.length ? (
-        <section className="mt-10" aria-label="Mashqlar">
+        <section className="vision-edu-section vision-edu-practice" aria-label="Mashqlar">
           <h2 className="text-2xl font-bold">Mashqlar</h2>
           <p className="mt-2 text-neutral-700">Avval o‘zingiz javob bering, keyin «Javobni ko‘rish» ni oching.</p>
           <ol className="mt-4 space-y-4">
             {exercises.map((e, i) => (
-              <li key={i} className="rounded-xl border border-neutral-200 p-4">
+              <li key={i} className="vision-edu-exercise">
                 <p className="font-semibold">{i + 1}. {e.prompt}</p>
                 {e.options ? (
                   <ul className="mt-2 space-y-1">
@@ -156,11 +162,11 @@ export function EduPage({
         </section>
       ) : null}
       {faq.length ? (
-        <section className="mt-10" aria-label="Savol-javoblar">
+        <section className="vision-edu-section" aria-label="Savol-javoblar">
           <h2 className="text-2xl font-bold">Ko‘p beriladigan savollar</h2>
           <div className="mt-4 space-y-4">
             {faq.map((f) => (
-              <div key={f.q}>
+              <div key={f.q} className="vision-edu-faq">
                 <h3 className="text-lg font-semibold">{f.q}</h3>
                 <p className="mt-1">{f.a}</p>
               </div>
@@ -168,7 +174,7 @@ export function EduPage({
           </div>
         </section>
       ) : null}
-      <section className="mt-10 rounded-2xl border border-neutral-200 p-6">
+      <section className="vision-edu-cta">
         <h2 className="text-xl font-bold">EduLevel saytida davom eting</h2>
         <p className="mt-2">Ro‘yxatdan o‘tib, darslar va mashqlarni saytda ko‘ring. Telegram botimiz orqali ham dars kodlari va yangiliklar bilan tanishing.</p>
         <p className="mt-4">
@@ -176,7 +182,7 @@ export function EduPage({
         </p>
       </section>
       {relatedPages.length ? (
-        <section className="mt-10">
+        <section className="vision-edu-section vision-edu-related">
           <h2 className="text-xl font-bold">Shu mavzuga bog‘liq sahifalar</h2>
           <ul className="mt-3 list-disc space-y-2 pl-6">
             {relatedPages.map((r) => (
@@ -185,7 +191,7 @@ export function EduPage({
           </ul>
         </section>
       ) : null}
-      <nav aria-label="Barcha o‘quv sahifalari" className="mt-10 border-t border-neutral-200 pt-6 text-sm text-neutral-700">
+      <nav aria-label="Barcha o‘quv sahifalari" className="vision-edu-directory text-sm">
         <p className="font-semibold">Boshqa o‘quv sahifalari</p>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
           {otherPages.map((p) => (
@@ -201,6 +207,7 @@ export function EduPage({
         <Link href="/cefr-tayyorgarlik" className="underline">CEFR tayyorgarlik</Link> ·{' '}
         <Link href="/ingliz-tili-darslari" className="underline">Ingliz tili darslari</Link>
       </p>
+      </div>
     </main>
   );
 }

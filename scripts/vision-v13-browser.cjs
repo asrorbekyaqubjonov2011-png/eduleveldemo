@@ -665,6 +665,44 @@ async function siteBuilder(browser) {
   }
 }
 
+async function educationPages(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    for (const [name, route] of [
+      ['ielts', '/ielts-tayyorgarlik'],
+      ['cefr', '/cefr-tayyorgarlik'],
+      ['grammar', '/english/grammar'],
+    ]) {
+      await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded' });
+      await page.locator('.vision-edu-hero h1').waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      assert.equal(await page.locator('.vision-edu-hero').count(), 1);
+      const directory = page.locator('.vision-edu-directory ul');
+      if (await directory.count()) {
+        const dimensions = await directory.evaluate((element) => ({
+          clientHeight: element.clientHeight,
+          scrollHeight: element.scrollHeight,
+          overflowY: getComputedStyle(element).overflowY,
+        }));
+        assert.equal(dimensions.overflowY, 'auto');
+        assert.ok(dimensions.scrollHeight >= dimensions.clientHeight);
+      }
+      await shot(page, `v13-education-${name}-390`);
+    }
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    assert.equal(await page.locator('.vision-edu-page').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(12, 20, 39)');
+    await shot(page, 'v13-education-grammar-dark-390');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(new URL('/ielts-tayyorgarlik', base).href, { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-education-ielts-1440');
+    console.log('PASS premium education pages: mobile, desktop, dark mode and overflow');
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -697,11 +735,16 @@ async function siteBuilder(browser) {
       await siteBuilder(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'education') {
+      await educationPages(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
     await vipTariffs(browser);
     await siteBuilder(browser);
+    await educationPages(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);
