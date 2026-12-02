@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -59,7 +59,14 @@ export const GlobalAnalyticsManager: React.FC = () => {
   const [reportFocus, setReportFocus] = useState<string>('comprehensive');
   const [isGeneratingAiReport, setIsGeneratingAiReport] = useState<boolean>(false);
   const [generatedReport, setGeneratedReport] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
 
   // Platform KPIs
   const totalStudents = db.users.filter(u => u.role === 'student' || (u as any).role !== 'owner').length;
@@ -149,6 +156,8 @@ export const GlobalAnalyticsManager: React.FC = () => {
   const handleGenerateAiReport = async () => {
     setIsGeneratingAiReport(true);
     setGeneratedReport(null);
+    setReportError(null);
+    setCopyError(null);
 
     const cohortInfo =
       reportCohort === 'all'
@@ -177,20 +186,26 @@ export const GlobalAnalyticsManager: React.FC = () => {
 
     try {
       const res = await api.askOwnerAssistant(question);
-      if (res?.success && res.reply) setGeneratedReport(res.reply);
-      else setGeneratedReport(`AI hisobot yaratilmadi: ${res?.message || 'javob kelmadi'}. Yuqoridagi haqiqiy ko'rsatkichlardan foydalaning.`);
+      if (res?.success && typeof res.reply === 'string' && res.reply.trim()) setGeneratedReport(res.reply.trim());
+      else setReportError(`AI hisobot yaratilmadi: ${res?.message || 'javob kelmadi'}. Yuqoridagi haqiqiy ko'rsatkichlar o'zgarmadi.`);
     } catch {
-      setGeneratedReport("Server bilan bog'lanib bo'lmadi. Keyinroq qayta urinib ko'ring.");
+      setReportError("Server bilan bog'lanib bo'lmadi. Keyinroq qayta urinib ko'ring.");
     } finally {
       setIsGeneratingAiReport(false);
     }
   };
 
-  const handleCopyReport = () => {
+  const handleCopyReport = async () => {
     if (!generatedReport) return;
-    navigator.clipboard.writeText(generatedReport);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      setCopyError(null);
+      await navigator.clipboard.writeText(generatedReport);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopyError("Hisobotni clipboard'ga nusxalab bo'lmadi. Matnni qo'lda belgilang.");
+    }
   };
 
   const handleDownloadReport = () => {
@@ -601,7 +616,14 @@ export const GlobalAnalyticsManager: React.FC = () => {
             </div>
           </div>
 
-          {generatedReport ? (
+          {reportError ? (
+            <div role="alert" className="mt-5 flex flex-col gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] p-4 text-[12.5px] text-rose-800 sm:flex-row sm:items-center sm:justify-between dark:text-rose-200">
+              <span>{reportError}</span>
+              <Button variant="glass" size="sm" onClick={handleGenerateAiReport} disabled={isGeneratingAiReport} className="shrink-0">
+                Qayta urinish
+              </Button>
+            </div>
+          ) : generatedReport ? (
             <div className="mt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-2.5">
                 <span className="inline-flex items-center gap-2 text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
@@ -632,6 +654,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
               <div className="max-h-[520px] overflow-y-auto rounded-2xl border border-line/70 bg-[#fdfbf8]/80 p-5 font-mono text-[12px] leading-relaxed text-ink-soft whitespace-pre-line shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] sm:text-[12.5px] dark:border-white/[0.06] dark:bg-black/25 dark:text-stone-300 dark:shadow-none">
                 {generatedReport}
               </div>
+              {copyError ? <p role="alert" className="text-[12px] font-semibold text-rose-700 dark:text-rose-300">{copyError}</p> : null}
             </div>
           ) : (
             <div className="mt-5 flex flex-col items-center justify-center rounded-[1.5rem] border border-dashed border-line bg-white/30 px-6 py-12 text-center dark:border-white/10 dark:bg-white/[0.02]">

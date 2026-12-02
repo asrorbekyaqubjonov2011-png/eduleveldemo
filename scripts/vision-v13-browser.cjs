@@ -504,8 +504,16 @@ async function navigation(browser) {
     await ownerPage.getByLabel("Faollik yo'nalishi").selectOption('general');
     await activityRange.filter({ hasText: 'GENERAL' }).waitFor();
     assert.equal(await ownerPage.getByRole('button', { name: '7 Kun', exact: true }).getAttribute('aria-pressed'), 'true');
+    await ownerPage.route('**/api/ai/owner-assistant', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture AI outage' }),
+    }), { times: 1 });
+    await ownerPage.getByRole('button', { name: 'AI Hisobot Yaratish', exact: true }).click();
+    await ownerPage.getByRole('alert').filter({ hasText: 'Fixture AI outage' }).waitFor();
+    assert.equal(await ownerPage.getByText('Hisobot muvaffaqiyatli tayyorlandi', { exact: false }).count(), 0);
     await shot(ownerPage, 'v13-owner-analytics-filtered-1440');
-    console.log('PASS Owner analytics date and track controls change the stored-activity view');
+    console.log('PASS Owner analytics filters real activity and reports AI failure without false success');
     const ownerSnapshot = await (await context.request.get(new URL('/api/db/all', base).href)).json();
     const originalEdubekSettings = ownerSnapshot.data.features?.edubekSettings || {};
     await filter.fill('Sozlamalar');
