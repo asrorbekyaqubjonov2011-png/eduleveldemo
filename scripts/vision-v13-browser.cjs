@@ -514,6 +514,20 @@ async function navigation(browser) {
     assert.equal(await ownerPage.getByText('Hisobot muvaffaqiyatli tayyorlandi', { exact: false }).count(), 0);
     await shot(ownerPage, 'v13-owner-analytics-filtered-1440');
     console.log('PASS Owner analytics filters real activity and reports AI failure without false success');
+    await filter.fill('Test paketlari');
+    await ownerPage.getByRole('button', { name: 'Test paketlari', exact: true }).click();
+    await ownerPage.getByRole('button', { name: 'Yangi paket', exact: true }).click();
+    const packTitle = ownerPage.getByLabel('Paket nomi');
+    await packTitle.fill('Retry saqlanadigan fixture paket');
+    await ownerPage.route('**/api/owner/thematic-packs', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture pack outage' }),
+    }), { times: 1 });
+    await ownerPage.getByRole('button', { name: 'Paketni yaratish', exact: true }).click();
+    await ownerPage.getByRole('alert').filter({ hasText: 'Fixture pack outage' }).waitFor();
+    assert.equal(await packTitle.inputValue(), 'Retry saqlanadigan fixture paket');
+    console.log('PASS Owner thematic pack keeps a rejected form retryable');
     const ownerSnapshot = await (await context.request.get(new URL('/api/db/all', base).href)).json();
     const originalEdubekSettings = ownerSnapshot.data.features?.edubekSettings || {};
     await filter.fill('Sozlamalar');

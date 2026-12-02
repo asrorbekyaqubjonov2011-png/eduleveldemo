@@ -1,12 +1,14 @@
 name: EduLevel isolated integration
 on:
+  push:
+    branches: [vision-v12-reliability]
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: vision-integration-${{ github.ref }}
+  group: vision-integration-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 jobs:
   browser-and-bot:
