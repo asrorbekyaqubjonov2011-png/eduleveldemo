@@ -163,6 +163,21 @@ const liveEdited = await call(O, 'POST', '/api/owner/livestream', { isLive: true
 check('editing a live broadcast preserves start time', liveEdited.s === 200 && liveEdited.b.liveStream?.startedAt === liveStarted.b.liveStream?.startedAt);
 check('livestream can be stopped safely', (await call(O, 'POST', '/api/owner/livestream', { isLive: false, title: 'Fixture live edited', telegramChannel: 'https://t.me/edulevel_english', streamUrl: 'https://t.me/edulevel_english' })).s === 200);
 
+// Thematic pack answer keys must be validated before save and hidden from students before grading.
+const packId = `fixture-pack-${Date.now()}`;
+const packsBefore = (await call(O, 'GET', '/api/db/all')).b.data.thematicQuizPacks || [];
+const packBase = { id: packId, title: 'Fixture grammar pack', category: 'grammar', level: 'B1', description: 'Disposable owner fixture', rewardXp: 5, rewardPoints: 3, icon: '🧩' };
+check('thematic editor rejects object title', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, title: { injected: true }, questions: [] } })).s === 400);
+check('thematic editor rejects duplicate options', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [{ id: 'fixture-q', prompt: 'Choose', options: ['Same', 'same'], correctAnswerIndex: 0 }] } })).s === 400);
+check('thematic editor rejects invalid answer index', (await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [{ id: 'fixture-q', prompt: 'Choose', options: ['A', 'B'], correctAnswerIndex: 2 }] } })).s === 400);
+check('student cannot create thematic pack', (await call(S, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [] } })).s === 403);
+const createdPack = await call(O, 'POST', '/api/owner/thematic-packs', { pack: { ...packBase, questions: [{ id: 'fixture-q', prompt: 'Choose B', options: ['A', 'B'], correctAnswerIndex: 1, explanation: 'B is correct' }] } });
+check('owner creates validated thematic pack', createdPack.s === 200 && createdPack.b.pack?.questions?.[0]?.correctAnswerIndex === 1);
+const studentPack = ((await call(S, 'GET', '/api/db/all')).b.data.thematicQuizPacks || []).find((pack) => pack.id === packId);
+check('student thematic snapshot hides answer key', studentPack && !('correctAnswerIndex' in studentPack.questions[0]) && !('explanation' in studentPack.questions[0]));
+check('owner deletes disposable thematic pack', (await call(O, 'POST', '/api/owner/thematic-packs', { deleteId: packId })).s === 200);
+check('thematic fixture restores original catalog size', ((await call(O, 'GET', '/api/db/all')).b.data.thematicQuizPacks || []).length === packsBefore.length);
+
 // VIP tariff configuration is financial: reject unsupported tiers and invalid prices without changing saved plans.
 const plansBefore = (await call(O, 'GET', '/api/db/all')).b.data.vipPlans || [];
 if (plansBefore.length) {

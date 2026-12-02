@@ -4164,37 +4164,77 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
     const raw = body.pack && typeof body.pack === 'object' ? body.pack : null;
     if (!raw) return NextResponse.json({ success: false, message: 'Paket ma’lumoti yo‘q' }, { status: 400 });
-    const title = String(raw.title || '').trim().slice(0, 160);
+    if (typeof raw.title !== 'string' || raw.title.trim().length > 160) return NextResponse.json({ success: false, message: 'Paket nomi noto‘g‘ri' }, { status: 400 });
+    const title = raw.title.trim();
     if (!title) return NextResponse.json({ success: false, message: 'Paket nomini kiriting' }, { status: 400 });
     if (!CATEGORIES.includes(raw.category)) return NextResponse.json({ success: false, message: 'Kategoriya noto‘g‘ri' }, { status: 400 });
     if (!LEVELS.includes(raw.level)) return NextResponse.json({ success: false, message: 'Daraja noto‘g‘ri' }, { status: 400 });
-    const questions = (Array.isArray(raw.questions) ? raw.questions : [])
-      .filter((q: any) => q && typeof q.prompt === 'string' && q.prompt.trim() && Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 6)
-      .slice(0, 200)
-      .map((q: any, i: number) => {
-        const options = q.options.map((o: unknown) => String(o).slice(0, 250));
-        const idx = Math.floor(Number(q.correctAnswerIndex));
-        return {
-          id: typeof q.id === 'string' && q.id ? q.id : `pq-${Date.now()}-${i}`,
-          testId: typeof raw.id === 'string' ? raw.id : 'pack',
-          prompt: String(q.prompt).slice(0, 600),
-          options,
-          correctAnswerIndex: Number.isInteger(idx) && idx >= 0 && idx < options.length ? idx : 0,
-          explanation: typeof q.explanation === 'string' ? q.explanation.slice(0, 600) : '',
-          difficulty: 'medium'
-        };
+    if (raw.id !== undefined && (typeof raw.id !== 'string' || !/^[a-z0-9-]{3,60}$/i.test(raw.id))) {
+      return NextResponse.json({ success: false, message: 'Paket IDsi noto‘g‘ri' }, { status: 400 });
+    }
+    if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 400)) {
+      return NextResponse.json({ success: false, message: 'Paket tavsifi noto‘g‘ri' }, { status: 400 });
+    }
+    if (raw.icon !== undefined && (typeof raw.icon !== 'string' || raw.icon.length > 8)) {
+      return NextResponse.json({ success: false, message: 'Paket belgisi noto‘g‘ri' }, { status: 400 });
+    }
+    for (const [key, value] of [['rewardXp', raw.rewardXp], ['rewardPoints', raw.rewardPoints]] as const) {
+      if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1000)) {
+        return NextResponse.json({ success: false, message: `${key} 0–1000 oralig‘ida bo‘lishi kerak` }, { status: 400 });
+      }
+    }
+    if (raw.questions !== undefined && !Array.isArray(raw.questions)) {
+      return NextResponse.json({ success: false, message: 'Savollar ro‘yxati noto‘g‘ri' }, { status: 400 });
+    }
+    const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+    if (rawQuestions.length > 200) return NextResponse.json({ success: false, message: 'Bitta paketda ko‘pi bilan 200 ta savol bo‘ladi' }, { status: 400 });
+    const questionIds = new Set<string>();
+    const questions: any[] = [];
+    for (let i = 0; i < rawQuestions.length; i++) {
+      const q = rawQuestions[i] as any;
+      if (!q || typeof q !== 'object' || typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 600) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol matni noto‘g‘ri` }, { status: 400 });
+      }
+      if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || q.options.some((option: unknown) => typeof option !== 'string' || !option.trim() || option.length > 250)) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol variantlari noto‘g‘ri` }, { status: 400 });
+      }
+      const options = q.options.map((option: string) => option.trim());
+      if (new Set(options.map((option: string) => option.toLocaleLowerCase('uz'))).size !== options.length) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savolda takror variant bor` }, { status: 400 });
+      }
+      if (!Number.isSafeInteger(q.correctAnswerIndex) || q.correctAnswerIndex < 0 || q.correctAnswerIndex >= options.length) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savolning to‘g‘ri javobi noto‘g‘ri` }, { status: 400 });
+      }
+      if (q.id !== undefined && (typeof q.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(q.id))) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol IDsi noto‘g‘ri` }, { status: 400 });
+      }
+      if (q.explanation !== undefined && (typeof q.explanation !== 'string' || q.explanation.length > 600)) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol izohi noto‘g‘ri` }, { status: 400 });
+      }
+      const questionId = q.id || `pq-${Date.now()}-${i}`;
+      if (questionIds.has(questionId)) return NextResponse.json({ success: false, message: 'Savol IDlari takrorlanmasligi kerak' }, { status: 400 });
+      questionIds.add(questionId);
+      questions.push({
+        id: questionId,
+        testId: typeof raw.id === 'string' ? raw.id : 'pack',
+        prompt: q.prompt.trim(),
+        options,
+        correctAnswerIndex: q.correctAnswerIndex,
+        explanation: q.explanation || '',
+        difficulty: 'medium'
       });
-    const id = typeof raw.id === 'string' && /^[a-z0-9-]{3,60}$/i.test(raw.id) ? raw.id : `pack-${randomUUID().slice(0, 8)}`;
+    }
+    const id = typeof raw.id === 'string' ? raw.id : `pack-${randomUUID().slice(0, 8)}`;
     const pack = {
       id,
       title,
       category: raw.category,
-      description: String(raw.description || '').slice(0, 400),
+      description: raw.description || '',
       level: raw.level,
       questionsCount: questions.length,
-      rewardXp: Math.min(Math.max(Math.round(Number(raw.rewardXp) || 0), 0), 1000),
-      rewardPoints: Math.min(Math.max(Math.round(Number(raw.rewardPoints) || 0), 0), 1000),
-      icon: String(raw.icon || '📘').slice(0, 8),
+      rewardXp: Math.round(raw.rewardXp || 0),
+      rewardPoints: Math.round(raw.rewardPoints || 0),
+      icon: raw.icon || '📘',
       badge: String(raw.badge || raw.level).slice(0, 40),
       color: 'from-orange-500 to-amber-600',
       questions: questions.map((q: any) => ({ ...q, testId: id }))
