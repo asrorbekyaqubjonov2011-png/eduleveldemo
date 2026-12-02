@@ -182,7 +182,10 @@ export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): App
     (db.exerciseAttempts || []).filter((a) => !!auth && a.userId === auth.userId).map((a) => a.exerciseId)
   );
   out.exercises = (db.exercises || [])
-    .filter((e) => ownerView || e.status === 'published')
+    .filter((e) => ownerView || (
+      e.status === 'published' &&
+      (!e.track || e.track === 'all' || (!!auth?.user?.track && e.track === auth.user.track))
+    ))
     .map((e) => (ownerView ? e : {
       ...e,
       passage: e.skill === 'listening' && !attemptedExercises.has(e.id) ? '' : e.passage,

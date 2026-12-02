@@ -245,12 +245,12 @@ function promoQuote(db: AppDatabase, rawCode: unknown, plan: { id: string; price
   return { ok: true as const, promo, percent, discount };
 }
 
-const EXERCISE_SKILLS = ['reading', 'listening', 'speaking', 'writing'] as const;
+const EXERCISE_SKILLS = ['reading', 'listening', 'speaking', 'writing', 'grammar', 'translation'] as const;
 const EXERCISE_LEVELS = ['A2', 'B1', 'B2', 'C1'] as const;
 
 /** Validates an exercise written by the owner. Returns the cleaned fields or a message for the owner. */
 function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt' | 'updatedAt' | 'source'> } | { error: string } {
-  if (!EXERCISE_SKILLS.includes(body.skill)) return { error: 'Ko‘nikma tanlanmagan (Reading, Listening, Speaking yoki Writing)' };
+  if (!EXERCISE_SKILLS.includes(body.skill)) return { error: 'Ko‘nikma tanlanmagan (Reading, Listening, Speaking, Writing, Grammar yoki Translation)' };
   if (!EXERCISE_LEVELS.includes(body.level)) return { error: 'Daraja tanlanmagan (A2, B1, B2 yoki C1)' };
   const title = String(body.title || '').trim();
   if (!title || title.length > 160) return { error: 'Sarlavha kiriting (160 belgigacha)' };
@@ -289,6 +289,7 @@ function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt'
   return {
     value: {
       skill: body.skill,
+      track: ['ielts', 'cefr', 'general'].includes(body.track) ? body.track : 'all',
       level: body.level,
       title,
       instructions: String(body.instructions || '').trim().slice(0, 300),
@@ -3588,6 +3589,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!user) return forbidden('Faqat o‘quvchilar uchun.');
     const exercise = db.exercises.find((e) => e.id === body.exerciseId && e.status === 'published');
     if (!exercise) return NextResponse.json({ success: false, message: 'Mashq topilmadi yoki hali nashr qilinmagan.' }, { status: 404 });
+    if (exercise.track && exercise.track !== 'all' && exercise.track !== user.track) {
+      return NextResponse.json({ success: false, message: 'Bu mashq boshqa ta’lim yo‘nalishiga tegishli.' }, { status: 403 });
+    }
     const given: Record<string, unknown> = body.answers && typeof body.answers === 'object' ? body.answers : {};
 
     let score = 0;

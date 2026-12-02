@@ -1,5 +1,7 @@
 # V13 o‘zgarishlari
 
+- Mashqlar moduli Grammar va Tarjima ko‘nikmalari bilan kengaytirildi. Student UI olti ko‘nikmani responsive tablarda ko‘rsatadi; grammar qoidasi va tarjima manbasi alohida kontekst kartasida chiqadi. Owner qo‘lda yoki tasdiqlangan bepul AI orqali shu turlarda qoralama yaratishi mumkin, exact gap/MCQ serverda baholanadi, ochiq tarjima javobi esa soxta avtomatik ball olmaydi.
+- Mashqlar `Barcha/IELTS/CEFR/General` auditoriyasiga ega bo‘ldi. Tarixiy track’siz yozuvlar `all` sifatida saqlanadi; student snapshoti boshqa track mashqini bermaydi va to‘g‘ridan-to‘g‘ri submit ham 403 bilan bloklanadi.
 - Student Dashboard va Owner Panel uchun bir xil premium app-atmosphere qatlamlari qo‘shildi: nozik grid, uch rangli aurora, rail rim va sahifa kirish chizig‘i ichki bo‘limlarga Liquid Glass chuqurligini olib kirdi. Navigatsiya faol holati yaltirash mikromotioniga ega; touch/kichik ekranlarda blur arzonlashtiriladi, ambient animatsiya o‘chadi, scroll vaqtida esa pauza qiladi. Reduced-motion foydalanuvchilari uchun barcha yangi loop va sheen bekor qilinadi.
 - `c2dd060` Hero va glass material, klaviatura navigatsiyasi, route transition, EduBek animatsiyasi va abort, Owner so‘rov filtri va logout, Telegram HMAC, Gemini fail-closed va sakkiz adapter sinovi.
 - Owner AI konsoli server routeriga mos ravishda barcha sakkiz provayderni routing turi va model katalogi filtrida ko‘rsatadi. Katalog, routing reset, 402 blokidan chiqarish va benchmark HTTP xatolari endi bo‘sh/yolg‘on muvaffaqiyat o‘rniga aniq ko‘rsatiladi.

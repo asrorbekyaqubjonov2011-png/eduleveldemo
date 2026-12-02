@@ -49,6 +49,7 @@ import {
 import { renderWithAnimatedEmojis } from '../common/AnimatedSticker';
 import { cn } from '../ui/styles';
 import { AppAtmosphere } from '../ui/AppAtmosphere';
+import type { ExerciseSkill } from '../../types';
 
 /**
  * Site2LMS — student workspace shell.
@@ -73,7 +74,7 @@ export const Site2LMS: React.FC = () => {
 
   const userTrack = currentUser?.track || 'cefr';
   const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [mashqSkill, setMashqSkill] = useState<'reading' | 'listening' | 'speaking' | 'writing'>('reading');
+  const [mashqSkill, setMashqSkill] = useState<ExerciseSkill>('reading');
   // Each section (and a launched exam) opens at the top of the page.
   useEffect(() => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' });
@@ -160,7 +161,7 @@ export const Site2LMS: React.FC = () => {
   // Old skill tabs (reading, listening, writing, speaking) now live inside Mashqlar.
   const goTab = (id: string) => {
     setActiveCourseId(null);
-    if (id === 'reading' || id === 'listening' || id === 'writing' || id === 'speaking') {
+    if (id === 'reading' || id === 'listening' || id === 'writing' || id === 'speaking' || id === 'grammar' || id === 'translation') {
       setMashqSkill(id);
       setActiveTab('mashqlar');
     } else {

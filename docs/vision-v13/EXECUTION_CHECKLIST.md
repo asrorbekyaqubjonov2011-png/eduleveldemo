@@ -14,9 +14,9 @@
 | 10 | 8 AI provider benchmark | BLOCKED | Sakkiz adapter sintetik kontrakt sinovidan o‘tdi | Hisob va model bo‘yicha bepul limit dalili |
 | 11 | Free-only mode | IMPLEMENTED | Gemini katalogi va Jev OpenRouter fail-closed | Hisob eligibility va barcha entry point auditi |
 | 12 | Ovozli suhbat | IMPLEMENTED | Bekor qilish, barge-in, bosqichli timing, mikrofon cleanup, STT network va ishga tushish xatolaridan tiklanish Chromium fixture sinovi | Qurilma mikrofon va real TTS bilan sinov |
-| 13 | IELTS | INVENTORIED | IELTS Reading va Listening grading fixture, Writing/Speaking no-provider | Jonli Writing/Speaking bahosi hamda audio ijrosi |
-| 14 | CEFR | INVENTORIED | CEFR Reading va Listening grading fixture | A1–B2 bo‘yicha yakuniy mashq, audio va natijalar |
-| 15 | General English | IMPLEMENTED | Reading, Listening, Mock va lug‘at kartochkalari: track ruxsati, transkript himoyasi, autosave, resume, grading va spaced review fixture’da; mashq Listening transkripti faqat egasining urinishidan keyin ochiladi | Grammatika, tarjima va haqiqiy kontent bo‘yicha to‘liq ssenariylar |
+| 13 | IELTS | INVENTORIED | IELTS Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | Jonli Writing/Speaking bahosi hamda audio ijrosi |
+| 14 | CEFR | INVENTORIED | CEFR Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | A1–B2 haqiqiy kontent, audio va natijalar |
+| 15 | General English | IMPLEMENTED | Reading, Listening, Grammar, Tarjima, Mock va lug‘at kartochkalari: track ruxsati, transkript himoyasi, autosave, resume, server grading va spaced review; exact tarjima baholanadi, ochiq tarjimaga soxta ball berilmaydi | Haqiqiy audio/kontent va jonli AI bahosi bilan yakuniy ssenariylar |
 | 16 | Placement Test | LOCAL_VERIFIED | 44 lokal API, 17 brauzer, XLSX/DOCX, autosave retry va oxirgi urinish expiry | Production smoke release bilan bog‘liq |
 | 17 | Mock Test | IMPLEMENTED | Draft, sessiya, grading, general track ruxsati, mehmon identifikatori, tartibli autosave va Chromium mobil brauzer sinovi | Expiry va barcha ochiq/cheklangan testlar |
 | 18 | Kutubxona | IMPLEMENTED | Tarifni joyida yangilash, serverda kontentni cheklash, xavfsiz URL/strukturaviy validatsiya va minimal legacy payload CI kontrakti | Tarixiy tashqi public PDF URL va to‘liq brauzer oqimi |

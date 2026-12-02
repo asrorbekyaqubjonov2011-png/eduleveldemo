@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Loader2, Mic, PenTool, XCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Languages, Loader2, Mic, PenTool, Puzzle, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import type { Exercise, ExerciseAttempt, ExerciseLevel, ExerciseQuestion, ExerciseSkill } from '../../types';
@@ -8,7 +8,9 @@ const SKILLS: Array<{ id: ExerciseSkill; label: string; hint: string; icon: Reac
   { id: 'reading', label: 'Reading', hint: 'Matnni o‘qing va savollarga javob bering', icon: BookOpen },
   { id: 'listening', label: 'Listening', hint: 'Audioni tinglang va javob bering', icon: Headphones },
   { id: 'speaking', label: 'Speaking', hint: 'Savollarga javob bering, AI nutqingizni baholaydi', icon: Mic },
-  { id: 'writing', label: 'Writing', hint: 'Topshiriqni bajaring, AI taxminiy baho beradi', icon: PenTool }
+  { id: 'writing', label: 'Writing', hint: 'Topshiriqni bajaring, AI taxminiy baho beradi', icon: PenTool },
+  { id: 'grammar', label: 'Grammar', hint: 'Qoidani amalda qo‘llang va xatolaringizni tahlil qiling', icon: Puzzle },
+  { id: 'translation', label: 'Tarjima', hint: 'Gap va iboralarni ma’noni saqlagan holda tarjima qiling', icon: Languages }
 ];
 
 const LEVELS: Array<'all' | ExerciseLevel> = ['all', 'A2', 'B1', 'B2', 'C1'];
@@ -18,16 +20,25 @@ const LEVELS: Array<'all' | ExerciseLevel> = ['all', 'A2', 'B1', 'B2', 'C1'];
  * writing and speaking answers can be checked by AI as a practice estimate.
  */
 export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ initialSkill }) => {
-  const { db, refreshDb } = useApp();
+  const { db, currentUser, refreshDb } = useApp();
   const [skill, setSkill] = useState<ExerciseSkill>(initialSkill ?? 'reading');
   const [level, setLevel] = useState<'all' | ExerciseLevel>('all');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const exercises = useMemo(
-    () => (db.exercises || []).filter((e) => e.status === 'published' && e.skill === skill && (level === 'all' || e.level === level)),
-    [db.exercises, skill, level]
+    () => (db.exercises || []).filter((e) =>
+      e.status === 'published' &&
+      e.skill === skill &&
+      (!e.track || e.track === 'all' || e.track === currentUser?.track) &&
+      (level === 'all' || e.level === level)
+    ),
+    [currentUser?.track, db.exercises, skill, level]
   );
-  const open = openId ? (db.exercises || []).find((e) => e.id === openId && e.status === 'published') : undefined;
+  const open = openId ? (db.exercises || []).find((e) =>
+    e.id === openId &&
+    e.status === 'published' &&
+    (!e.track || e.track === 'all' || e.track === currentUser?.track)
+  ) : undefined;
 
   if (open) {
     return (
@@ -49,7 +60,7 @@ export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ init
         <p className="text-[13.5px] text-ink-muted dark:text-stone-400">{active.hint}.</p>
       </header>
 
-      <div role="tablist" aria-label="Ko‘nikmalar" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div role="tablist" aria-label="Ko‘nikmalar" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {SKILLS.map((s) => {
           const Icon = s.icon;
           const selected = s.id === skill;
@@ -232,8 +243,13 @@ const ExercisePlayer: React.FC<{
         </audio>
       ) : null}
 
-      {exercise.passage && exercise.skill === 'reading' ? (
+      {exercise.passage && (exercise.skill === 'reading' || exercise.skill === 'grammar' || exercise.skill === 'translation') ? (
         <article className="whitespace-pre-line rounded-3xl border border-line/80 bg-white/80 p-6 text-[15px] leading-relaxed text-ink dark:border-white/10 dark:bg-white/[0.03] dark:text-stone-200">
+          {exercise.skill !== 'reading' ? (
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-ember-700 dark:text-ember-300">
+              {exercise.skill === 'grammar' ? 'Qoida va kontekst' : 'Tarjima uchun matn'}
+            </div>
+          ) : null}
           {exercise.passage}
         </article>
       ) : null}
@@ -299,7 +315,7 @@ const ExercisePlayer: React.FC<{
                     aria-label={`${index + 1}-savol javobi`}
                     rows={exercise.skill === 'writing' ? 8 : 4}
                     maxLength={3000}
-                    placeholder={exercise.skill === 'speaking' ? 'Javobingizni yozing (nutqingizni matnga o‘giring)' : 'Javobingizni yozing'}
+                    placeholder={exercise.skill === 'speaking' ? 'Javobingizni yozing (nutqingizni matnga o‘giring)' : exercise.skill === 'translation' ? 'Tarjimangizni yozing' : 'Javobingizni yozing'}
                     className="w-full rounded-2xl border border-line/80 bg-white px-4 py-3 text-[14px] leading-relaxed text-ink outline-none focus:border-ember-500/60 dark:border-white/10 dark:bg-white/5 dark:text-white"
                   />
                   {(exercise.skill === 'writing' || exercise.skill === 'speaking') && !result ? (

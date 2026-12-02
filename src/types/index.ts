@@ -968,7 +968,7 @@ export interface LessonProgress {
 // Mashqlar (practice exercises)
 // ---------------------------------------------------------------------------
 
-export type ExerciseSkill = 'reading' | 'listening' | 'speaking' | 'writing';
+export type ExerciseSkill = 'reading' | 'listening' | 'speaking' | 'writing' | 'grammar' | 'translation';
 export type ExerciseLevel = 'A2' | 'B1' | 'B2' | 'C1';
 export type ExerciseQuestionType = 'mcq' | 'gap' | 'short';
 
@@ -987,6 +987,8 @@ export interface ExerciseQuestion {
 export interface Exercise {
   id: string;
   skill: ExerciseSkill;
+  /** Audience for this exercise. Missing historical values are treated as all tracks. */
+  track?: LearningTrack | 'all';
   level: ExerciseLevel;
   title: string;
   /** Short instruction shown above the exercise. */

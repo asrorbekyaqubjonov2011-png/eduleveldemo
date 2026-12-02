@@ -1852,7 +1852,7 @@ Raqamlarni o'zgartirma. Javob qisqa, aniq, o'zbek tilida, kerak bo'lsa ro'yxat b
  */
 export async function generateExercisesFromText(params: {
   source: string;
-  skill: 'reading' | 'listening' | 'speaking' | 'writing';
+  skill: 'reading' | 'listening' | 'speaking' | 'writing' | 'grammar' | 'translation';
   level: string;
   count?: number;
   apiKey?: string;
@@ -1863,7 +1863,9 @@ export async function generateExercisesFromText(params: {
     reading: 'comprehension questions about the passage: multiple-choice ("mcq") and gap-fill ("gap", a single missing word)',
     listening: 'comprehension questions about the listening transcript: multiple-choice ("mcq") and gap-fill ("gap")',
     speaking: 'speaking prompts ("short") that a student answers aloud or in writing, plus one "mcq" vocabulary check',
-    writing: 'writing tasks ("short") with a clear prompt and word limit, plus one "gap" grammar item'
+    writing: 'writing tasks ("short") with a clear prompt and word limit, plus one "gap" grammar item',
+    grammar: 'grammar practice based on the material: mostly gap-fill ("gap") and multiple-choice ("mcq") items',
+    translation: 'translation practice based on the material: short translation prompts ("short"), plus auto-checkable phrase gaps ("gap") where one exact short answer is appropriate'
   };
   const systemInstruction = `You write English practice exercises for Edu Level students at CEFR level ${level}.
 Use ONLY the material the teacher provides. Create exactly ${count} items: ${taskByskill[params.skill]}.

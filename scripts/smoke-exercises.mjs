@@ -64,6 +64,33 @@ check('wrong answers score 0 and reveal the expected answer', r.json.attempt?.sc
 r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q2: '  GOES. ' } }, sc);
 check('gap answer ignores case, spaces and final punctuation', r.json.results?.[1]?.correct === true);
 
+const grammar = await call('POST', 'exercises', {
+  skill: 'grammar', track: 'general', level: 'B1', title: 'Present perfect amaliyoti', passage: 'Present perfect: have/has + past participle.', status: 'published',
+  questions: [{ type: 'gap', prompt: 'She ___ already finished.', correct: 'has', explanation: 'She bilan has ishlatiladi.' }]
+}, oc);
+check('owner publishes a grammar exercise', grammar.status === 200 && grammar.json.exercise?.skill === 'grammar', grammar.json.message);
+const grammarId = grammar.json.exercise?.id;
+r = await call('POST', 'exercises/submit', { exerciseId: grammarId, answers: { q1: 'HAS.' } }, sc);
+check('grammar answer is normalized and graded server-side', r.status === 200 && r.json.attempt?.skill === 'grammar' && r.json.attempt?.score === 1);
+const ieltsStudent = await call('POST', 'auth/register', { name: 'IELTS', surname: 'Talaba', identifier: `ielts-${Date.now()}@test.local`, password: 'studentpass1', track: 'ielts' });
+check('IELTS student registers for track isolation', ieltsStudent.status === 200 && !!ieltsStudent.cookie);
+const ieltsDb = await call('GET', 'db/all', null, ieltsStudent.cookie);
+check('other track cannot see General grammar exercise', !(ieltsDb.json.data.exercises || []).some((e) => e.id === grammarId));
+r = await call('POST', 'exercises/submit', { exerciseId: grammarId, answers: { q1: 'has' } }, ieltsStudent.cookie);
+check('server blocks direct cross-track exercise submission', r.status === 403);
+
+const translation = await call('POST', 'exercises', {
+  skill: 'translation', track: 'general', level: 'B1', title: 'Kundalik tarjima', passage: 'Translate the ideas without changing their meaning.', status: 'published',
+  questions: [
+    { type: 'gap', prompt: '“Men har kuni o‘qiyman” — I ___ every day.', correct: 'study' },
+    { type: 'short', prompt: 'Translate: Learning a language takes patience.', correct: 'Til o‘rganish sabr talab qiladi.' }
+  ]
+}, oc);
+check('owner publishes a translation exercise', translation.status === 200 && translation.json.exercise?.skill === 'translation', translation.json.message);
+const translationId = translation.json.exercise?.id;
+r = await call('POST', 'exercises/submit', { exerciseId: translationId, answers: { q1: 'study', q2: 'Til o‘rganish sabr talab qiladi.' } }, sc);
+check('translation keeps exact items server-graded and open text manual', r.status === 200 && r.json.attempt?.score === 1 && r.json.results?.[1]?.graded === false);
+
 db = await call('GET', 'db/all', null, sc);
 const mine = (db.json.data.exerciseAttempts || []).filter((a) => a.exerciseId === exId);
 check('student sees own attempts', mine.length === 3, `${mine.length} attempts`);
@@ -97,6 +124,8 @@ check('listening submission is graded', listened.status === 200 && listened.json
 check('student can review transcript after submission', (await projectedListening(sc))?.passage === transcript);
 check('other student still cannot read transcript', (await projectedListening(other.cookie))?.passage === '');
 await call('DELETE', `exercises/${listeningId}`, null, oc);
+await call('DELETE', `exercises/${grammarId}`, null, oc);
+await call('DELETE', `exercises/${translationId}`, null, oc);
 
 r = await call('DELETE', `exercises/${exId}`, null, oc);
 check('owner deletes the exercise', r.status === 200);
