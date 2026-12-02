@@ -703,6 +703,37 @@ async function educationPages(browser) {
   }
 }
 
+async function dailyWordSave(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const email = 'v13-word-save-' + randomUUID() + '@test.local';
+    const registered = await context.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Word', surname: 'Fixture', identifier: email, email, track: 'general', password: 'WordFixture-123!' },
+    });
+    assert.equal(registered.status(), 200);
+    const page = await context.newPage();
+    await page.goto(new URL('/#/student', base).href, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /3-Level Lug‘at/ }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Mock imtihon/ }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: /Darajani aniqlash/ }).count(), 1);
+    await page.route('**/api/flashcards', (route) => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture flashcard outage' }),
+    }), { times: 1 });
+    const save = page.getByRole('button', { name: 'Kartaga saqlash', exact: true });
+    await save.click();
+    await page.getByRole('alert').filter({ hasText: 'Fixture flashcard outage' }).waitFor();
+    assert.equal(await save.isEnabled(), true);
+    await shot(page, 'v13-daily-word-save-error-390');
+    await save.click();
+    await page.getByRole('button', { name: 'Saqlandi ✓', exact: true }).waitFor();
+    console.log('PASS daily word waits for server confirmation and quick launch exposes six modules');
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -739,12 +770,17 @@ async function educationPages(browser) {
       await educationPages(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'daily-word-save') {
+      await dailyWordSave(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
     await vipTariffs(browser);
     await siteBuilder(browser);
     await educationPages(browser);
+    await dailyWordSave(browser);
     await motion(browser);
     await miniApp(browser);
     await voice(browser);

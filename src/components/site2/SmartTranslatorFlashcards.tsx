@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { checkTyped } from '../../lib/jev/checkClient';
 import { BLITZ_STARTER_DECK } from '../../data/blitzDeck';
 import { useApp } from '../../context/AppContext';
@@ -36,6 +36,9 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     db.vocabTranslations?.[0] || null
   );
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [savingLevel, setSavingLevel] = useState<'b1' | 'b2' | 'c1' | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const savedTimerRef = useRef<number | null>(null);
 
   // SM-2 Flashcards state
   // Own cards, due ones first (SM-2 order)
@@ -98,7 +101,35 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const [blitzScore, setBlitzScore] = useState(0);
   const [blitzCardIdx, setBlitzCardIdx] = useState(0);
   const [blitzFinished, setBlitzFinished] = useState(false);
+  const [blitzInput, setBlitzInput] = useState('');
+  const [blitzVerdict, setBlitzVerdict] = useState<null | { match: boolean; correct: string; source: string; probability?: number | null }>(null);
+  const [blitzChecking, setBlitzChecking] = useState(false);
   const blitzRemaining = useRef(60);
+  const blitzRoundRef = useRef(0);
+  const blitzAdvanceTimerRef = useRef<number | null>(null);
+
+  const clearBlitzAdvance = useCallback(() => {
+    if (blitzAdvanceTimerRef.current === null) return;
+    window.clearTimeout(blitzAdvanceTimerRef.current);
+    blitzAdvanceTimerRef.current = null;
+  }, []);
+
+  const selectTab = (tab: typeof activeTab) => {
+    if (tab !== 'xp_blitz') {
+      blitzRoundRef.current += 1;
+      clearBlitzAdvance();
+      setBlitzActive(false);
+      setBlitzChecking(false);
+    }
+    setActiveTab(tab);
+  };
+
+  useEffect(() => () => {
+    blitzRoundRef.current += 1;
+    clearBlitzAdvance();
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    window.speechSynthesis?.cancel();
+  }, [clearBlitzAdvance]);
 
   // Blitz timer
   useEffect(() => {
@@ -108,13 +139,16 @@ export const SmartTranslatorFlashcards: React.FC = () => {
       setBlitzSeconds(blitzRemaining.current);
       if (blitzRemaining.current === 0) {
         window.clearInterval(timer);
+        blitzRoundRef.current += 1;
+        clearBlitzAdvance();
         setBlitzActive(false);
+        setBlitzChecking(false);
         setBlitzFinished(true);
         try { confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } }); } catch {}
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [blitzActive]);
+  }, [blitzActive, clearBlitzAdvance]);
 
   const handleTranslate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -139,32 +173,48 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     }
   };
 
-  const handleSaveToFlashcards = (levelKey: 'b1' | 'b2' | 'c1') => {
-    if (!translationResult) return;
+  const handleSaveToFlashcards = async (levelKey: 'b1' | 'b2' | 'c1') => {
+    if (!translationResult || savingLevel) return;
     const detail = translationResult[levelKey];
-    addFlashcard({
-      englishWord: detail.word,
-      ipa: detail.ipa,
-      meaningUz: detail.meaningUz,
-      level: levelKey.toUpperCase() as any,
-      c1Synonym: translationResult.c1.word,
-      exampleEn: detail.examples[0]?.en || '',
-      exampleUz: detail.examples[0]?.uz || ''
-    });
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    setSavingLevel(levelKey);
+    setSaveError('');
+    setSavedSuccess(false);
+    try {
+      const res = await addFlashcard({
+        englishWord: detail.word,
+        ipa: detail.ipa,
+        meaningUz: detail.meaningUz,
+        level: levelKey.toUpperCase() as any,
+        c1Synonym: translationResult.c1.word,
+        exampleEn: detail.examples[0]?.en || '',
+        exampleUz: detail.examples[0]?.uz || ''
+      });
+      if (!res?.success) {
+        setSaveError(res?.message || 'Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+        return;
+      }
+      setSavedSuccess(true);
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => {
+        savedTimerRef.current = null;
+        setSavedSuccess(false);
+      }, 2500);
+    } catch {
+      setSaveError('Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setSavingLevel(null);
+    }
   };
 
   // Blitz: the student types the answer; Jev checks it (see checkTyped). One verdict per card.
-  const [blitzInput, setBlitzInput] = useState('');
-  const [blitzVerdict, setBlitzVerdict] = useState<null | { match: boolean; correct: string; source: string; probability?: number | null }>(null);
-  const [blitzChecking, setBlitzChecking] = useState(false);
   const blitzGo = (nextIdx: number) => {
     setBlitzInput('');
     setBlitzVerdict(null);
     if (nextIdx < rankedCards.length && blitzSecondsRef.current > 0) setBlitzCardIdx(nextIdx);
     else {
+      blitzRoundRef.current += 1;
       setBlitzActive(false);
+      setBlitzChecking(false);
       setBlitzFinished(true);
     }
   };
@@ -176,18 +226,28 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     e?.preventDefault();
     const card = rankedCards[blitzCardIdx];
     if (!card || blitzVerdict || blitzChecking || !blitzInput.trim()) return;
+    const round = blitzRoundRef.current;
+    const currentIndex = blitzCardIdx;
     const correct = card.options[card.correctIndex];
     setBlitzChecking(true);
     const v = await checkTyped(card.word, [correct], blitzInput);
+    if (round !== blitzRoundRef.current) return;
     setBlitzChecking(false);
     if (v.match) setBlitzScore((s) => s + card.xpReward);
     setBlitzVerdict({ match: v.match, correct, source: v.source, probability: v.probability });
-    window.setTimeout(() => blitzGo(blitzCardIdx + 1), v.match ? 700 : 1600);
+    clearBlitzAdvance();
+    blitzAdvanceTimerRef.current = window.setTimeout(() => {
+      blitzAdvanceTimerRef.current = null;
+      if (round === blitzRoundRef.current) blitzGo(currentIndex + 1);
+    }, v.match ? 700 : 1600);
   };
 
   const handleStartBlitz = () => {
+    blitzRoundRef.current += 1;
+    clearBlitzAdvance();
     setBlitzInput('');
     setBlitzVerdict(null);
+    setBlitzChecking(false);
     setBlitzScore(0);
     setBlitzCardIdx(0);
     setBlitzSeconds(60);
@@ -216,7 +276,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
         {/* Tab buttons */}
         <div className="flex items-center gap-1.5 p-1 bg-stone-900 border border-stone-800 rounded-2xl shrink-0">
           <button
-            onClick={() => setActiveTab('translator')}
+            onClick={() => selectTab('translator')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'translator'
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs'
@@ -226,7 +286,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
             3-Level Tarjimon
           </button>
           <button
-            onClick={() => setActiveTab('sm2_cards')}
+            onClick={() => selectTab('sm2_cards')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'sm2_cards'
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs'
@@ -236,7 +296,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
             SM-2 Kartalar
           </button>
           <button
-            onClick={() => setActiveTab('xp_blitz')}
+            onClick={() => selectTab('xp_blitz')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'xp_blitz'
                 ? 'bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-xs'
@@ -279,6 +339,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
               <span>So'z muvaffaqiyatli shaxsiy Flashcard to'plamingizga qo'shildi!</span>
             </div>
           )}
+          {saveError ? (
+            <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {saveError}
+            </div>
+          ) : null}
 
           {/* 3-Level Output Cards Grid */}
           {translationResult && (
@@ -326,10 +391,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('b1')}
-                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-blue-500" />
-                  <span>B1 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'b1' ? 'Saqlanmoqda…' : 'B1 Kartochkaga Saqlash'}</span>
                 </button>
               </div>
 
@@ -376,10 +442,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('b2')}
-                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>B2 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'b2' ? 'Saqlanmoqda…' : 'B2 Kartochkaga Saqlash'}</span>
                 </button>
               </div>
 
@@ -429,10 +496,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('c1')}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white text-xs font-bold shadow-md hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white text-xs font-bold shadow-md hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
-                  <span>C1 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'c1' ? 'Saqlanmoqda…' : 'C1 Kartochkaga Saqlash'}</span>
                 </button>
 
                 <JevPractice word={translationResult.b1.word} meaning={translationResult.b1.meaningUz} />

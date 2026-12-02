@@ -231,6 +231,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [wordIndex, setWordIndex] = useState<number>(0);
   const [savedWordsMap, setSavedWordsMap] = useState<Record<string, boolean>>({});
   const [isSpeakingWord, setIsSpeakingWord] = useState<boolean>(false);
+  const [savingDailyWord, setSavingDailyWord] = useState(false);
+  const [dailyWordError, setDailyWordError] = useState('');
 
   const dailyWordsDeck = [
     {
@@ -281,7 +283,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   ];
 
   const dailyWord = dailyWordsDeck[wordIndex] || dailyWordsDeck[0];
-  const isWordSaved = Boolean(savedWordsMap[dailyWord.word]);
+  const isWordSaved = Boolean(
+    savedWordsMap[dailyWord.word] ||
+    (db.flashcards || []).some((card) =>
+      card.userId === currentUser?.id && card.englishWord.trim().toLocaleLowerCase() === dailyWord.word.toLocaleLowerCase()
+    )
+  );
 
   const handleSpeakDailyWord = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -296,19 +303,32 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     }
   };
 
-  const handleSaveDailyWord = () => {
-    if (isWordSaved) return;
-    addFlashcard({
-      englishWord: dailyWord.word,
-      ipa: dailyWord.ipa,
-      meaningUz: dailyWord.meaningUz,
-      level: 'C1',
-      c1Synonym: dailyWord.synonyms,
-      exampleEn: dailyWord.exampleEn,
-      exampleUz: dailyWord.exampleUz
-    });
-    setSavedWordsMap((prev) => ({ ...prev, [dailyWord.word]: true }));
-    confetti({ particleCount: 30, spread: 45, origin: { y: 0.7 } });
+  const handleSaveDailyWord = async () => {
+    if (isWordSaved || savingDailyWord) return;
+    const word = dailyWord.word;
+    setSavingDailyWord(true);
+    setDailyWordError('');
+    try {
+      const res = await addFlashcard({
+        englishWord: word,
+        ipa: dailyWord.ipa,
+        meaningUz: dailyWord.meaningUz,
+        level: 'C1',
+        c1Synonym: dailyWord.synonyms,
+        exampleEn: dailyWord.exampleEn,
+        exampleUz: dailyWord.exampleUz
+      });
+      if (!res?.success) {
+        setDailyWordError(res?.message || 'Kartochka saqlanmadi. Qayta urinib ko‘ring.');
+        return;
+      }
+      setSavedWordsMap((prev) => ({ ...prev, [word]: true }));
+      confetti({ particleCount: 30, spread: 45, origin: { y: 0.7 } });
+    } catch {
+      setDailyWordError('Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setSavingDailyWord(false);
+    }
   };
 
   // 3. Skill levels from the student's own results (no sample values)
@@ -786,7 +806,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </button>
               <button
                 onClick={handleSaveDailyWord}
-                disabled={isWordSaved}
+                disabled={isWordSaved || savingDailyWord}
                 className={cn(
                   'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all',
                   isWordSaved
@@ -795,9 +815,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 )}
               >
                 <BookmarkCheck className="h-3.5 w-3.5" />
-                <span>{isWordSaved ? 'Saqlandi ✓' : 'Kartaga saqlash'}</span>
+                <span>{isWordSaved ? 'Saqlandi ✓' : savingDailyWord ? 'Saqlanmoqda…' : 'Kartaga saqlash'}</span>
               </button>
             </div>
+            {dailyWordError ? <p role="alert" className="mt-2 text-right text-[11px] font-semibold text-rose-700 dark:text-rose-300">{dailyWordError}</p> : null}
           </Glass>
         </Reveal>
 
@@ -1010,6 +1031,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 hint: 'Cambridge & CEFR PDF',
                 icon: <BookOpen className="h-4 w-4" />,
                 tab: 'library'
+              },
+              {
+                label: 'Mock imtihon',
+                hint: 'Vaqtli to‘liq sinov',
+                icon: <Award className="h-4 w-4" />,
+                tab: 'tests'
+              },
+              {
+                label: 'Darajani aniqlash',
+                hint: 'Placement va Level Test',
+                icon: <Target className="h-4 w-4" />,
+                tab: 'level_tests'
               }
             ].map((tile, i) => (
               <button
