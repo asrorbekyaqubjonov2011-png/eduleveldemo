@@ -528,6 +528,66 @@ async function navigation(browser) {
     await ownerPage.getByRole('alert').filter({ hasText: 'Fixture pack outage' }).waitFor();
     assert.equal(await packTitle.inputValue(), 'Retry saqlanadigan fixture paket');
     console.log('PASS Owner thematic pack keeps a rejected form retryable');
+    const browserPackId = `browser-pack-${randomUUID()}`;
+    const browserPackTitle = 'Mobil resume fixture paket';
+    const createdBrowserPack = await context.request.post(new URL('/api/owner/thematic-packs', base).href, {
+      data: {
+        pack: {
+          id: browserPackId,
+          title: browserPackTitle,
+          category: 'grammar',
+          level: 'B1',
+          description: 'Disposable browser fixture',
+          rewardXp: 0,
+          rewardPoints: 0,
+          icon: '🧩',
+          questions: [{ id: 'browser-pack-q1', prompt: 'B javobini tanlang', options: ['A javob', 'B javob'], correctAnswerIndex: 1, explanation: 'B to‘g‘ri' }],
+        },
+      },
+    });
+    assert.equal(createdBrowserPack.status(), 200);
+    const studentContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    try {
+      const packEmail = `pack-${randomUUID()}@test.local`;
+      const registered = await studentContext.request.post(new URL('/api/auth/register', base).href, {
+        data: { name: 'Pack', surname: 'Fixture', email: packEmail, identifier: packEmail, password: 'PackFixture-123!' },
+      });
+      assert.equal(registered.status(), 200);
+      const student = await studentContext.newPage();
+      const openPacks = async () => {
+        await student.locator('main > div.lg\\:hidden > button').click();
+        await student.getByRole('button', { name: 'Test paketlari', exact: true }).click();
+        await student.getByRole('button', { name: `${browserPackTitle} paketini boshlash`, exact: true }).click();
+      };
+      await student.goto(new URL('/#/student', base).href);
+      await openPacks();
+      const optionB = student.getByRole('button', { name: 'B B javob', exact: true });
+      await optionB.click();
+      await student.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith('edulevel:thematic:v1:')));
+      assert.equal(await optionB.getAttribute('aria-pressed'), 'true');
+      await student.reload();
+      await openPacks();
+      const restoredB = student.getByRole('button', { name: 'B B javob', exact: true });
+      assert.equal(await restoredB.getAttribute('aria-pressed'), 'true');
+      await student.route('**/api/thematic-packs/grade', async route => {
+        const saved = await route.fetch();
+        assert.equal(saved.status(), 200);
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Fixture response lost' }) });
+      }, { times: 1 });
+      const submitPack = student.getByRole('button', { name: 'Natijani Yuborish', exact: true });
+      await submitPack.click();
+      await student.getByRole('alert').filter({ hasText: 'Fixture response lost' }).waitFor();
+      await submitPack.click();
+      await student.getByText('Oldingi yuborish natijasi xavfsiz tiklandi.', { exact: true }).waitFor();
+      const draftKeys = await student.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('edulevel:thematic:v1:')));
+      assert.equal(draftKeys.length, 0);
+      await shot(student, 'v13-thematic-idempotent-resume-390');
+      console.log('PASS Student thematic draft resumes and a lost success retries idempotently');
+    } finally {
+      await studentContext.close();
+      const removedBrowserPack = await context.request.post(new URL('/api/owner/thematic-packs', base).href, { data: { deleteId: browserPackId } });
+      assert.equal(removedBrowserPack.status(), 200);
+    }
     const ownerSnapshot = await (await context.request.get(new URL('/api/db/all', base).href)).json();
     const originalEdubekSettings = ownerSnapshot.data.features?.edubekSettings || {};
     await filter.fill('Sozlamalar');
