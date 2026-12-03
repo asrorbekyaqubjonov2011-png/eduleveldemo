@@ -53,23 +53,21 @@ export const ThematicQuizPacksView: React.FC = () => {
 
   useEffect(() => {
     if (!selectedPack || !currentUser?.id || isCompleted || !submissionIdRef.current) return;
-    const persist = (showWarning: boolean) => {
-      if (submittedRef.current) return;
-      try {
-        localStorage.setItem(
-          thematicDraftKey(currentUser.id, selectedPack.id),
-          serializeThematicDraft(currentUser.id, selectedPack.id, { answers, currentQIndex, submissionId: submissionIdRef.current })
-        );
-        if (showWarning) setStorageWarning(null);
-      } catch {
-        if (showWarning) setStorageWarning('Qurilma xotirasi yopiq. Sahifani yangilasangiz, paket javoblari tiklanmasligi mumkin.');
-      }
-    };
-    const timer = window.setTimeout(() => persist(true), 350);
-    return () => {
-      window.clearTimeout(timer);
-      persist(false);
-    };
+    if (submittedRef.current) return;
+    let warningTimer: number | null = null;
+    try {
+      // The payload is tiny. Persist synchronously so a refresh immediately after
+      // choosing an answer cannot race a debounce timer and restore stale data.
+      localStorage.setItem(
+        thematicDraftKey(currentUser.id, selectedPack.id),
+        serializeThematicDraft(currentUser.id, selectedPack.id, { answers, currentQIndex, submissionId: submissionIdRef.current })
+      );
+    } catch {
+      warningTimer = window.setTimeout(() => {
+        setStorageWarning('Qurilma xotirasi yopiq. Sahifani yangilasangiz, paket javoblari tiklanmasligi mumkin.');
+      }, 0);
+    }
+    return () => { if (warningTimer !== null) window.clearTimeout(warningTimer); };
   }, [answers, currentQIndex, currentUser?.id, isCompleted, selectedPack]);
 
   const handleStartPack = (pack: ThematicQuizPack) => {

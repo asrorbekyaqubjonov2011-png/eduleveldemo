@@ -46,6 +46,13 @@ async function inspect(page, route, width, screenshot) {
       await ctx.close();
     }
     const anon=await browser.newContext({ignoreHTTPSErrors:base.protocol==='https:'});
+    const publicPage=await anon.request.get(base.href);
+    const publicCsp=publicPage.headers()['content-security-policy']||'';
+    check('public CSP blocks plugins and cross-origin framing',publicCsp.includes("object-src 'none'")&&publicCsp.includes("frame-ancestors 'self'"));
+    check('self-hosted fonts need no Google Fonts CSP access',!publicCsp.includes('fonts.googleapis.com')&&!publicCsp.includes('fonts.gstatic.com'));
+    const miniPage=await anon.request.get(new URL('/miniapp',base).href);
+    const miniCsp=miniPage.headers()['content-security-policy']||'';
+    check('Mini App CSP allows Telegram script and framing only on its route',miniCsp.includes('script-src')&&miniCsp.includes('https://telegram.org')&&miniCsp.includes('frame-ancestors https://web.telegram.org'));
     check('anonymous owner API refused',(await anon.request.get(new URL('/api/owner/ai-providers',base).href)).status()===401);
     check('AI stream rejects oversized payload', (await anon.request.post(new URL('/api/ai-stream',base).href,{data:{userMessage:'x'.repeat(97000)}})).status()===413);
     check('AI stream rejects invalid JSON shape', (await anon.request.post(new URL('/api/ai-stream',base).href,{data:'null',headers:{'Content-Type':'application/json'}})).status()===400);

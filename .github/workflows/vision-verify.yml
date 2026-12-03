@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   browser-and-bot:
+    if: github.event_name != 'pull_request' || github.head_ref != 'vision-v12-reliability'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:

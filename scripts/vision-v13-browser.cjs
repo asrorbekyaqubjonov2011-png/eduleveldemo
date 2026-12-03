@@ -563,7 +563,10 @@ async function navigation(browser) {
       await openPacks();
       const optionB = student.getByRole('button', { name: 'B B javob', exact: true });
       await optionB.click();
-      await student.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith('edulevel:thematic:v1:')));
+      await student.waitForFunction(() => Object.entries(localStorage).some(([key, value]) => {
+        if (!key.startsWith('edulevel:thematic:v1:')) return false;
+        try { return Object.values(JSON.parse(value).answers || {}).includes(1); } catch { return false; }
+      }));
       assert.equal(await optionB.getAttribute('aria-pressed'), 'true');
       await student.reload();
       await openPacks();
