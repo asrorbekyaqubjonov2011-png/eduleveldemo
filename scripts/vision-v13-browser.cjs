@@ -410,6 +410,7 @@ async function navigation(browser) {
     const navigatorDialog = page.getByRole('dialog', { name: 'Edu Level Smart Navigator' });
     await navigatorDialog.waitFor();
     const navigatorSearch = navigatorDialog.getByRole('combobox', { name: 'Kurs, test yoki mashq qidirish' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Kurs, test yoki mashq qidirish');
     assert.equal(await navigatorSearch.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
     await page.keyboard.press('Escape');
