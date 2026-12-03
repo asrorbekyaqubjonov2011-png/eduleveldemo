@@ -392,6 +392,7 @@ export const ResultsManager: React.FC = () => {
                     key={i}
                     type="button"
                     onClick={() => setPhotoUrl(url)}
+                    aria-label={`${i + 1}-namunaviy o‘quvchi suratini tanlash`}
                     className="w-6 h-6 rounded-full overflow-hidden border border-stone-300 dark:border-stone-700 hover:scale-110 transition-transform"
                   >
                     <img src={url} alt={`avatar-${i}`} className="w-full h-full object-cover" />
@@ -489,25 +490,31 @@ export const ResultsManager: React.FC = () => {
 
               <div className="flex items-center gap-1">
                 <button
+                  type="button"
                   onClick={() => handleTogglePublish(res)}
                   disabled={mutationBusyId !== null}
                   aria-busy={mutationBusyId === res.id}
+                  aria-label={`${res.studentName} natijasini ${res.isPublished ? 'yashirish' : 'e’lon qilish'}`}
                   title={res.isPublished ? "Yashirish" : "Chiqarish"}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
                 >
                   {res.isPublished ? <Eye className="w-4 h-4 text-emerald-600" /> : <EyeOff className="w-4 h-4" />}
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleStartEdit(res)}
                   disabled={mutationBusyId !== null}
+                  aria-label={`${res.studentName} natijasini tahrirlash`}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600"
                 >
                   <Edit3 className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDelete(res.id)}
                   disabled={mutationBusyId !== null}
                   aria-busy={mutationBusyId === res.id}
+                  aria-label={`${res.studentName} natijasini o‘chirish`}
                   className="p-1.5 rounded-lg text-stone-400 hover:text-red-600"
                 >
                   <Trash2 className="w-4 h-4" />

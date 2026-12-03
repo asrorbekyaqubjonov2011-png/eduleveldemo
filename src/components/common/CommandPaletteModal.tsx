@@ -44,9 +44,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const resetTimer = window.setTimeout(() => {
       setQuery('');
       setSelectedIndex(0);
@@ -55,6 +59,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     return () => {
       window.clearTimeout(resetTimer);
       window.clearTimeout(focusTimer);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [isOpen]);
 
@@ -179,6 +185,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+      } else if (e.key === 'Tab') {
+        const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        ) || [])].filter((element) => element.offsetParent !== null);
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (!first || !last) return;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIndex((prev) => (prev + 1) % Math.max(1, filteredItems.length));
@@ -202,10 +222,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       <div
         className="fixed inset-0 bg-stone-950/75 backdrop-blur-sm transition-opacity"
         onClick={onClose}
+        aria-hidden="true"
       />
 
       {/* Modal Window */}
-      <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-[#0B0F19] border border-stone-200 dark:border-stone-800 rounded-2xl shadow-2xl overflow-hidden animate-site-fade-in">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="command-palette-title"
+        className="relative z-10 w-full max-w-2xl bg-white dark:bg-[#0B0F19] border border-stone-200 dark:border-stone-800 rounded-2xl shadow-2xl overflow-hidden animate-site-fade-in"
+      >
+        <h2 id="command-palette-title" className="sr-only">Edu Level Smart Navigator</h2>
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-stone-200 dark:border-stone-800">
           <Search className="w-5 h-5 text-cyan-500 shrink-0" />
@@ -215,6 +243,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             value={query}
             onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
             placeholder="CEFR Reading, IELTS Mock, Video dars yoki lug‘at qidiring..."
+            aria-label="Kurs, test yoki mashq qidirish"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="command-palette-results"
+            aria-activedescendant={filteredItems[selectedIndex] ? `command-option-${selectedIndex}` : undefined}
             className="w-full bg-transparent text-sm sm:text-base text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none"
           />
           {query && (
@@ -235,7 +269,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[65vh] overflow-y-auto p-2 divide-y divide-stone-100 dark:divide-stone-800/60">
+        <div id="command-palette-results" role="listbox" aria-label="Qidiruv natijalari" className="max-h-[65vh] overflow-y-auto p-2 divide-y divide-stone-100 dark:divide-stone-800/60">
           {filteredItems.length === 0 ? (
             <div className="py-12 text-center">
               <p className="text-sm font-semibold text-stone-700 dark:text-stone-300">
@@ -253,7 +287,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 return (
                   <button
                     key={item.id}
+                    id={`command-option-${idx}`}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onClick={item.action}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={`w-full text-left px-3.5 py-3 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer ${
