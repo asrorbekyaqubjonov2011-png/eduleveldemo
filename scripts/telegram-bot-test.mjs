@@ -49,6 +49,8 @@ const reja = await send(msg(5001, 'student_a', '/reja'));
 check('student: owner command /reja refused', reja.texts.some((t) => /faqat ustoz/i.test(t)));
 const cb = await send({ callback_query: { id: 'cb1', from: { id: 5001, username: 'student_a' }, data: 'admin:stats', message: { message_id: 2, chat: { id: 5001, type: 'private' } } } });
 check('student: admin button refused', cb.texts.some((t) => /faqat ustoz/i.test(t)));
+const menuCallback = await send({ callback_query: { id: 'cb-menu', from: { id: 5001, username: 'student_a' }, data: 'menu:learn', message: { message_id: 3, chat: { id: 5001, type: 'private' }, text: 'Menyu' } } });
+check('inline menu reuses the existing message instead of cluttering chat', menuCallback.calls.some((c) => c.method === 'editMessageText'));
 
 const ownerFirst = await send(msg(7001, 'ownertg', '/reja'));
 check('owner (right username, first use) is accepted', ownerFirst.s === 200 && !ownerFirst.texts.some((t) => /faqat ustoz/i.test(t)));

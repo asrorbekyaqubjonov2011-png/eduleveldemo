@@ -1795,18 +1795,33 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const isGroup = chatType === 'group' || chatType === 'supergroup';
     const from = cb ? cb.from : msg.from;
     const reply = async (text: string, extra: Record<string, unknown> = {}) => {
+      const replace = extra.replace === true;
+      const telegramExtra = { ...extra };
+      delete telegramExtra.replace;
       // The owner's main menu also leads to the control room.
-      const markup = extra.reply_markup === BOT_MENU && isOwnerChat ? BOT_MENU_OWNER : extra.reply_markup;
+      const markup = telegramExtra.reply_markup === BOT_MENU && isOwnerChat ? BOT_MENU_OWNER : telegramExtra.reply_markup;
       // Long reports are sent as readable plain-text pages; only the final page gets the action buttons.
       const pages = splitTelegramText(text.length > 3900 ? stripHtml(text) : text);
       let result: unknown;
       for (let i = 0; i < pages.length; i += 1) {
         const last = i === pages.length - 1;
-        result = await telegramApi('sendMessage', {
+        const common = {
           chat_id: chatId,
           text: pages[i],
-          ...extra,
+          ...telegramExtra,
           ...(!last ? { reply_markup: undefined } : markup ? { reply_markup: markup } : {})
+        };
+        if (replace && pages.length === 1 && cb?.message?.message_id) {
+          try {
+            result = await telegramApi('editMessageText', { ...common, message_id: cb.message.message_id });
+            continue;
+          } catch (error) {
+            if (/message is not modified/i.test(error instanceof Error ? error.message : '')) return undefined;
+            // Old messages and some Telegram clients cannot be edited; sending a fresh card is the safe fallback.
+          }
+        }
+        result = await telegramApi('sendMessage', {
+          ...common
         }).catch(() => undefined);
       }
       return result;
@@ -1888,7 +1903,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         if (parts[1] === 'broadcast') await setChatFlag(chatId, 'opted_out', off).catch(() => undefined);
       }
       const flags = await chatFlags(chatId).catch(() => ({ optedOut: false, remindersOff: false }));
-      await reply(settingsText(flags, !!linked), { reply_markup: settingsMarkup(flags) });
+      await reply(settingsText(flags, !!linked), { reply_markup: settingsMarkup(flags), replace: true });
       return NextResponse.json({ ok: true });
     }
 
@@ -1963,8 +1978,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
     if (cb && String(cb.data || '').startsWith('menu:')) {
       const key = String(cb.data).slice(5);
-      if (key === 'main') await reply(welcomeText(linked), { reply_markup: BOT_MENU });
-      else if (SUBMENUS[key]) await reply(`<b>${SUBMENUS[key].title}</b>\nKerakli bo‘limni tanlang.`, { reply_markup: submenuMarkup(key) });
+      if (key === 'main') await reply(welcomeText(linked), { reply_markup: BOT_MENU, replace: true });
+      else if (SUBMENUS[key]) await reply(`<b>${SUBMENUS[key].title}</b>\nKerakli bo‘limni tanlang.`, { reply_markup: submenuMarkup(key), replace: true });
       return NextResponse.json({ ok: true });
     }
 
