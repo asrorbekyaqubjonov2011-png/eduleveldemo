@@ -1,5 +1,9 @@
 # V13 o‘zgarishlari
 
+- EduBek Gemini TTS audio keshi umumiy hajmsiz 300 entry o‘rniga 24 MiB/48 entry/4 MiB per-entry limitli LRU bo‘ldi. Katta audio javob foydalanuvchiga beriladi, ammo server RAM’ida saqlanmaydi.
+- DB snapshot admission bepul Render xotirasiga mos 3 faol so‘rov, 32 kutuvchi va 2,5 soniya deadline bilan sozlandi. Pool/queue/connection/statement/query timeoutlar xavfsiz diapazonli environment sozlamalariga ega. Ikki 2 800-so‘rovli lokal rampda 503 = 0 va recovery = 200.
+- `ws` transitive dependency 8.23.0 ga pin qilindi; memory-exhaustion DoS `GHSA-37g9-w4hg-h9qr` yopildi. Production dependency audit 228 paketda 0 advisory qaytardi.
+
 - Global Smart Navigator endi semantik modal/combobox/listbox, faol option, background scroll lock, klaviatura focus trap va yopilganda trigger focusini tiklashga ega. Mobil Chromium ssenariysi Ctrl+K → fokus → Escape → fokus/scroll restore oqimini tekshiradi. Owner Natijalar kartasidagi icon-only publish/edit/delete va namuna surat amallari screen-reader nomlari hamda aniq `button` turini oldi.
 - Self-hosted shriftlar uchun keraksiz Google Fonts `style-src`/`font-src` CSP ruxsatlari olib tashlandi. HTTPS smoke public sahifaning plugin/cross-frame blokini va faqat `/miniapp` route’idagi Telegram script/frame istisnosini tekshiradi.
 - V13 branch CI push triggeriga ega; shu branch PR eventidagi duplicate job skip qilinadi. Push va PR concurrency guruhlari event bo‘yicha ajratilgan, shuning uchun skip run haqiqiy push suite’ni bekor qilmaydi. Boshqa PR branchlari uchun `pull_request` tekshiruvi saqlanadi va bir SHA uchun runner vaqtini ikki marta sarflamaydi.

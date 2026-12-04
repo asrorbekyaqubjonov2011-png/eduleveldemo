@@ -1,5 +1,9 @@
 # Joriy checkpoint — V13 davom etmoqda
 
+- 2026-12-04 server xotira bosimi qayta ko‘rildi: EduBek TTS keshi 24 MiB bilan chegaralandi; DB snapshot default parallelismi 3, navbat 32/2,5 s bo‘ldi; statement va client query timeoutlari qo‘shildi. Ketma-ket ikki 2 800-so‘rovli izolyatsiyalangan rampda 0 ta 503, recovery 200, 24 parallel p95 222/241 ms va RSS 453 864/408 320 KiB bo‘ldi. 240 unit, TypeScript va 110 sahifali build o‘tdi.
+- Supabase production read-only health: `ACTIVE_HEALTHY`, cache hit 99,99%, lock wait 0, connection wait 0; 33 public jadval RLS bilan fail-closed. Production write/migration bajarilmadi.
+- Yangi `ws` high-severity memory DoS advisory 8.23.0 override bilan tuzatildi; yangilangan production audit 228 paketda 0 advisory.
+
 - Owner Test paketlari server validatsiyasi fail-closed qilindi: noto‘g‘ri javob indeksi endi `0` ga aylantirilmaydi, takror/bo‘sh variant saqlanmaydi. Student submission retry idempotent, bo‘sh paket xavfsiz disabled, javob/pozitsiya/submission ID esa validatsiyalangan local draftda resume qilinadi. Izolyatsiyalangan Owner Forms suite create, ruxsat, student answer-key projection, submit/retry, delete va katalog restore oqimini qamraydi.
 - Owner Global analitika boshqaruvlari endi dekorativ emas: vaqt oralig‘i va track grafikni qayta hisoblaydi, invalid/future yozuvlar chiqariladi, faol o‘quvchi kuniga bir marta sanaladi. 3 unit regression va Chromium owner ssenariysi qo‘shildi.
 - Branch: `vision-v12-reliability`; PR #1; so‘nggi ikki-workflow CI tasdiqlangan push: `31af4ea9427c3f5cf93b798d3336ba27b399a492`. `main` ga merge qilinmadi.

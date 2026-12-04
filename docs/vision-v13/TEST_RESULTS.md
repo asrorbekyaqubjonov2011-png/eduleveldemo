@@ -1,5 +1,14 @@
 # Test natijalari
 
+## 2026-12-04 server xotirasi va Supabase health
+
+- TypeScript muvaffaqiyatli; ESLint 0 xato va 26 ta mavjud dinamik tashqi `<img>` ogohlantirishi.
+- 240 unit/regression test 54 faylda o‘tdi; byte-limitli TTS LRU va DB runtime limitlari uchun 6 yangi test qo‘shildi.
+- Next production build 110 sahifani muvaffaqiyatli yaratdi.
+- Ketma-ket ikki lokal ramp: har biri 2 800 so‘rov, 24 parallel bosqichda 1 680 so‘rov, 0 HTTP 503, recovery 200. 24 parallel p95 222/241 ms; RSS 453 864/408 320 KiB.
+- Supabase production read-only: `ACTIVE_HEALTHY`, 99,99% cache hit, 0 waiting lock, 0 active connection wait. Hech qanday production write/migration bajarilmadi.
+- `bun audit --production`: 228 production paketida 0 advisory. Yangi `ws@8.22.0` memory-exhaustion DoS advisory xavfsiz `8.23.0` override bilan yopildi va lockfile yangilandi.
+
 - `31af4ea` checkpointida [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47109680990) va [Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47109680952) yashil. Verification frozen install, TypeScript, ESLint, 234 unit/regression va 110 sahifali buildni; integration disposable Postgres migration/build, browser-auth/load burst, Dock, Placement, voice/Mini App/accessible navigation, thematic tez-refresh + lost-response idempotent retry, ta’lim kontraktlari, Telegram va Owner CRUD suite’larini tasdiqladi.
 - `ffc4a51` [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47107933099) yashil: frozen install, TypeScript, ESLint 0 xato/26 tahlil qilingan tashqi-rasm ogohlantirishi, 52 faylda 234 unit/regression test va 110 sahifali production build muvaffaqiyatli.
 - `e691d3a` [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47109089834) yashil. Integration Smart Navigator’ning 50 ms fokus lifecycle’i tugashidan oldingi darhol assertionni aniqladi; browser testi endi dialog ko‘ringani bilan fokus o‘rnatilganini alohida kutadi, so‘ng activeElement/focus-restore kontraktini tekshiradi.

@@ -26,6 +26,14 @@ Owner va moliya regressiyasidan keyingi lokal rampda 2240 so‘rovning hech biri
 
 `GET /api/db/all` yangi snapshotni klonlash va qayta fingerprint qilishni kesh mavjud bo‘lganda faqat VIP gift o‘zgarishi talab etilsa bajaradi. Owner, o‘quvchi va mehmon bir xil keshdan parallel javob olganda kutubxona ruxsatlari saqlanishi tekshirildi.
 
+## 2026-12-04 xotira xavfsizligi qayta sinovi
+
+EduBek Gemini TTS keshi ilgari 300 ta WAV `Buffer`ni umumiy byte limitisiz saqlardi. U 48 entry, 24 MiB umumiy va 4 MiB/entry limitli LRU bilan almashtirildi; katta audio javob ishlaydi, lekin RAM keshiga olinmaydi. Snapshot admission defaulti 5 dan 3 ga tushirildi, navbat 32 so‘rov/2,5 soniyaga kengaydi. Pool 8 ulanishni saqlaydi va auth/Telegram/storage uchun kamida uchta spare ulanish qoladi. Pool, active snapshot, queue, connection/idle, statement va client query timeoutlar qat’iy diapazonli environment sozlamalariga ega.
+
+Bir xil lokal Next jarayonida ketma-ket ikkita rampning har biri 2 800 so‘rov yubordi. Har rampda 24 parallel mijoz bosqichi 1 680 so‘rov bo‘ldi. Ikkalasida ham HTTP 503 soni 0, yakuniy recovery 200. 24 mijoz p95 222 va 241 ms, throughput 219,5 va 208,2 req/s. RSS cho‘qqilari 453 864 va 408 320 KiB; oldingi moliya rampidagi 532 240 KiB natijadan past. 240 unit test, TypeScript va 110 sahifali production build o‘tdi. Bu production sig‘imi kafolati emas; Render telemetriyasi va uzoq soak test tashqi release gate bo‘lib qoladi. [Ramp 1](evidence/memory-safe-load-1.json) · [Ramp 2](evidence/memory-safe-load-2.json)
+
+Production Supabase read-only tekshiruvida loyiha `ACTIVE_HEALTHY`, DB hajmi 18 585 267 byte, cache hit 99,99%, kutilayotgan lock 0, faol connection wait 0 bo‘ldi. 33 public jadvalda RLS yoqilgan; policy yo‘qligi Data API uchun fail-closed, server esa alohida pool orqali ishlaydi. 24 soatlik agregat logda bitta idle `08006` uzilishidan boshqa Postgres error-state kuzatilmadi. Production ma’lumotlari o‘zgartirilmadi.
+
 2026-11-30 qayta audit: `bun audit --production` 228 production paketida advisory topmadi. To‘liq 936 paketli tree’da 5 ta moderate transitive advisory qoldi; high va critical 0. `bun audit fix --dry-run` xavfsiz range ichida 0 ta fix topdi: zarur versiyalar `firebase-tools`, `@google-cloud/pubsub`, `gaxios`, `glob` va typography dependent range’lari bilan to‘silgan. Majburiy major override qo‘llanmadi.
 
 Yangidan ishga tushirilgan ikki lokal jarayonda 2240 tadan so‘rov yuborildi. RSS cho‘qqisi 433 264 KiB dan 418 240 KiB gacha, 24 mijoz bosqichining p95 ko‘rsatkichi 250 ms dan 210 ms gacha tushdi. Shu bosqichda CPU vaqti 5410 ms dan 6710 ms gacha ko‘tarildi. Ikkala sinovda 503 soni 0 va health 200. Bu bitta oldin/keyin juftligi. Uzoq vaqt ishlagan instance xotirasi va production Render telemetriyasi hali tekshiriladi. [Oldin](evidence/projection-before.json) · [Keyin](evidence/projection-after.json)

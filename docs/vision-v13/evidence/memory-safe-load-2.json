@@ -1,0 +1,12 @@
+{
+  "scope": "same isolated server, consecutive second ramp",
+  "configuration": { "activeSnapshots": 3, "poolMax": 8, "queueLimit": 32, "queueWaitMs": 2500 },
+  "stages": [
+    { "concurrency": 4, "requests": 280, "statuses": { "200": 240, "401": 40 }, "p50Ms": 29, "p95Ms": 95, "requestsPerSecond": 105.1, "serverCpuMs": 2990 },
+    { "concurrency": 12, "requests": 840, "statuses": { "200": 720, "401": 120 }, "p50Ms": 60, "p95Ms": 148, "requestsPerSecond": 170.4, "serverCpuMs": 5310 },
+    { "concurrency": 24, "requests": 1680, "statuses": { "200": 1440, "401": 240 }, "p50Ms": 90, "p95Ms": 241, "requestsPerSecond": 208.2, "serverCpuMs": 8940, "serverTimingP95": { "queue": 173, "pool": 1, "cache": 41, "handler": 53, "persist": 3, "snapshot": 45, "query": 25 } }
+  ],
+  "http503": 0,
+  "rssPeakKiB": 408320,
+  "recovery": 200
+}

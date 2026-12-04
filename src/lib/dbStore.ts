@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import type { AppDatabase, AuditLog } from '../types';
 import { createAdmission } from './db/admission';
 import { getPool } from './db/pool';
+import { databaseRuntimeConfig } from './db/runtimeConfig';
 import { ensureBootstrap } from './db/bootstrap';
 import { buildRows, fingerprint, loadDatabase, persistDatabase } from './db/snapshot';
 import { requireContext, runWithContext } from './db/context';
@@ -70,7 +71,8 @@ type Handler<A extends unknown[]> = (req: NextRequest, ...args: A) => Promise<Ne
 
 // Keep spare pool connections for auth, Telegram and other nested database operations.
 // On the free instance a bounded busy response is safer than an unbounded connection queue.
-const admission = createAdmission(5, 24, 1800);
+const databaseLimits = databaseRuntimeConfig();
+const admission = createAdmission(databaseLimits.activeRequests, databaseLimits.queueLimit, databaseLimits.queueWaitMs);
 let activeWebhooks = 0;
 const MAX_WEBHOOKS = 2;
 const busy = () => NextResponse.json(

@@ -28,9 +28,9 @@
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
 | 25 | Supabase | INVENTORIED | 6 migration lokal, production read-only agregat | Production backup/restore va DB connection target |
 | 26 | Firebase | BLOCKED | Firebase token verifikatsiyasi kodda | Firebase Console va Google OAuth |
-| 27 | Server optimizatsiyasi | IMPLEMENTED | `db/all` snapshot proyeksiyasi, lokal RSS, CPU va latency bo‘yicha oldin/keyin o‘lchov | Renderda uzluksiz ishlash profili |
-| 28 | DB pooling | IMPLEMENTED | DB pool local/TLS host tanlash aniqlashtirildi | Pooling metrikalari, tranzaksiya va deadline auditi |
-| 29 | Load test | IMPLEMENTED | 2240 so‘rov, 0 HTTP 503, health 200 va Next RSS o‘lchovi | RSS cho‘qqisi, Render profil va production sig‘imi |
+| 27 | Server optimizatsiyasi | LOCAL_VERIFIED | `db/all` snapshot proyeksiyasi, 24 MiB byte-limitli TTS LRU, lokal RSS/CPU/latency o‘lchovi | Renderda uzluksiz ishlash profili |
+| 28 | DB pooling | LOCAL_VERIFIED | 8 connection pool, 3 faol snapshot, 32 FIFO queue, bounded connection/statement/query timeout; Supabase health read-only wait 0 | Production Render pool telemetriyasi |
+| 29 | Load test | LOCAL_VERIFIED | Ketma-ket 2×2800 so‘rov, 0 HTTP 503, recovery 200; 24 parallel p95 222/241 ms, RSS 453864/408320 KiB | Uzoq soak, Render profil va production sig‘imi |
 | 30 | SEO | IMPLEMENTED | Canonical sitemap, robots va lokal preview IndexNow cheklovi unit testi | CI SEO manager, Search Console va production indeks dalili |
 | 31 | Har bir tugma/funksiya | INVENTORIED | 100 public route va 40 role/tab ssenariysi | Har bir tugma, role va mutatsiya |
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |

@@ -1,4 +1,5 @@
 import { Pool, types } from 'pg';
+import { databaseRuntimeConfig } from './runtimeConfig';
 
 // Postgres → JS conversions used by the snapshot loader.
 // DATE stays a 'YYYY-MM-DD' string (the app works in Tashkent calendar days).
@@ -24,11 +25,14 @@ export function getPool(): Pool {
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
   const ca = process.env.DATABASE_SSL_CA;
+  const config = databaseRuntimeConfig();
   pool = new Pool({
     connectionString: url,
-    max: 8,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
+    max: config.poolMax,
+    idleTimeoutMillis: config.idleTimeoutMs,
+    connectionTimeoutMillis: config.connectionTimeoutMs,
+    statement_timeout: config.statementTimeoutMs,
+    query_timeout: config.queryTimeoutMs,
     ssl: local ? false : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false }
   });
   pool.on('error', (err) => console.error('[db] idle client error:', err.message));

@@ -1,3 +1,5 @@
+import { ByteLruCache } from './byteLru';
+
 /**
  * Edubek's voice from Google's Gemini TTS (gemini-3.8-flash-tts). It speaks Uzbek and English: the
  * language is detected from the text. Each answer is cached in memory, so a repeated sentence costs
@@ -19,8 +21,9 @@ const STYLE: Record<string, string> = {
   calm: 'calm, clear and friendly'
 };
 
-const cache = new Map<string, Buffer>();
-const CACHE_MAX = 300;
+// PCM/WAV responses can be several MiB each. A count-only cache used to be able to
+// consume most of a free Render instance. Keep useful short phrases, bounded to 24 MiB.
+const cache = new ByteLruCache(48, 24 * 1024 * 1024, 4 * 1024 * 1024);
 
 export interface SpeechResult {
   ok: true;
@@ -72,7 +75,6 @@ export async function speakGemini(text: string, mood = 'calm'): Promise<SpeechRe
     const b64: string | undefined = out?.data;
     if (!b64) return { ok: false, message: 'Gemini ovoz qaytarmadi.' };
     const wav = Buffer.from(b64, 'base64');
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
     cache.set(cacheKey, wav);
     return { ok: true, wav, cached: false };
   } catch (e: any) {
