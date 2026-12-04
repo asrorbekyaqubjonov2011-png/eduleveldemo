@@ -2183,6 +2183,20 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ ok: true });
     }
     if (is('ochirish')) {
+      await reply(card('🗑 Bot ma’lumotlarini o‘chirish', [
+        'Bu amal botdagi chat sozlamalari va sayt hisobi bilan ulanishni olib tashlaydi.',
+        'Saytdagi o‘quv natijalaringiz o‘chirilmaydi. Davom etishni tasdiqlaysizmi?'
+      ]), {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🗑 Ha, o‘chirish', callback_data: 'cmd:ochirish_tasdiq', style: 'danger' }],
+            [{ text: '⬅️ Bekor qilish', callback_data: 'menu:main' }]
+          ]
+        }
+      });
+      return NextResponse.json({ ok: true });
+    }
+    if (is('ochirish_tasdiq')) {
       await forgetChat(chatId).catch(() => undefined);
       await reply('🗑 Bot ma’lumotlaringiz o‘chirildi: chat yozuvi va ulanish olib tashlandi. Qayta boshlash uchun /start yozing.');
       return NextResponse.json({ ok: true });

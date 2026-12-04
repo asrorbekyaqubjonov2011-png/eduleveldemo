@@ -111,6 +111,12 @@ const noText = await send({ message: { message_id: 1, chat: { id: 5004, type: 'p
 check('message without text does not crash', noText.s === 200);
 check('empty update does not crash', (await send({})).s === 200);
 
+await send(msg(5090, 'delete_fixture', '/start'));
+const deletePrompt = await send(msg(5090, 'delete_fixture', '/ochirish'));
+check('delete command asks for confirmation and keeps the chat', deletePrompt.texts.some((t) => /tasdiqlaysizmi/i.test(t)) && psql("select count(*) from public.telegram_chats where chat_id='5090'") === '1');
+await send({ callback_query: { id: 'cb-delete', from: { id: 5090, username: 'delete_fixture' }, data: 'cmd:ochirish_tasdiq', message: { message_id: 4, chat: { id: 5090, type: 'private' }, text: 'Tasdiq' } } });
+check('confirmed delete removes only that Telegram chat record', psql("select count(*) from public.telegram_chats where chat_id='5090'") === '0');
+
 const cronBad = await fetch(BASE + '/api/telegram/cron?job=reminders', { method: 'POST', headers: { 'x-cron-secret': 'wrong' } });
 check('cron with wrong secret: 403', cronBad.status === 403);
 const cronNoJob = await fetch(BASE + '/api/telegram/cron', { method: 'POST', headers: { 'x-cron-secret': process.env.TELEGRAM_CRON_SECRET || 'cronsecret' } });

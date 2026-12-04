@@ -4,6 +4,7 @@
 - Telegram update idempotency, uzun xabar pagination’i va tekshirilgan webhook ulash oqimi implementatsiya qilindi. Video dars ulanish qaytganda avtomatik tiklanadi; EduBek budget Android/data-saver rejimida og‘ir SVG/uzluksiz animatsiyalarni o‘chiradi. Data API grant-lockdown migration’i repository’da, production’ga hali qo‘llanmagan.
 - Qolgan 24 ta haqiqiy rasm ogohlantirishi dinamik URL va data-URL’larni saqlagan holda `next/image`ga ko‘chirildi: ESLint 0 xato, 0 ogohlantirish. `c19bf34` Verification va Isolated Integration workflow’lari yashil.
 - Telegram inline menyu va sozlamalar mavjud xabarni tahrirlaydi (eski xabarda xavfsiz send fallback), shuning uchun mobil chat keraksiz menyu xabarlari bilan to‘lib ketmaydi.
+- `/ochirish` endi Telegram chat/ulanish yozuvini tasdiqsiz o‘chirmaydi: ikki bosqichli confirmation va bekor qilish tugmasi qo‘shildi; sayt o‘quv natijalariga tegmaydi.
 - Supabase production read-only health: `ACTIVE_HEALTHY`, cache hit 99,99%, lock wait 0, connection wait 0; 33 public jadval RLS bilan fail-closed. Production write/migration bajarilmadi.
 - Yangi `ws` high-severity memory DoS advisory 8.23.0 override bilan tuzatildi; yangilangan production audit 228 paketda 0 advisory.
 
