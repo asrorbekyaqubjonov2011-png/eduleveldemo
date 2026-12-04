@@ -38,6 +38,11 @@ check('/start is answered with an accepted message', start.s === 200 && start.ca
 check('no message was rejected for bad HTML', !start.calls.some((c) => /html-rejected/.test(c.method)));
 check('coloured buttons fall back to plain ones when Telegram refuses the style', !start.calls.some((c) => /style-rejected/.test(c.method)) || start.calls.some((c) => c.method === 'sendMessage' && !JSON.stringify(c.body).includes('"style"')));
 
+const fixedUpdateId = ++updateId;
+const firstDelivery = await send({ update_id: fixedUpdateId, ...msg(5010, 'retry_user', '/start') });
+const repeatedDelivery = await send({ update_id: fixedUpdateId, ...msg(5010, 'retry_user', '/start') });
+check('a retried Telegram update performs its side effect once', firstDelivery.texts.length === 1 && [200, 503].includes(repeatedDelivery.s) && repeatedDelivery.texts.length === 0);
+
 const post = await send(msg(5001, 'student_a', '/post IELTS maslahat'));
 check('student: owner command /post refused', post.texts.some((t) => /faqat ustoz/i.test(t)));
 const reja = await send(msg(5001, 'student_a', '/reja'));

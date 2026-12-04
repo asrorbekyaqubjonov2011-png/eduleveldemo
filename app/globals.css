@@ -2028,6 +2028,15 @@ html.perf-lite .vision-head,html[data-scrolling] .vision-head{animation-play-sta
 .vision-avatar[data-offscreen='true'] *,
 .vision-avatar[data-document-hidden='true'] * { animation-play-state: paused !important; }
 
+/* Budget Android/data-saver mode keeps expressions but avoids continuous body/arm motion and SVG glow work. */
+html.perf-lite .vision-avatar-animated .edubek-body,
+html.perf-lite .vision-avatar-animated .edubek-arm-talk,
+html.perf-lite .vision-avatar-animated .edubek-arm-wave,
+html.perf-lite .vision-avatar-animated .edubek-articulated-head,
+html.perf-lite .vision-avatar-animated .edubek-audible-mouth { animation: none !important; }
+html.perf-lite .vision-avatar-animated .edubek-articulated-head { transition-duration: 0ms; transform: none; }
+html.perf-lite .vision-avatar [filter] { filter: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .animate-site-fade-in, .vision-avatar-animated *, .vision-hero * { animation: none !important; }
   .vision-avatar-animated .edubek-articulated-head { transition: none; transform: none; }

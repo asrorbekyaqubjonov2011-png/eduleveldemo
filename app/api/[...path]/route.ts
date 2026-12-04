@@ -73,7 +73,7 @@ import { hashPassword, verifyPassword } from '@/src/lib/auth/password';
 import { rateBlockedFor, rateLimit, resetRateLimit } from '@/src/lib/auth/rateLimit';
 import { uploadImage, uploadPdf, StorageError, MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@/src/lib/storage';
 import { readUpload, saveUpload } from '@/src/lib/uploadStore';
-import { botToken, botSetupStatus, channelMembership, downloadTelegramFile, parseAmount, publicBaseUrl, telegramApi, webhookSecret } from '@/src/lib/telegramBot';
+import { botToken, botSetupStatus, channelMembership, downloadTelegramFile, parseAmount, publicBaseUrl, splitTelegramText, stripHtml, telegramApi, webhookSecret } from '@/src/lib/telegramBot';
 import {
   ADMIN_MENU, BOT_COMMANDS, BOT_MENU, BOT_MENU_OWNER, BOT_WELCOME, profileCard, settingsMarkup, settingsText, welcomeText, CALLBACK_COMMANDS, SUBMENUS, bar, submenuMarkup, channelMarkup, channelText, checkLessonOpen, cleanLessonCode, findLessonByCode,
   helpText, inviteText, lessonBotCode, lessonCardText, lessonCodeTaken, lessonLink, lessonsListText, looksLikeLessonCode, nextLessonCode,
@@ -83,7 +83,7 @@ import { OWNER_NAV_ITEMS, OWNER_NAV_LOCKED } from '@/src/lib/ownerNav';
 import { AI_FOLLOWUP, BACK_MENU, CANCEL_MENU, IDEAS_MARKUP, NEED_LINK, POST_MARKUP, WORD_FOLLOWUP, card, dateUz, esc, money, num, tierLabel } from '@/src/lib/telegramFormat';
 import {
   advanceSession, countSubscribers, endSession, getPoll, getSession, groupLeaderboard, recordAnswer, referralCounts, referralTotals,
-  chatFlags, consumeLinkCode, createLinkCode, forgetChat, linkChatToUser, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
+  chatFlags, claimTelegramUpdate, completeTelegramUpdate, consumeLinkCode, createLinkCode, forgetChat, linkChatToUser, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
   subscriberBatch, topReferrers, touchChat
 } from '@/src/lib/telegramStore';
 import { EXTRA_NAMES, runOwnerExtra, runStudentExtra, unlinkChat } from '@/src/lib/telegramExtras';
@@ -1748,6 +1748,15 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const channel = (settings?.channelUsername || '').replace(/^@/, '');
     const ownerTg = (settings?.ownerTelegram || '').replace(/^@/, '').toLowerCase();
 
+    // Telegram retries the exact same update when our acknowledgement is delayed or lost. Claim it atomically before
+    // any financial, quiz, referral or messaging side effect. A duplicate is already handled and must only be ACKed.
+    const claim = await claimTelegramUpdate(body.update_id).catch(() => 'untracked' as const);
+    if (claim === 'completed') return NextResponse.json({ ok: true, duplicate: true });
+    if (claim === 'processing') {
+      return NextResponse.json({ ok: false, retry: true }, { status: 503, headers: { 'Retry-After': '2' } });
+    }
+    if (claim === 'new') afterDatabaseCommit(() => completeTelegramUpdate(body.update_id));
+
     // A quiz answer: score it, and in a private test send the next question.
     if (body.poll_answer) {
       const pa = body.poll_answer;
@@ -1785,10 +1794,22 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const chatType = String(msg.chat.type || 'private');
     const isGroup = chatType === 'group' || chatType === 'supergroup';
     const from = cb ? cb.from : msg.from;
-    const reply = (text: string, extra: Record<string, unknown> = {}) => {
+    const reply = async (text: string, extra: Record<string, unknown> = {}) => {
       // The owner's main menu also leads to the control room.
       const markup = extra.reply_markup === BOT_MENU && isOwnerChat ? BOT_MENU_OWNER : extra.reply_markup;
-      return telegramApi('sendMessage', { chat_id: chatId, text, ...extra, ...(markup ? { reply_markup: markup } : {}) }).catch(() => undefined);
+      // Long reports are sent as readable plain-text pages; only the final page gets the action buttons.
+      const pages = splitTelegramText(text.length > 3900 ? stripHtml(text) : text);
+      let result: unknown;
+      for (let i = 0; i < pages.length; i += 1) {
+        const last = i === pages.length - 1;
+        result = await telegramApi('sendMessage', {
+          chat_id: chatId,
+          text: pages[i],
+          ...extra,
+          ...(!last ? { reply_markup: undefined } : markup ? { reply_markup: markup } : {})
+        }).catch(() => undefined);
+      }
+      return result;
     };
     const tgName = String(from?.username || '').replace(/^@/, '').toLowerCase();
     let linked = tgName ? findUserByTelegram(db, tgName) : undefined;
@@ -1804,7 +1825,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
 
     // The spinner on a pressed button stops at once.
-    if (cb?.id) telegramApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => undefined);
+    if (cb?.id) {
+      // Await a bounded acknowledgement so Telegram reliably removes the button spinner on serverless/free hosts.
+      await Promise.race([
+        telegramApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 1200))
+      ]);
+    }
     if (!rateLimit(`tg:${chatId}`, 40, 60 * 1000).allowed) {
       await reply('Juda tez yozyapsiz. Bir daqiqadan so‘ng qayta urinib ko‘ring.');
       return NextResponse.json({ ok: true });
@@ -2693,8 +2720,15 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       await telegramApi('setMyCommands', { commands: BOT_COMMANDS }).catch(() => undefined);
       // The menu button next to the message box opens the command list.
       await telegramApi('setChatMenuButton', { menu_button: { type: 'commands' } }).catch(() => undefined);
+      const installed = await telegramApi('getWebhookInfo');
+      if (installed?.url !== url) throw new Error('Telegram webhook manzilini tasdiqlamadi');
       logAudit('Owner', 'TELEGRAM_WEBHOOK', 'TelegramBot', 'Bot webhook ulandi');
-      return NextResponse.json({ success: true, url });
+      return NextResponse.json({
+        success: true,
+        url,
+        pendingUpdateCount: Number(installed?.pending_update_count) || 0,
+        lastError: installed?.last_error_message || null
+      });
     } catch (err: any) {
       return NextResponse.json({ success: false, message: err?.message || 'Telegram bilan bog‘lanib bo‘lmadi' }, { status: 502 });
     }

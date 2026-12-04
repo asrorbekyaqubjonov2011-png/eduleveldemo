@@ -3,7 +3,9 @@
 ## 2026-12-04 server xotirasi va Supabase health
 
 - TypeScript muvaffaqiyatli; ESLint 0 xato va 26 ta mavjud dinamik tashqi `<img>` ogohlantirishi.
-- 240 unit/regression test 54 faylda o‘tdi; byte-limitli TTS LRU va DB runtime limitlari uchun 6 yangi test qo‘shildi.
+- 241 unit/regression test 54 faylda o‘tdi; Telegram uzun xabar segmentatsiyasi, byte-limitli TTS LRU va DB runtime limitlari tekshirildi.
+- 2026-12-04: TypeScript va 110 sahifali production build muvaffaqiyatli; ESLint 0 xato, 24 ogohlantirish. `bun audit --production`: 0 vulnerability (228 paket).
+- Telegram webhook `update_id` atomik claim bilan takroriy delivery’dan himoyalandi; haqiqiy Telegram yuborishsiz lokal fixture testi CI suite’iga qo‘shildi. Yangi Supabase migration RLS bilan birga `anon/authenticated` Data API grantlarini server-only arxitektura uchun bekor qiladi; production’ga hali qo‘llanmagan.
 - Next production build 110 sahifani muvaffaqiyatli yaratdi.
 - Ketma-ket ikki lokal ramp: har biri 2 800 so‘rov, 24 parallel bosqichda 1 680 so‘rov, 0 HTTP 503, recovery 200. 24 parallel p95 222/241 ms; RSS 453 864/408 320 KiB.
 - Supabase production read-only: `ACTIVE_HEALTHY`, 99,99% cache hit, 0 waiting lock, 0 active connection wait. Hech qanday production write/migration bajarilmadi.

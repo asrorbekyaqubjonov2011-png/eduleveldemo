@@ -56,6 +56,12 @@ create table if not exists public.telegram_quiz_sessions (
   score integer not null default 0,
   started_at timestamptz not null default now()
 );
+create table if not exists public.telegram_updates (
+  update_id bigint primary key,
+  received_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+alter table public.telegram_updates add column if not exists completed_at timestamptz;
 `;
 
 function ensureTables(): Promise<void> {
@@ -79,6 +85,48 @@ export interface ChatTouch {
   referredBy: string | null;
   /** The question the bot is waiting for an answer to ("search", "support", "speaking|topic", "ai", "word"). */
   pending: string | null;
+}
+
+let lastUpdateCleanup = 0;
+
+/**
+ * Claims one Telegram update before any side effect is performed. Telegram retries webhooks when a response is
+ * delayed or lost, so update_id is the only safe way to prevent duplicate deposits, quiz answers and broadcasts.
+ * Updates without an id are accepted for backwards-compatible fixtures, but real Telegram updates always have one.
+ */
+export type TelegramUpdateClaim = 'new' | 'processing' | 'completed' | 'untracked';
+
+export async function claimTelegramUpdate(updateId: unknown): Promise<TelegramUpdateClaim> {
+  if (!Number.isSafeInteger(updateId) || Number(updateId) < 0) return 'untracked';
+  await ensureTables();
+  const inserted = await getPool().query(
+    'insert into public.telegram_updates (update_id) values ($1) on conflict (update_id) do nothing returning update_id',
+    [Number(updateId)]
+  );
+  if ((inserted.rowCount || 0) > 0) return 'new';
+  const { rows } = await getPool().query(
+    `update public.telegram_updates
+        set received_at = now()
+      where update_id = $1 and completed_at is null
+        and received_at < now() - interval '90 seconds'
+      returning update_id`,
+    [Number(updateId)]
+  );
+  if (rows.length) return 'new';
+  const state = await getPool().query('select completed_at from public.telegram_updates where update_id = $1', [Number(updateId)]);
+  return state.rows[0]?.completed_at ? 'completed' : 'processing';
+}
+
+/** Marks an update only after the request database transaction committed successfully. */
+export async function completeTelegramUpdate(updateId: unknown): Promise<void> {
+  if (!Number.isSafeInteger(updateId) || Number(updateId) < 0) return;
+  await ensureTables();
+  await getPool().query('update public.telegram_updates set completed_at = now() where update_id = $1', [Number(updateId)]);
+  const now = Date.now();
+  if (now - lastUpdateCleanup > 60 * 60 * 1000) {
+    lastUpdateCleanup = now;
+    void getPool().query("delete from public.telegram_updates where received_at < now() - interval '7 days'").catch(() => undefined);
+  }
 }
 
 /** Records a message from a chat (private, group or channel). `referrer` is only stored for a chat that is new. */

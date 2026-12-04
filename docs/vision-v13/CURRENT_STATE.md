@@ -1,6 +1,7 @@
 # Joriy checkpoint — V13 davom etmoqda
 
-- 2026-12-04 server xotira bosimi qayta ko‘rildi: EduBek TTS keshi 24 MiB bilan chegaralandi; DB snapshot default parallelismi 3, navbat 32/2,5 s bo‘ldi; statement va client query timeoutlari qo‘shildi. Ketma-ket ikki 2 800-so‘rovli izolyatsiyalangan rampda 0 ta 503, recovery 200, 24 parallel p95 222/241 ms va RSS 453 864/408 320 KiB bo‘ldi. 240 unit, TypeScript va 110 sahifali build o‘tdi.
+- 2026-12-04 server xotira bosimi qayta ko‘rildi: EduBek TTS keshi 24 MiB bilan chegaralandi; DB snapshot default parallelismi 3, navbat 32/2,5 s bo‘ldi; statement va client query timeoutlari qo‘shildi. Ketma-ket ikki 2 800-so‘rovli izolyatsiyalangan rampda 0 ta 503, recovery 200, 24 parallel p95 222/241 ms va RSS 453 864/408 320 KiB bo‘ldi. 241 unit, TypeScript va 110 sahifali build o‘tdi.
+- Telegram update idempotency, uzun xabar pagination’i va tekshirilgan webhook ulash oqimi implementatsiya qilindi. Video dars ulanish qaytganda avtomatik tiklanadi; EduBek budget Android/data-saver rejimida og‘ir SVG/uzluksiz animatsiyalarni o‘chiradi. Data API grant-lockdown migration’i repository’da, production’ga hali qo‘llanmagan.
 - Supabase production read-only health: `ACTIVE_HEALTHY`, cache hit 99,99%, lock wait 0, connection wait 0; 33 public jadval RLS bilan fail-closed. Production write/migration bajarilmadi.
 - Yangi `ws` high-severity memory DoS advisory 8.23.0 override bilan tuzatildi; yangilangan production audit 228 paketda 0 advisory.
 

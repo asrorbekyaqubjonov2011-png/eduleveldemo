@@ -26,7 +26,7 @@
 | 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi/Site Builder; stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija va EduBek sozlamalari server reject holatini saqlaydi; Global analitika vaqt/track filtrlari real yozuvlarni qayta hisoblaydi | Qolgan boshqaruv amallari va real integratsiyalar |
 | 23 | Telegram bot | BLOCKED | 20 Telegram fake API tekshiruvi, jumladan sayt bilan parallel depozit tasdiqlash | BotFather, haqiqiy opt-in chat va webhook |
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
-| 25 | Supabase | INVENTORIED | 6 migration lokal, production read-only agregat | Production backup/restore va DB connection target |
+| 25 | Supabase | IMPLEMENTED | 7 migration: barcha app jadvallarida RLS va server-only Data API grant lockdown; production read-only agregat | Yangi migration CI va production backup/restore gate |
 | 26 | Firebase | BLOCKED | Firebase token verifikatsiyasi kodda | Firebase Console va Google OAuth |
 | 27 | Server optimizatsiyasi | LOCAL_VERIFIED | `db/all` snapshot proyeksiyasi, 24 MiB byte-limitli TTS LRU, lokal RSS/CPU/latency o‘lchovi | Renderda uzluksiz ishlash profili |
 | 28 | DB pooling | LOCAL_VERIFIED | 8 connection pool, 3 faol snapshot, 32 FIFO queue, bounded connection/statement/query timeout; Supabase health read-only wait 0 | Production Render pool telemetriyasi |

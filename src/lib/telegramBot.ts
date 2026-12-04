@@ -89,6 +89,24 @@ export function stripHtml(text: string): string {
   return text.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
+/** Splits a long Telegram message on readable boundaries. Telegram rejects text above 4096 characters. */
+export function splitTelegramText(text: string, limit = 3900): string[] {
+  const input = String(text || '').trim();
+  if (!input) return [''];
+  const chunks: string[] = [];
+  let rest = input;
+  while (rest.length > limit) {
+    const window = rest.slice(0, limit + 1);
+    const newline = window.lastIndexOf('\n');
+    const space = window.lastIndexOf(' ');
+    const cut = newline >= Math.floor(limit * 0.55) ? newline : space >= Math.floor(limit * 0.7) ? space : limit;
+    chunks.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
 export async function telegramApi(method: string, payload: Record<string, unknown> = {}): Promise<any> {
   const deadline = AbortSignal.timeout(TOTAL_TELEGRAM_TIMEOUT_MS);
   const html = HTML_METHODS.has(method) && typeof payload.text === 'string' && payload.parse_mode === undefined;
