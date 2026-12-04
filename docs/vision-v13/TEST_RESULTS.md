@@ -4,7 +4,8 @@
 
 - TypeScript muvaffaqiyatli; ESLint 0 xato va 26 ta mavjud dinamik tashqi `<img>` ogohlantirishi.
 - 241 unit/regression test 54 faylda o‘tdi; Telegram uzun xabar segmentatsiyasi, byte-limitli TTS LRU va DB runtime limitlari tekshirildi.
-- 2026-12-04: TypeScript va 110 sahifali production build muvaffaqiyatli; ESLint 0 xato, 24 ogohlantirish. `bun audit --production`: 0 vulnerability (228 paket).
+- 2026-12-04: TypeScript va 110 sahifali production build muvaffaqiyatli; ESLint 0 xato, 0 ogohlantirish. `bun audit --production`: 0 vulnerability (228 paket).
+- `c19bf34` uchun GitHub Verification va Isolated Integration yashil: disposable Postgres’ga barcha 7 migration, browser/auth/burst, EduBek Dock, Placement, voice/Mini App, ta’lim kontraktlari, Telegram va Owner CRUD suite’lari o‘tdi.
 - Telegram webhook `update_id` atomik claim bilan takroriy delivery’dan himoyalandi; haqiqiy Telegram yuborishsiz lokal fixture testi CI suite’iga qo‘shildi. Yangi Supabase migration RLS bilan birga `anon/authenticated` Data API grantlarini server-only arxitektura uchun bekor qiladi; production’ga hali qo‘llanmagan.
 - Next production build 110 sahifani muvaffaqiyatli yaratdi.
 - Ketma-ket ikki lokal ramp: har biri 2 800 so‘rov, 24 parallel bosqichda 1 680 so‘rov, 0 HTTP 503, recovery 200. 24 parallel p95 222/241 ms; RSS 453 864/408 320 KiB.

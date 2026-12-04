@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { downloadCsv } from '../../lib/csvDownload';
 import { api } from '../../services/api';
 import { TelegramSetup } from './TelegramSetup';
@@ -730,7 +731,7 @@ export const DepositsFinanceManager: React.FC<{ botOnly?: boolean }> = ({ botOnl
               </button>
             </div>
             <div className="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-2xl border border-line/70 bg-white/60 dark:border-white/10 dark:bg-white/[0.03]">
-              <img src={viewingReceipt} alt="To'lov cheki" className="h-full w-full object-contain" />
+              <NextImage unoptimized src={viewingReceipt} alt="To'lov cheki" width={1600} height={1200} className="h-auto max-h-[60vh] w-auto max-w-full object-contain" />
             </div>
             <div className="mt-4 flex justify-end">
               <Button variant="glass" size="sm" type="button" onClick={() => setViewingReceipt(null)}>

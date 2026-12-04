@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import {
   ArrowLeft, Camera, Download, Trophy, BarChart3, CheckCircle2, ChevronRight, Crown, HelpCircle, LogOut, Lock, Moon, Receipt, Save, Send, User as UserIcon, Wallet, Mail, Palette
 } from 'lucide-react';
@@ -112,7 +113,7 @@ export const StudentProfileView: React.FC<{ onNavigateTab?: (tab: string) => voi
       <header className="liquid-glass flex flex-col items-center gap-3 rounded-[28px] px-6 py-7 text-center">
         <div className="relative">
           {currentUser.avatar && brokenPhoto !== currentUser.avatar && /^(https?:\/\/|\/)/.test(currentUser.avatar) ? (
-            <img src={currentUser.avatar} alt="Profil rasmi" onError={() => setBrokenPhoto(currentUser.avatar || '')} className="h-24 w-24 rounded-full object-cover shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]" />
+            <NextImage unoptimized src={currentUser.avatar} alt="Profil rasmi" width={96} height={96} onError={() => setBrokenPhoto(currentUser.avatar || '')} className="h-24 w-24 rounded-full object-cover shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]" />
           ) : (
             <span className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-[#ffb45c] to-[#e8457a] text-4xl font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]">{initial}</span>
           )}
@@ -251,7 +252,7 @@ const HistoryScreen: React.FC<{ onTopUp: () => void }> = ({ onTopUp }) => {
           {open === t.id ? (
             <div className="space-y-2 bg-ink/[0.02] px-4 pb-4 text-[13px] text-ink-muted dark:bg-white/[0.02] dark:text-stone-400">
               <div>Kod: <span className="font-mono text-ink dark:text-white">{t.paymentCode}</span></div>
-              {t.receiptUrl ? <a href={t.receiptUrl} target="_blank" rel="noopener noreferrer"><img src={t.receiptUrl} alt="Chek" className="mt-1 max-h-56 rounded-xl border border-line object-contain" /></a> : null}
+              {t.receiptUrl ? <a href={t.receiptUrl} target="_blank" rel="noopener noreferrer"><NextImage unoptimized src={t.receiptUrl} alt="Chek" width={800} height={600} className="mt-1 h-auto max-h-56 w-auto max-w-full rounded-xl border border-line object-contain" /></a> : null}
               {t.status === 'completed' && t.approvedAt ? <div>Tasdiqlangan: {new Date(t.approvedAt).toLocaleString('uz-UZ')}</div> : null}
             </div>
           ) : null}

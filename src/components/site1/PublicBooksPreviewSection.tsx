@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useApp } from '../../context/AppContext';
 import { BookOpen, Download, Lock, Eye, X, ChevronLeft, ChevronRight, CheckCircle2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 import { Reveal } from '../ui/motion-primitives';
@@ -82,10 +83,12 @@ ${book.pages.map((p) => `\n--- PAGE ${p.pageNumber}: ${p.title || 'Chapter'} ---
                   >
                     {/* Cover */}
                     <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[1.25rem] border border-line/70 bg-ink shadow-[0_24px_48px_-26px_rgba(18,16,14,0.55)] transition-all duration-500 group-hover:-translate-y-1.5 group-hover:shadow-[0_34px_60px_-26px_rgba(18,16,14,0.6)] dark:border-white/10">
-                      <img
+                      <Image unoptimized
                         src={book.coverUrl}
                         alt={book.title}
-                        className="h-full w-full object-cover transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
+                        fill
+                        sizes="(max-width: 640px) 75vw, 260px"
+                        className="object-cover transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
                       />
 
                       {/* Scrim */}

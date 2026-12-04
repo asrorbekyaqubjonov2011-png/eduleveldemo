@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { useApp } from '../../context/AppContext';
 import {
   BookOpen,
@@ -194,7 +195,7 @@ ${book.pages.map((p) => `\n=== Page ${p.pageNumber}: ${p.title || ''} ===\n${p.c
             >
               <div>
                 <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden mb-4 bg-stone-900 border border-stone-200 dark:border-stone-700">
-                  <img src={book.coverUrl} alt={book.title} className="w-full h-full object-cover" />
+                  <NextImage unoptimized src={book.coverUrl} alt={book.title} fill sizes="(max-width: 640px) 80vw, 260px" className="object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                       <span className="px-2 py-0.5 rounded-lg bg-black/60 text-white text-[10px] font-bold">

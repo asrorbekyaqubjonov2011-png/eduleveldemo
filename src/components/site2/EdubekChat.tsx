@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import NextImage from 'next/image';
 import { ArrowUp, BookOpen, Check, ClipboardList, Copy, Download, MessageSquare, Mic, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, Search, Smile, Sparkles, Square, Trash2, Volume2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
@@ -1042,7 +1043,7 @@ export const EdubekChat: React.FC = () => {
                       {m.text && !m.text.startsWith('🎤') ? <span className="text-[13px] opacity-85">{m.text}</span> : null}
                     </div>
                   ) : m.kind === 'file' && m.mediaUrl && /\.(png|jpe?g|webp|gif)$/i.test(m.mediaName || '') ? (
-                    <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer"><img src={m.mediaUrl} alt={m.mediaName || 'Rasm'} className="max-h-60 rounded-xl" /></a>
+                    <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer"><NextImage unoptimized src={m.mediaUrl} alt={m.mediaName || 'Rasm'} width={800} height={600} className="h-auto max-h-60 w-auto max-w-full rounded-xl" /></a>
                   ) : m.kind === 'file' && m.mediaUrl ? (
                     <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 underline underline-offset-2">{m.text}</a>
                   ) : m.sender === 'ai' ? <Rich text={m.text} /> : m.text}

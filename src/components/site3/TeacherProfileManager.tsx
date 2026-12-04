@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { useApp } from '../../context/AppContext';
 import { Camera, Save, CheckCircle, User, Phone, Send, Image as ImageIcon, Upload, BadgeCheck } from 'lucide-react';
 import { Glass, Button, Pill } from '../ui';
@@ -178,7 +179,7 @@ export const TeacherProfileManager: React.FC = () => {
 
             <div className="group relative aspect-3/4 w-full overflow-hidden rounded-[1.25rem] border border-line/70 bg-white/40 dark:border-white/10 dark:bg-white/[0.03]">
               {photoUrl ? (
-                <img src={photoUrl} alt={name} className="h-full w-full object-cover object-top" />
+                <NextImage unoptimized src={photoUrl} alt={name} fill sizes="(max-width: 768px) 90vw, 420px" className="object-cover object-top" />
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center text-ink-muted dark:text-stone-500">
                   <User className="mb-2 h-14 w-14 opacity-50" />
@@ -236,7 +237,7 @@ export const TeacherProfileManager: React.FC = () => {
                           : 'border-line/70 hover:border-ember-500/35 dark:border-white/[0.08]'
                       )}
                     >
-                      <img src={preset.url} alt={preset.label} className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+                      <NextImage unoptimized src={preset.url} alt={preset.label} width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-cover" />
                       <span className="truncate text-[10.5px] font-semibold text-ink-soft dark:text-stone-300">
                         {preset.label}
                       </span>

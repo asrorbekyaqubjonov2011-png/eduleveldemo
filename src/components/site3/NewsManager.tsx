@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { Gift, Newspaper, Pin, Trash2, Pencil, Upload, X, Eye, EyeOff, Copy, Download } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
@@ -251,7 +252,7 @@ export const NewsManager: React.FC = () => {
         ) : (
           items.map((n) => (
             <article key={n.id} className={`${card} flex items-start gap-4`}>
-              {n.imageUrl ? <img src={n.imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" /> : null}
+              {n.imageUrl ? <NextImage unoptimized src={n.imageUrl} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded-xl object-cover" /> : null}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
                   {n.pinned ? <span className="inline-flex items-center gap-1 text-[#c4520a]"><Pin className="h-3 w-3" /> Mahkam</span> : null}

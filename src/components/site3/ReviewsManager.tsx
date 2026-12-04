@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { MessageSquareQuote, Plus, Star, Check, EyeOff, Trash2, Pencil, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Review } from '../../types';
@@ -109,7 +110,7 @@ export const ReviewsManager: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 {r.photoUrl ? (
-                  <img src={r.photoUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
+                  <NextImage unoptimized src={r.photoUrl} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
                 ) : (
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] font-bold text-white">
                     {r.name.charAt(0)}
