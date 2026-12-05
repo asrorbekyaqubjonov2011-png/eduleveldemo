@@ -12,7 +12,9 @@ services:
     plan: free
     buildCommand: bun install && bun run build
     startCommand: bun run start
-    healthCheckPath: /
+    # A static liveness route avoids rendering the full landing page or consuming a DB
+    # connection on Render's frequent health probes.
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
