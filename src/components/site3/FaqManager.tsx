@@ -12,15 +12,20 @@ export const FaqManager: React.FC = () => {
   const [items, setItems] = useState<FaqItem[]>(() => [...(db.faqs || [])].sort((a, b) => a.orderIndex - b.orderIndex));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!dirty) setItems([...(db.faqs || [])].sort((a, b) => a.orderIndex - b.orderIndex));
+    if (dirty) return;
+    const timer = window.setTimeout(() => setItems([...(db.faqs || [])].sort((a, b) => a.orderIndex - b.orderIndex)), 0);
+    return () => window.clearTimeout(timer);
   }, [db.faqs, dirty]);
 
   const change = (next: FaqItem[]) => {
     setItems(next.map((f, i) => ({ ...f, orderIndex: i })));
     setDirty(true);
     setSaved(false);
+    setError('');
   };
   const move = (i: number, d: number) => {
     const j = i + d;
@@ -31,11 +36,20 @@ export const FaqManager: React.FC = () => {
   };
 
   const save = async () => {
-    const res = await updateFaqs(items.filter((f) => f.question.trim() && f.answer.trim()));
-    if (res?.success) {
-      setDirty(false);
-      setSaved(true);
-    } else alert(res?.message || 'Saqlab bo‘lmadi');
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const res = await updateFaqs(items.filter((f) => f.question.trim() && f.answer.trim()));
+      if (res?.success) {
+        setDirty(false);
+        setSaved(true);
+      } else setError(res?.message || 'Saqlab bo‘lmadi. Kiritilgan ma’lumotlar saqlandi.');
+    } catch {
+      setError('Server bilan bog‘lanib bo‘lmadi. Kiritilgan ma’lumotlar saqlandi.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -62,12 +76,14 @@ export const FaqManager: React.FC = () => {
             >
               Savol qo‘shish
             </Button>
-            <Button variant="ember" size="md" iconLeft={<Save className="h-4 w-4" />} onClick={save} disabled={!dirty}>
-              {saved && !dirty ? 'Saqlandi' : 'Saqlash'}
+            <Button variant="ember" size="md" iconLeft={<Save className="h-4 w-4" />} onClick={save} disabled={!dirty || saving}>
+              {saving ? 'Saqlanmoqda…' : saved && !dirty ? 'Saqlandi' : 'Saqlash'}
             </Button>
           </div>
         </header>
       </Reveal>
+
+      {error ? <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{error}</p> : null}
 
       <div className="space-y-3">
         {items.map((f, i) => (

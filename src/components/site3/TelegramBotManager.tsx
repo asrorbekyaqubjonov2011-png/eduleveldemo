@@ -18,6 +18,7 @@ export const TelegramBotManager: React.FC = () => {
   const [status, setStatus] = useState<any>(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const students = useMemo(
     () =>
@@ -33,9 +34,19 @@ export const TelegramBotManager: React.FC = () => {
 
   const setReview = async (id: string, next: 'approved' | 'hidden') => {
     setBusy(id);
-    await api.ownerReviews({ action: 'status', id, status: next }).catch(() => undefined);
-    await refreshDb();
-    setBusy(null);
+    setActionError('');
+    try {
+      const result = await api.ownerReviews({ action: 'status', id, status: next });
+      if (!result?.success) {
+        setActionError(result?.message || 'Sharh holati o‘zgarmadi.');
+        return;
+      }
+      await refreshDb();
+    } catch {
+      setActionError('Server bilan bog‘lanib bo‘lmadi. Sharh holati o‘zgartirilmadi.');
+    } finally {
+      setBusy(null);
+    }
   };
 
   useEffect(() => {
@@ -62,6 +73,8 @@ export const TelegramBotManager: React.FC = () => {
           Botni ulash, kanalga e’lon, obunachilarga xabar, sozlamalar va buyruqlar shu yerda. Botda /admin buyrug‘i ham shu imkoniyatlarni beradi.
         </p>
       </header>
+
+      {actionError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{actionError}</p> : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {cards.map(([label, value]) => (

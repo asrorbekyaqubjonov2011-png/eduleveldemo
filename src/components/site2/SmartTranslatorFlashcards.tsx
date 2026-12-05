@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { checkTyped } from '../../lib/jev/checkClient';
 import { BLITZ_STARTER_DECK } from '../../data/blitzDeck';
 import { useApp } from '../../context/AppContext';
@@ -24,6 +24,7 @@ import { VocabTranslationItem, Flashcard, RankedXPCard } from '../../types';
 import confetti from 'canvas-confetti';
 
 export const SmartTranslatorFlashcards: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db, translate3Level, addFlashcard, currentUser, refreshDb } = useApp();
 
   const [activeTab, setActiveTab] = useState<'translator' | 'sm2_cards' | 'xp_blitz'>('translator');
@@ -34,14 +35,18 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const [translationResult, setTranslationResult] = useState<VocabTranslationItem | null>(
     db.vocabTranslations?.[0] || null
   );
+  const [translationError, setTranslationError] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [savingLevel, setSavingLevel] = useState<'b1' | 'b2' | 'c1' | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const savedTimerRef = useRef<number | null>(null);
 
   // SM-2 Flashcards state
   // Own cards, due ones first (SM-2 order)
   const myCards = [...(db.flashcards || []).filter((c) => c.userId === currentUser?.id)].sort(
     (a, b) => new Date(a.nextReviewDate).getTime() - new Date(b.nextReviewDate).getTime()
   );
-  const dueCount = myCards.filter((c) => new Date(c.nextReviewDate).getTime() <= Date.now()).length;
+  const dueCount = myCards.filter((c) => new Date(c.nextReviewDate).getTime() <= mountedAt).length;
   const [cardIdx, setCardIdx] = useState(0);
   const [cardBusy, setCardBusy] = useState(false);
   const [cardError, setCardError] = useState('');
@@ -53,32 +58,53 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     if (!current || cardBusy) return;
     setCardBusy(true);
     setCardError('');
-    const res = await api.reviewFlashcard(current.id, grade);
-    setCardBusy(false);
-    if (!res.success) return setCardError(res.message || 'Saqlanmadi');
-    setIsFlipped(false);
-    await refreshDb();
-    setCardIdx(0);
+    try {
+      const res = await api.reviewFlashcard(current.id, grade);
+      if (!res.success) return setCardError(res.message || 'Saqlanmadi');
+      setIsFlipped(false);
+      await refreshDb();
+      setCardIdx(0);
+    } catch {
+      setCardError('Takrorlash natijasi saqlanmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const removeCard = async () => {
-    if (!current || !window.confirm(`"${current.englishWord}" kartasini o‘chirasizmi?`)) return;
-    const res = await api.deleteFlashcard(current.id);
-    if (!res.success) return setCardError(res.message || 'O‘chirilmadi');
-    setIsFlipped(false);
-    setCardIdx(0);
-    await refreshDb();
+    if (!current || cardBusy || !window.confirm(`"${current.englishWord}" kartasini o‘chirasizmi?`)) return;
+    setCardBusy(true);
+    setCardError('');
+    try {
+      const res = await api.deleteFlashcard(current.id);
+      if (!res.success) return setCardError(res.message || 'O‘chirilmadi');
+      setIsFlipped(false);
+      setCardIdx(0);
+      await refreshDb();
+    } catch {
+      setCardError('Kartochka o‘chirilmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const saveEdit = async () => {
-    if (!editCard) return;
+    if (!editCard || cardBusy) return;
     const { id, ...fields } = editCard;
-    const res = await api.updateFlashcard(id, fields);
-    if (!res.success) return setCardError(res.message || 'Saqlanmadi');
-    setEditCard(null);
-    await refreshDb();
+    setCardBusy(true);
+    setCardError('');
+    try {
+      const res = await api.updateFlashcard(id, fields);
+      if (!res.success) return setCardError(res.message || 'Saqlanmadi');
+      setEditCard(null);
+      await refreshDb();
+    } catch {
+      setCardError('O‘zgarishlar saqlanmadi. Qayta urinib ko‘ring.');
+    } finally {
+      setCardBusy(false);
+    }
   };
   const dueLabel = (iso?: string) => {
     if (!iso) return '';
-    const ms = new Date(iso).getTime() - Date.now();
+    const ms = new Date(iso).getTime() - mountedAt;
     if (ms <= 0) return 'Takrorlash vaqti keldi';
     const h = Math.round(ms / 3600000);
     return h < 24 ? `Keyingi takror: ${Math.max(1, h)} soatdan keyin` : `Keyingi takror: ${Math.round(h / 24)} kundan keyin`;
@@ -97,33 +123,72 @@ export const SmartTranslatorFlashcards: React.FC = () => {
   const [blitzScore, setBlitzScore] = useState(0);
   const [blitzCardIdx, setBlitzCardIdx] = useState(0);
   const [blitzFinished, setBlitzFinished] = useState(false);
+  const [blitzInput, setBlitzInput] = useState('');
+  const [blitzVerdict, setBlitzVerdict] = useState<null | { match: boolean; correct: string; source: string; probability?: number | null }>(null);
+  const [blitzChecking, setBlitzChecking] = useState(false);
+  const blitzRemaining = useRef(60);
+  const blitzRoundRef = useRef(0);
+  const blitzAdvanceTimerRef = useRef<number | null>(null);
+
+  const clearBlitzAdvance = useCallback(() => {
+    if (blitzAdvanceTimerRef.current === null) return;
+    window.clearTimeout(blitzAdvanceTimerRef.current);
+    blitzAdvanceTimerRef.current = null;
+  }, []);
+
+  const selectTab = (tab: typeof activeTab) => {
+    if (tab !== 'xp_blitz') {
+      blitzRoundRef.current += 1;
+      clearBlitzAdvance();
+      setBlitzActive(false);
+      setBlitzChecking(false);
+    }
+    setActiveTab(tab);
+  };
+
+  useEffect(() => () => {
+    blitzRoundRef.current += 1;
+    clearBlitzAdvance();
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    window.speechSynthesis?.cancel();
+  }, [clearBlitzAdvance]);
 
   // Blitz timer
   useEffect(() => {
-    let t: any;
-    if (blitzActive && blitzSeconds > 0) {
-      t = setInterval(() => setBlitzSeconds((s) => s - 1), 1000);
-    } else if (blitzSeconds === 0 && blitzActive) {
-      setBlitzActive(false);
-      setBlitzFinished(true);
-      try {
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-      } catch {}
-    }
-    return () => clearInterval(t);
-  }, [blitzActive, blitzSeconds]);
+    if (!blitzActive) return;
+    const timer = window.setInterval(() => {
+      blitzRemaining.current = Math.max(0, blitzRemaining.current - 1);
+      setBlitzSeconds(blitzRemaining.current);
+      if (blitzRemaining.current === 0) {
+        window.clearInterval(timer);
+        blitzRoundRef.current += 1;
+        clearBlitzAdvance();
+        setBlitzActive(false);
+        setBlitzChecking(false);
+        setBlitzFinished(true);
+        try { confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } }); } catch {}
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [blitzActive, clearBlitzAdvance]);
 
   const handleTranslate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
     setLoading(true);
+    setTranslationError('');
     try {
       const res = await translate3Level(query.trim());
       if (res.success && res.translation) {
         setTranslationResult(res.translation);
+      } else {
+        setTranslationError(res.message || 'Tarjima olinmadi. Qayta urinib ko‘ring.');
       }
-    } catch {}
-    setLoading(false);
+    } catch {
+      setTranslationError('Tarjima xizmati bilan bog‘lanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const speakText = (text: string) => {
@@ -136,32 +201,48 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     }
   };
 
-  const handleSaveToFlashcards = (levelKey: 'b1' | 'b2' | 'c1') => {
-    if (!translationResult) return;
+  const handleSaveToFlashcards = async (levelKey: 'b1' | 'b2' | 'c1') => {
+    if (!translationResult || savingLevel) return;
     const detail = translationResult[levelKey];
-    addFlashcard({
-      englishWord: detail.word,
-      ipa: detail.ipa,
-      meaningUz: detail.meaningUz,
-      level: levelKey.toUpperCase() as any,
-      c1Synonym: translationResult.c1.word,
-      exampleEn: detail.examples[0]?.en || '',
-      exampleUz: detail.examples[0]?.uz || ''
-    });
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    setSavingLevel(levelKey);
+    setSaveError('');
+    setSavedSuccess(false);
+    try {
+      const res = await addFlashcard({
+        englishWord: detail.word,
+        ipa: detail.ipa,
+        meaningUz: detail.meaningUz,
+        level: levelKey.toUpperCase() as any,
+        c1Synonym: translationResult.c1.word,
+        exampleEn: detail.examples[0]?.en || '',
+        exampleUz: detail.examples[0]?.uz || ''
+      });
+      if (!res?.success) {
+        setSaveError(res?.message || 'Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+        return;
+      }
+      setSavedSuccess(true);
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => {
+        savedTimerRef.current = null;
+        setSavedSuccess(false);
+      }, 2500);
+    } catch {
+      setSaveError('Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setSavingLevel(null);
+    }
   };
 
   // Blitz: the student types the answer; Jev checks it (see checkTyped). One verdict per card.
-  const [blitzInput, setBlitzInput] = useState('');
-  const [blitzVerdict, setBlitzVerdict] = useState<null | { match: boolean; correct: string; source: string; probability?: number | null }>(null);
-  const [blitzChecking, setBlitzChecking] = useState(false);
   const blitzGo = (nextIdx: number) => {
     setBlitzInput('');
     setBlitzVerdict(null);
     if (nextIdx < rankedCards.length && blitzSecondsRef.current > 0) setBlitzCardIdx(nextIdx);
     else {
+      blitzRoundRef.current += 1;
       setBlitzActive(false);
+      setBlitzChecking(false);
       setBlitzFinished(true);
     }
   };
@@ -173,21 +254,32 @@ export const SmartTranslatorFlashcards: React.FC = () => {
     e?.preventDefault();
     const card = rankedCards[blitzCardIdx];
     if (!card || blitzVerdict || blitzChecking || !blitzInput.trim()) return;
+    const round = blitzRoundRef.current;
+    const currentIndex = blitzCardIdx;
     const correct = card.options[card.correctIndex];
     setBlitzChecking(true);
     const v = await checkTyped(card.word, [correct], blitzInput);
+    if (round !== blitzRoundRef.current) return;
     setBlitzChecking(false);
     if (v.match) setBlitzScore((s) => s + card.xpReward);
     setBlitzVerdict({ match: v.match, correct, source: v.source, probability: v.probability });
-    window.setTimeout(() => blitzGo(blitzCardIdx + 1), v.match ? 700 : 1600);
+    clearBlitzAdvance();
+    blitzAdvanceTimerRef.current = window.setTimeout(() => {
+      blitzAdvanceTimerRef.current = null;
+      if (round === blitzRoundRef.current) blitzGo(currentIndex + 1);
+    }, v.match ? 700 : 1600);
   };
 
   const handleStartBlitz = () => {
+    blitzRoundRef.current += 1;
+    clearBlitzAdvance();
     setBlitzInput('');
     setBlitzVerdict(null);
+    setBlitzChecking(false);
     setBlitzScore(0);
     setBlitzCardIdx(0);
     setBlitzSeconds(60);
+    blitzRemaining.current = 60;
     setBlitzActive(true);
     setBlitzFinished(false);
   };
@@ -212,7 +304,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
         {/* Tab buttons */}
         <div className="flex items-center gap-1.5 p-1 bg-stone-900 border border-stone-800 rounded-2xl shrink-0">
           <button
-            onClick={() => setActiveTab('translator')}
+            onClick={() => selectTab('translator')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'translator'
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs'
@@ -222,7 +314,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
             3-Level Tarjimon
           </button>
           <button
-            onClick={() => setActiveTab('sm2_cards')}
+            onClick={() => selectTab('sm2_cards')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'sm2_cards'
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs'
@@ -232,7 +324,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
             SM-2 Kartalar
           </button>
           <button
-            onClick={() => setActiveTab('xp_blitz')}
+            onClick={() => selectTab('xp_blitz')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'xp_blitz'
                 ? 'bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-xs'
@@ -269,12 +361,23 @@ export const SmartTranslatorFlashcards: React.FC = () => {
             </button>
           </form>
 
+          {translationError ? (
+            <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {translationError}
+            </div>
+          ) : null}
+
           {savedSuccess && (
             <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 rounded-2xl text-xs font-bold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
               <span>So'z muvaffaqiyatli shaxsiy Flashcard to'plamingizga qo'shildi!</span>
             </div>
           )}
+          {saveError ? (
+            <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {saveError}
+            </div>
+          ) : null}
 
           {/* 3-Level Output Cards Grid */}
           {translationResult && (
@@ -322,10 +425,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('b1')}
-                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-blue-500" />
-                  <span>B1 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'b1' ? 'Saqlanmoqda…' : 'B1 Kartochkaga Saqlash'}</span>
                 </button>
               </div>
 
@@ -372,10 +476,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('b2')}
-                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>B2 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'b2' ? 'Saqlanmoqda…' : 'B2 Kartochkaga Saqlash'}</span>
                 </button>
               </div>
 
@@ -425,10 +530,11 @@ export const SmartTranslatorFlashcards: React.FC = () => {
 
                 <button
                   onClick={() => handleSaveToFlashcards('c1')}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white text-xs font-bold shadow-md hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer mt-4"
+                  disabled={savingLevel !== null}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white text-xs font-bold shadow-md hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer mt-4 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
-                  <span>C1 Kartochkaga Saqlash</span>
+                  <span>{savingLevel === 'c1' ? 'Saqlanmoqda…' : 'C1 Kartochkaga Saqlash'}</span>
                 </button>
 
                 <JevPractice word={translationResult.b1.word} meaning={translationResult.b1.meaningUz} />
@@ -544,7 +650,7 @@ export const SmartTranslatorFlashcards: React.FC = () => {
                   >
                     Tahrirlash
                   </button>
-                  <button type="button" onClick={removeCard} className="rounded-full px-3 py-1.5 font-semibold text-red-600 hover:bg-red-500/10 cursor-pointer">
+                  <button type="button" onClick={removeCard} disabled={cardBusy} className="rounded-full px-3 py-1.5 font-semibold text-red-600 hover:bg-red-500/10 cursor-pointer disabled:cursor-wait disabled:opacity-50">
                     O‘chirish
                   </button>
                 </span>
@@ -566,8 +672,8 @@ export const SmartTranslatorFlashcards: React.FC = () => {
                     <button type="button" onClick={() => setEditCard(null)} className="rounded-full px-4 py-2 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
                       Bekor qilish
                     </button>
-                    <button type="button" onClick={saveEdit} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white dark:bg-white dark:text-stone-900 cursor-pointer">
-                      Saqlash
+                    <button type="button" onClick={saveEdit} disabled={cardBusy} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white dark:bg-white dark:text-stone-900 cursor-pointer disabled:cursor-wait disabled:opacity-50">
+                      {cardBusy ? 'Saqlanmoqda…' : 'Saqlash'}
                     </button>
                   </div>
                 </div>

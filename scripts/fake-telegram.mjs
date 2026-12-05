@@ -17,6 +17,7 @@ function htmlError(text) {
 }
 const calls = [];
 let seq = 1000;
+let failNextMethod = '';
 const RUN = Date.now().toString(36); // poll ids stay unique across restarts, like Telegram's
 http.createServer(async (req, res) => {
   let body = '';
@@ -25,16 +26,25 @@ http.createServer(async (req, res) => {
   const m = req.url.match(/^\/bot[^/]+\/(\w+)$/);
   const method = m ? m[1] : req.url;
   const payload = body ? JSON.parse(body) : null;
+  if (req.url === '/_fail-next') {
+    failNextMethod = String(payload?.method || '');
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({ ok: true }));
+  }
   // Like Telegram's HTML mode: only b/i/u/s/code/pre/a tags, balanced, and no bare "<" or "&".
   if (payload && payload.parse_mode === 'HTML' && typeof payload.text === 'string') {
     const err = htmlError(payload.text);
     if (err) { calls.push({ method: method + '(html-rejected)', body: payload }); res.setHeader('content-type','application/json'); return res.end(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: can't parse entities: " + err })); }
   }
   // Like Telegram when a button style is not accepted: the bot must fall back to plain buttons.
-  if (payload && JSON.stringify(payload).includes('"style"')) { calls.push({ method: method + '(style-rejected)', body: payload }); res.setHeader('content-type','application/json'); return res.end(JSON.stringify({ ok: false, description: 'Bad Request: unsupported button style' })); }
+  if (payload && JSON.stringify(payload).includes('"style"')) { calls.push({ method: method + '(style-rejected)', body: payload }); res.setHeader('content-type','application/json'); return res.end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: unsupported button style' })); }
   const entry = { method, body: payload };
   calls.push(entry);
   res.setHeader('content-type', 'application/json');
+  if (method === failNextMethod) {
+    failNextMethod = '';
+    return res.end(JSON.stringify({ ok: false, error_code: 503, description: 'Service temporarily unavailable' }));
+  }
   if (method === 'getWebhookInfo') return res.end(JSON.stringify({ ok: true, result: { url: '' } }));
   if (method === 'getChatMember') {
     const status = String(payload?.user_id || '').endsWith('1') ? 'member' : 'left';

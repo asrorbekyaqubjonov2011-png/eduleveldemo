@@ -48,6 +48,8 @@ import {
 } from 'lucide-react';
 import { renderWithAnimatedEmojis } from '../common/AnimatedSticker';
 import { cn } from '../ui/styles';
+import { AppAtmosphere } from '../ui/AppAtmosphere';
+import type { ExerciseSkill } from '../../types';
 
 /**
  * Site2LMS — student workspace shell.
@@ -72,7 +74,7 @@ export const Site2LMS: React.FC = () => {
 
   const userTrack = currentUser?.track || 'cefr';
   const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [mashqSkill, setMashqSkill] = useState<'reading' | 'listening' | 'speaking' | 'writing'>('reading');
+  const [mashqSkill, setMashqSkill] = useState<ExerciseSkill>('reading');
   // Each section (and a launched exam) opens at the top of the page.
   useEffect(() => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' });
@@ -140,7 +142,9 @@ export const Site2LMS: React.FC = () => {
 
   // A plan chosen on the landing page opens the subscriptions tab right after sign-in.
   useEffect(() => {
-    if (peekPendingPlan()) setActiveTab('vip');
+    if (!peekPendingPlan()) return;
+    const timer = window.setTimeout(() => setActiveTab('vip'), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // If activeTestId is set, launch MockExamPlayer full-width
@@ -157,7 +161,7 @@ export const Site2LMS: React.FC = () => {
   // Old skill tabs (reading, listening, writing, speaking) now live inside Mashqlar.
   const goTab = (id: string) => {
     setActiveCourseId(null);
-    if (id === 'reading' || id === 'listening' || id === 'writing' || id === 'speaking') {
+    if (id === 'reading' || id === 'listening' || id === 'writing' || id === 'speaking' || id === 'grammar' || id === 'translation') {
       setMashqSkill(id);
       setActiveTab('mashqlar');
     } else {
@@ -244,12 +248,13 @@ export const Site2LMS: React.FC = () => {
                         onClick={() => goTab(item.id)}
                         title={isSidebarCollapsed ? item.label : undefined}
                         className={cn(
-                          'group relative flex w-full items-center rounded-xl transition-all',
+                          'app-nav-item group relative flex w-full items-center rounded-xl transition-all',
                           isSidebarCollapsed ? 'justify-center p-2.5' : 'gap-2.5 px-2.5 py-2',
                           isActive
                             ? 'bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white shadow-[0_10px_24px_-10px_rgba(242,101,15,0.85)]'
                             : 'text-ink-muted hover:bg-ink/[0.045] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.06] dark:hover:text-white'
                         )}
+                        data-active={isActive ? 'true' : undefined}
                       >
                         <Icon className="h-4 w-4 shrink-0" strokeWidth={isActive ? 2.2 : 1.9} />
                         {!isSidebarCollapsed && (
@@ -299,15 +304,16 @@ export const Site2LMS: React.FC = () => {
   );
 
   return (
-    <div className="app-theme relative flex min-h-[calc(100vh-80px)] bg-transparent text-ink transition-colors dark:text-stone-100">
+    <div className="app-theme app-shell-canvas relative isolate flex min-h-[calc(100vh-80px)] overflow-clip bg-transparent text-ink transition-colors dark:text-stone-100">
+      <AppAtmosphere tone="student" />
       {/* Desktop rail */}
       <aside
         className={cn(
-          'sticky top-[82px] hidden h-[calc(100vh-96px)] shrink-0 flex-col self-start px-3 pb-3 lg:flex',
+          'sticky top-[82px] z-10 hidden h-[calc(100vh-96px)] shrink-0 flex-col self-start px-3 pb-3 lg:flex',
           isSidebarCollapsed ? 'w-[76px]' : 'w-[248px]'
         )}
       >
-        <div className="glass-2 no-scrollbar flex h-full flex-col overflow-y-auto rounded-[1.5rem] p-2.5">
+        <div className="app-rail glass-2 no-scrollbar flex h-full flex-col overflow-y-auto rounded-[1.5rem] p-2.5">
           <div className="mb-2 flex items-center justify-end">
             <button
               onClick={() => setIsSidebarCollapsed((v) => !v)}
@@ -347,19 +353,19 @@ export const Site2LMS: React.FC = () => {
       </div>
 
       {/* Content column */}
-      <main className="min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+      <main className="relative z-10 min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
         {/* Mobile top bar */}
         <div className="mb-4 flex items-center gap-2 lg:hidden">
           <button
             onClick={() => setMobileNavOpen(true)}
-            className="glass-1 flex h-9 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-semibold text-ink dark:text-white"
+            className="app-mobile-command glass-1 flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold text-ink dark:text-white"
           >
             <PanelLeftOpen className="h-3.5 w-3.5" />
             {activeLabel}
           </button>
         </div>
 
-        <div key={activeCourseId ? `course-${activeCourseId}` : activeTab} className="mx-auto max-w-6xl animate-section">
+        <div key={activeCourseId ? `course-${activeCourseId}` : activeTab} className="app-stage mx-auto max-w-6xl animate-section">
           {activeCourseId ? (
             <CoursePlayerView
               courseId={activeCourseId}

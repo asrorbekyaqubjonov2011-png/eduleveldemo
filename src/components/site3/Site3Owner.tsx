@@ -58,6 +58,7 @@ import {
 import { renderWithAnimatedEmojis } from '../common/AnimatedSticker';
 import { cn } from '../ui/styles';
 import { OWNER_NAV_LOCKED } from '../../lib/ownerNav';
+import { AppAtmosphere } from '../ui/AppAtmosphere';
 
 /**
  * Site3Owner — the control centre.
@@ -67,17 +68,32 @@ import { OWNER_NAV_LOCKED } from '../../lib/ownerNav';
  * data-oriented stage with a consistent header per module.
  */
 export const Site3Owner: React.FC = () => {
-  const { setActiveSite, setIsOwnerAuth, db, refreshDb } = useApp();
+  const { setActiveSite, logout, db, refreshDb } = useApp();
+  const [navSearch, setNavSearch] = useState('');
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Auto-refresh DB every 4s while in admin panel (preserved)
+  const refreshOwnerRef = React.useRef(refreshDb);
+  React.useEffect(() => { refreshOwnerRef.current = refreshDb; }, [refreshDb]);
+  // One owner-wide poll replaces per-module timers. Hidden tabs and an in-flight snapshot never overlap.
   React.useEffect(() => {
-    refreshDb();
-    const interval = setInterval(() => {
-      refreshDb();
-    }, 4000);
-    return () => clearInterval(interval);
+    let polling = false;
+    const poll = async () => {
+      if (document.hidden || polling) return;
+      polling = true;
+      try {
+        await refreshOwnerRef.current();
+      } finally {
+        polling = false;
+      }
+    };
+    void poll();
+    const interval = setInterval(poll, 5000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, []);
 
   const pendingDepositsCount = (db.depositTransactions || []).filter((t) => t.status === 'pending').length;
@@ -86,6 +102,7 @@ export const Site3Owner: React.FC = () => {
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId);
     setMobileNavOpen(false);
+    setNavSearch('');
     refreshDb();
   };
 
@@ -147,17 +164,14 @@ export const Site3Owner: React.FC = () => {
       ...g,
       items: g.items
         .filter((it) => !hiddenOwnerNav.has(it.id) || OWNER_NAV_LOCKED.includes(it.id))
+        .filter((it) => it.id !== 'shop_manager' || coinOn)
         .map((it) => ({ ...it, label: ownerNavNames[it.id]?.trim() || it.label }))
+        .filter((it) => it.label.toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()))
     }))
     .filter((g) => g.items.length > 0);
 
-  const handleLogout = () => {
-    setIsOwnerAuth(false);
-    setActiveSite('site1_open');
-  };
-
   const currentLabel =
-    navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Boshqaruv paneli';
+    ownerNavNames[activeTab]?.trim() || navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Boshqaruv paneli';
 
   /* ------------------------------------------------------------------ */
   /* Rail                                                                */
@@ -192,15 +206,22 @@ export const Site3Owner: React.FC = () => {
         </div>
       </div>
 
+      <label className="relative mt-3 block">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-white/55" />
+        <input type="search" value={navSearch} onChange={(event) => setNavSearch(event.target.value)}
+          aria-label="Owner bo‘limlarini qidirish" placeholder="Bo‘limlarni qidirish"
+          className="w-full rounded-xl border border-white/15 bg-white/10 py-2 pl-8 pr-2 text-xs text-white placeholder:text-white/55" />
+      </label>
       {/* Nav */}
       <nav className="mt-4 flex-1 space-y-4 overflow-y-auto pb-3 no-scrollbar">
+        {visibleNavGroups.length === 0 && <p className="px-2 text-xs text-white/70" role="status">Bo‘lim topilmadi.</p>}
         {visibleNavGroups.map((group) => (
           <div key={group.title}>
             <div className="mb-1.5 px-2 text-[9px] font-bold uppercase tracking-[0.16em] text-white/25">
               {group.title}
             </div>
             <div className="space-y-0.5">
-              {group.items.filter((item) => item.id !== 'shop_manager' || coinOn).map((item) => {
+              {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -208,11 +229,12 @@ export const Site3Owner: React.FC = () => {
                     key={item.id}
                     onClick={() => handleTabChange(item.id)}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all',
+                      'app-nav-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all',
                       isActive
                         ? 'bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white shadow-[0_10px_24px_-10px_rgba(242,101,15,0.85)]'
                         : 'text-white/55 hover:bg-white/[0.07] hover:text-white'
                     )}
+                    data-active={isActive ? 'true' : undefined}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
                     <span className="flex-1 truncate text-[12px] font-semibold">
@@ -246,7 +268,7 @@ export const Site3Owner: React.FC = () => {
           Ochiq sayt
         </button>
         <button
-          onClick={handleLogout}
+          onClick={logout}
           className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[12px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/10"
         >
           <LogOut className="h-3.5 w-3.5" />
@@ -257,16 +279,17 @@ export const Site3Owner: React.FC = () => {
   );
 
   return (
-    <div className="app-theme relative flex min-h-[calc(100vh-80px)] bg-transparent">
+    <div className="app-theme app-shell-canvas relative isolate flex min-h-[calc(100vh-80px)] overflow-clip bg-transparent">
+      <AppAtmosphere tone="owner" />
       {/* Desktop rail — dark, always-on identity for "control centre" */}
-      <aside className="sticky top-[82px] hidden h-[calc(100vh-96px)] w-[244px] shrink-0 self-start px-3 pb-3 lg:block">
-        <div className="flex h-full flex-col rounded-[1.5rem] bg-[#151311] p-2.5 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.06]">
+      <aside className="sticky top-[82px] z-10 hidden h-[calc(100vh-96px)] w-[244px] shrink-0 self-start px-3 pb-3 lg:block">
+        <div className="app-rail flex h-full flex-col rounded-[1.5rem] bg-[#151311] p-2.5 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.06]">
           {Rail}
         </div>
       </aside>
 
       {/* Mobile rail */}
-      <div className={cn('fixed inset-0 z-[80] lg:hidden', mobileNavOpen ? 'pointer-events-auto' : 'pointer-events-none')}>
+      <div inert={!mobileNavOpen} className={cn('fixed inset-0 z-[80] lg:hidden', mobileNavOpen ? 'pointer-events-auto' : 'pointer-events-none')}>
         <div
           onClick={() => setMobileNavOpen(false)}
           className={cn('absolute inset-0 bg-ink/45 backdrop-blur-sm transition-opacity', mobileNavOpen ? 'opacity-100' : 'opacity-0')}
@@ -283,11 +306,11 @@ export const Site3Owner: React.FC = () => {
       </div>
 
       {/* Content */}
-      <main className="min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+      <main className="relative z-10 min-w-0 flex-1 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
         <div className="mb-4 flex items-center gap-2 lg:hidden">
           <button
             onClick={() => setMobileNavOpen(true)}
-            className="glass-1 flex h-9 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-semibold text-ink dark:text-white"
+            className="app-mobile-command glass-1 flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold text-ink dark:text-white"
           >
             <PanelLeftOpen className="h-3.5 w-3.5" />
             {currentLabel}
@@ -295,7 +318,7 @@ export const Site3Owner: React.FC = () => {
           </button>
         </div>
 
-        <div key={activeTab} className="mx-auto max-w-6xl animate-section">
+        <div key={activeTab} className="app-stage mx-auto max-w-6xl animate-section">
           {activeTab === 'dashboard' && <OwnerDashboard onNavigateTab={setActiveTab} />}
           {activeTab === 'global_analytics' && <GlobalAnalyticsManager />}
           {activeTab === 'deposits' && <DepositsFinanceManager />}

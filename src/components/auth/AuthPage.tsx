@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useApp } from '../../context/AppContext';
 import {
   ArrowLeft,
@@ -339,7 +340,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login', onBac
               <div className="glass-night mt-8 max-w-[440px] rounded-[24px] p-5">
                 <div className="flex items-center gap-3.5">
                   {teacher.photoUrl ? (
-                    <img src={teacher.photoUrl} alt={teacher.name} className="h-12 w-12 rounded-full object-cover ring-2 ring-white/20" />
+                    <Image unoptimized src={teacher.photoUrl} alt={teacher.name} width={48} height={48} className="h-12 w-12 rounded-full object-cover ring-2 ring-white/20" />
                   ) : null}
                   <div className="min-w-0">
                     <div className="font-display text-[15px] font-bold">{teacher.name}</div>

@@ -1,5 +1,5 @@
 import { BunnyVideoPicker } from './BunnyVideoPicker';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { detectVideoProvider, isPlaceholderVideo, VIDEO_PROVIDER_LABEL } from '../../lib/video';
 import { lessonBotCode } from '../../lib/telegramLessons';
 import { api } from '../../services/api';
@@ -26,6 +26,8 @@ export const CoursesManager: React.FC = () => {
   const [coursePrice, setCoursePrice] = useState(390000);
   const [courseVIP, setCourseVIP] = useState<VIPTier>('start');
   const [courseTrack, setCourseTrack] = useState<'ielts' | 'cefr' | 'general'>('ielts');
+  const [courseError, setCourseError] = useState<string | null>(null);
+  const [mutationBusy, setMutationBusy] = useState<string | null>(null);
   const [trackFilter, setTrackFilter] = useState<'all' | 'ielts' | 'cefr' | 'general'>('all');
   const visibleCourses = db.courses.filter((c) => trackFilter === 'all' || (c.track || 'ielts') === trackFilter);
   const TRACK_LABEL: Record<string, string> = { ielts: 'IELTS', cefr: 'CEFR', general: 'General' };
@@ -56,6 +58,8 @@ export const CoursesManager: React.FC = () => {
   const [lessonResources, setLessonResources] = useState('');
   const [lessonPublished, setLessonPublished] = useState(true);
   const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
+  const [orderingLessons, setOrderingLessons] = useState(false);
+  const orderingLessonsRef = useRef(false);
 
   const openLessonEditor = (lesson?: (typeof db.lessons)[number]) => {
     setEditingLessonId(lesson?.id || null);
@@ -78,17 +82,46 @@ export const CoursesManager: React.FC = () => {
     setShowLessonModal(true);
   };
 
+  const persistLessonOrder = async (ordered: Lesson[]) => {
+    if (orderingLessonsRef.current || mutationBusy) return false;
+    const changes = ordered
+      .map((lesson, index) => ({ lesson, nextOrder: index + 1 }))
+      .filter(({ lesson, nextOrder }) => lesson.orderIndex !== nextOrder);
+    if (changes.length === 0) return true;
+
+    orderingLessonsRef.current = true;
+    setOrderingLessons(true);
+    try {
+      setCourseError(null);
+      const applied: Array<{ id: string; previousOrder: number }> = [];
+      for (const { lesson, nextOrder } of changes) {
+        const result = await api.updateLesson(lesson.id, { orderIndex: nextOrder }).catch(() => null);
+        if (!result?.success) {
+          await Promise.allSettled(applied.map(({ id, previousOrder }) => api.updateLesson(id, { orderIndex: previousOrder })));
+          await refreshDb().catch(() => undefined);
+          setCourseError(`${result?.message || 'Darslar tartibi saqlanmadi.'} Oldingi tartibni tiklash urinishi bajarildi va holat qayta yuklandi.`);
+          return false;
+        }
+        applied.push({ id: lesson.id, previousOrder: lesson.orderIndex });
+      }
+      try {
+        await refreshDb();
+      } catch {
+        setCourseError('Darslar tartibi saqlandi, lekin ro‘yxatni yangilab bo‘lmadi. Sahifani yangilang.');
+      }
+      return true;
+    } finally {
+      orderingLessonsRef.current = false;
+      setOrderingLessons(false);
+    }
+  };
+
   const moveLesson = async (idx: number, dir: -1 | 1) => {
-    const a = activeLessons[idx];
-    const b = activeLessons[idx + dir];
-    if (!a || !b) return;
-    // Normalise order indexes, then swap the two neighbours.
-    await Promise.all(
-      activeLessons.map((l, i) => {
-        const order = i === idx ? idx + dir + 1 : i === idx + dir ? idx + 1 : i + 1;
-        return l.orderIndex === order ? null : updateLesson(l.id, { orderIndex: order });
-      })
-    );
+    const target = idx + dir;
+    if (!activeLessons[idx] || !activeLessons[target]) return;
+    const ordered = [...activeLessons];
+    [ordered[idx], ordered[target]] = [ordered[target], ordered[idx]];
+    await persistLessonOrder(ordered);
   };
 
   // Drag a lesson row onto another to move it there; the arrows stay for keyboards and phones.
@@ -102,25 +135,37 @@ export const CoursesManager: React.FC = () => {
     const next = [...activeLessons];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    await Promise.all(next.map((l, i) => (l.orderIndex === i + 1 ? null : updateLesson(l.id, { orderIndex: i + 1 }))));
+    await persistLessonOrder(next);
   };
 
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!courseTitle) return;
+    if (!courseTitle || mutationBusy) return;
 
-    await createCourse({
-      title: courseTitle,
-      description: courseDesc,
-      level: courseLevel,
-      track: courseTrack,
-      price: coursePrice,
-      requiredVIP: courseVIP,
-      published: true
-    });
-    setShowCourseModal(false);
-    setCourseTitle('');
-    setCourseDesc('');
+    setCourseError(null);
+    setMutationBusy('create-course');
+    try {
+      const result = await createCourse({
+        title: courseTitle,
+        description: courseDesc,
+        level: courseLevel,
+        track: courseTrack,
+        price: coursePrice,
+        requiredVIP: courseVIP,
+        published: true
+      });
+      if (!result?.success) {
+        setCourseError(result?.message || 'Kurs saqlanmadi.');
+        return;
+      }
+      setShowCourseModal(false);
+      setCourseTitle('');
+      setCourseDesc('');
+    } catch {
+      setCourseError('Server bilan bog‘lanib bo‘lmadi. Kurs formasi saqlandi.');
+    } finally {
+      setMutationBusy(null);
+    }
   };
 
   const generateLessonTest = async () => {
@@ -144,7 +189,7 @@ export const CoursesManager: React.FC = () => {
 
   const handleCreateLesson = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeCourse || !lessonTitle) return;
+    if (!activeCourse || !lessonTitle || mutationBusy) return;
     const resources = lessonResources
       .split('\n')
       .map((line) => line.split('|').map((x) => x.trim()))
@@ -167,20 +212,122 @@ export const CoursesManager: React.FC = () => {
       lessonCode: lessonCode.trim().toUpperCase() || undefined
     };
     setLessonError(null);
-    const res = editingLessonId
-      ? await updateLesson(editingLessonId, payload)
-      : await createLesson({
-          ...payload,
-          courseId: activeCourse.id,
-          moduleId: activeCourse.modules[0]?.id || 'mod-1',
-          orderIndex: activeLessons.length + 1
-        });
-    if (res && res.success === false) {
-      setLessonError(res.message || 'Dars saqlanmadi. Qayta urinib ko‘ring.');
-      return;
+    setMutationBusy('save-lesson');
+    try {
+      const res = editingLessonId
+        ? await updateLesson(editingLessonId, payload)
+        : await createLesson({
+            ...payload,
+            courseId: activeCourse.id,
+            moduleId: activeCourse.modules[0]?.id || 'mod-1',
+            orderIndex: activeLessons.length + 1
+          });
+      if (!res?.success) {
+        setLessonError(res?.message || 'Dars saqlanmadi. Qayta urinib ko‘ring.');
+        return;
+      }
+      setShowLessonModal(false);
+      setEditingLessonId(null);
+    } catch {
+      setLessonError('Server bilan bog‘lanib bo‘lmadi. Dars formasi saqlandi.');
+    } finally {
+      setMutationBusy(null);
     }
-    setShowLessonModal(false);
-    setEditingLessonId(null);
+  };
+
+  const removeCourse = async (course: Course) => {
+    if (mutationBusy || !confirm(`"${course.title}" kursi va uning barcha darslarini rostdan ham o‘chirasizmi?`)) return;
+    setMutationBusy(course.id);
+    setCourseError(null);
+    try {
+      const result = await deleteCourse(course.id);
+      if (!result?.success) throw new Error(result?.message || 'Kurs o‘chirilmadi.');
+      const remaining = db.courses.filter((candidate) => candidate.id !== course.id);
+      setSelectedCourseId(remaining[0]?.id || '');
+    } catch (cause) {
+      setCourseError(cause instanceof Error ? cause.message : 'Kurs o‘chirilmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const toggleCoursePublished = async (course: Course) => {
+    if (mutationBusy) return;
+    setMutationBusy(course.id);
+    setCourseError(null);
+    try {
+      const result = await updateCourse(course.id, { published: course.published === false });
+      if (!result?.success) setCourseError(result?.message || 'Kurs nashr holati o‘zgarmadi.');
+    } catch {
+      setCourseError('Server bilan bog‘lanib bo‘lmadi. Kurs nashr holati o‘zgartirilmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const duplicateLesson = async (lesson: Lesson) => {
+    if (!activeCourse || mutationBusy) return;
+    setMutationBusy(lesson.id);
+    setCourseError(null);
+    try {
+      const result = await createLesson({
+        courseId: activeCourse.id,
+        moduleId: lesson.moduleId || activeCourse.modules[0]?.id || 'mod-1',
+        title: `${lesson.title} (nusxa)`,
+        description: lesson.description,
+        videoUrl: lesson.videoUrl,
+        durationMinutes: lesson.durationMinutes,
+        pdfUrl: lesson.pdfUrl,
+        notesMarkdown: lesson.notesMarkdown,
+        mathFormula: lesson.mathFormula,
+        orderIndex: activeLessons.length + 1,
+        testId: lesson.testId,
+        isDemo: false,
+        lessonType: lesson.lessonType,
+        requiredPassingPercent: lesson.requiredPassingPercent,
+        track: lesson.track,
+        isPublished: false,
+        subtitleUrl: lesson.subtitleUrl,
+        resources: lesson.resources,
+        homework: lesson.homework,
+        videoTiers: lesson.videoTiers,
+        bunnyVideoId: lesson.bunnyVideoId,
+        vocabularyKeywords: lesson.vocabularyKeywords
+      });
+      if (!result?.success) setCourseError(result?.message || 'Dars nusxalanmadi.');
+    } catch {
+      setCourseError('Server bilan bog‘lanib bo‘lmadi. Dars nusxalanmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const toggleLessonPublished = async (lesson: Lesson) => {
+    if (mutationBusy) return;
+    setMutationBusy(lesson.id);
+    setCourseError(null);
+    try {
+      const result = await updateLesson(lesson.id, { isPublished: lesson.isPublished === false });
+      if (!result?.success) setCourseError(result?.message || 'Dars nashr holati o‘zgarmadi.');
+    } catch {
+      setCourseError('Server bilan bog‘lanib bo‘lmadi. Dars nashr holati o‘zgartirilmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
+  };
+
+  const removeLesson = async (lesson: Lesson) => {
+    if (mutationBusy || !confirm('Ushbu darsni o‘chirasizmi? Talabalarning to‘lov va imtihon yozuvlari saqlanib qoladi.')) return;
+    setMutationBusy(lesson.id);
+    setCourseError(null);
+    try {
+      const result = await deleteLesson(lesson.id);
+      if (!result?.success) setCourseError(result?.message || 'Dars o‘chirilmadi.');
+    } catch {
+      setCourseError('Server bilan bog‘lanib bo‘lmadi. Dars o‘chirilgani tasdiqlanmadi.');
+    } finally {
+      setMutationBusy(null);
+    }
   };
 
   return (
@@ -204,7 +351,7 @@ export const CoursesManager: React.FC = () => {
           <Button
             variant="ember"
             size="md"
-            onClick={() => setShowCourseModal(true)}
+            onClick={() => { setCourseError(null); setShowCourseModal(true); }}
             className="shrink-0 self-start sm:self-end"
             iconLeft={<Plus className="h-4 w-4" />}
           >
@@ -212,6 +359,8 @@ export const CoursesManager: React.FC = () => {
           </Button>
         </header>
       </Reveal>
+
+      {courseError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{courseError}</p> : null}
 
       {/* Course selector */}
       <Reveal delay={60}>
@@ -251,16 +400,12 @@ export const CoursesManager: React.FC = () => {
                   {course.title}
                 </button>
                 <button
-                  onClick={async (e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
-                    if (confirm(`"${course.title}" kursini rostdan ham o‘chirasizmi?`)) {
-                      await deleteCourse(course.id);
-                      const remaining = db.courses.filter(c => c.id !== course.id);
-                      if (remaining.length > 0) {
-                        setSelectedCourseId(remaining[0].id);
-                      }
-                    }
+                    void removeCourse(course);
                   }}
+                  disabled={mutationBusy !== null}
+                  aria-busy={mutationBusy === course.id}
                   title="O‘chirish"
                   className={cn(
                     'flex h-6 w-6 items-center justify-center rounded-full transition-colors',
@@ -303,27 +448,21 @@ export const CoursesManager: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => updateCourse(activeCourse.id, { published: activeCourse.published === false })}
+                  disabled={mutationBusy !== null}
+                  onClick={() => void toggleCoursePublished(activeCourse)}
                   title="O‘quvchilarga ko‘rinishini almashtirish"
                 >
                   {activeCourse.published === false ? 'Qoralama — nashr qilish' : 'Nashrda — yashirish'}
                 </Button>
-                <Button variant="ember" size="sm" onClick={() => openLessonEditor()} iconLeft={<Plus className="h-3.5 w-3.5" />}>
+                <Button variant="ember" size="sm" disabled={mutationBusy !== null} onClick={() => openLessonEditor()} iconLeft={<Plus className="h-3.5 w-3.5" />}>
                   Dars Qo‘shish
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   className="border-red-500/25 px-3 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
-                  onClick={async () => {
-                    if (confirm('Ushbu kurs va uning barcha darslarini rostdan ham o‘chirasizmi?')) {
-                      await deleteCourse(activeCourse.id);
-                      const remaining = db.courses.filter(c => c.id !== activeCourse.id);
-                      if (remaining.length > 0) {
-                        setSelectedCourseId(remaining[0].id);
-                      }
-                    }
-                  }}
+                  disabled={mutationBusy !== null}
+                  onClick={() => void removeCourse(activeCourse)}
                   title="Kursni o‘chirish"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -357,7 +496,7 @@ export const CoursesManager: React.FC = () => {
                   {activeLessons.map((lesson, idx) => (
                     <div
                       key={lesson.id}
-                      draggable
+                      draggable={!orderingLessons}
                       onDragStart={(e) => { setDragFrom(idx); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragOver={(e) => { e.preventDefault(); setDragOver(idx); }}
                       onDragLeave={() => setDragOver((v) => (v === idx ? null : v))}
@@ -415,22 +554,21 @@ export const CoursesManager: React.FC = () => {
                         {lesson.isPublished === false ? (
                           <span className="rounded-full bg-ink/[0.06] px-2.5 py-1 text-[10.5px] font-semibold text-ink-muted dark:bg-white/10 dark:text-stone-400">Qoralama</span>
                         ) : null}
-                        <button onClick={() => moveLesson(idx, -1)} disabled={idx === 0} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Yuqoriga" aria-label="Yuqoriga">↑</button>
+                        <button onClick={() => moveLesson(idx, -1)} disabled={orderingLessons || mutationBusy !== null || idx === 0} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Yuqoriga" aria-label="Yuqoriga">↑</button>
                         <button
-                          onClick={async () => {
-                            // A copy goes to the end of the course as a draft, so the original stays untouched.
-                            if (!activeCourse) return;
-                            await createLesson({ ...lesson, id: undefined, title: `${lesson.title} (nusxa)`, isPublished: false, courseId: activeCourse.id, moduleId: lesson.moduleId || activeCourse.modules[0]?.id || 'mod-1', orderIndex: activeLessons.length + 1 } as any);
-                          }}
+                          onClick={() => void duplicateLesson(lesson)}
+                          disabled={mutationBusy !== null}
+                          aria-busy={mutationBusy === lesson.id}
                           title="Darsni nusxalash (qoralama)"
                           aria-label={`${lesson.title} darsini nusxalash`}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] dark:text-stone-400 dark:hover:bg-white/10"
                         >
                           ⧉
                         </button>
-                        <button onClick={() => moveLesson(idx, 1)} disabled={idx === activeLessons.length - 1} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Pastga" aria-label="Pastga">↓</button>
+                        <button onClick={() => moveLesson(idx, 1)} disabled={orderingLessons || mutationBusy !== null || idx === activeLessons.length - 1} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-ink/[0.06] disabled:opacity-30 dark:text-stone-400 dark:hover:bg-white/10" title="Pastga" aria-label="Pastga">↓</button>
                         <button
-                          onClick={() => updateLesson(lesson.id, { isPublished: lesson.isPublished === false })}
+                          onClick={() => void toggleLessonPublished(lesson)}
+                          disabled={mutationBusy !== null}
                           className="rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-ink-muted hover:bg-ink/[0.06] dark:text-stone-400 dark:hover:bg-white/10"
                         >
                           {lesson.isPublished === false ? 'Nashr' : 'Yashirish'}
@@ -442,11 +580,9 @@ export const CoursesManager: React.FC = () => {
                           Tahrirlash
                         </button>
                       <button
-                        onClick={async () => {
-                          if (confirm('Ushbu darsni o‘chirasizmi? Talabalarning to‘lov va imtihon yozuvlari saqlanib qoladi.')) {
-                            await deleteLesson(lesson.id);
-                          }
-                        }}
+                        onClick={() => void removeLesson(lesson)}
+                        disabled={mutationBusy !== null}
+                        aria-busy={mutationBusy === lesson.id}
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-red-500/[0.08] hover:text-red-600 dark:text-stone-500"
                         title="Darsni o‘chirish"
                       >
@@ -493,6 +629,7 @@ export const CoursesManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowCourseModal(false)}
+                disabled={mutationBusy !== null}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -500,6 +637,7 @@ export const CoursesManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateCourse} className="space-y-4">
+              {courseError ? <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">{courseError}</p> : null}
               <div>
                 <label className={label}>Kurs Nomi *</label>
                 <input
@@ -587,26 +725,8 @@ export const CoursesManager: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={label}>Subtitr (.vtt havola, ixtiyoriy)</label>
-                  <input type="url" value={lessonSubtitle} onChange={(e) => setLessonSubtitle(e.target.value)} placeholder="https://…/en.vtt" className={field} />
-                </div>
-                <div>
-                  <label className={label}>PDF konspekt havolasi</label>
-                  <input type="url" value={lessonPdf} onChange={(e) => setLessonPdf(e.target.value)} placeholder="https://…" className={field} />
-                </div>
-              </div>
-              <div>
-                <label className={label}>Qo‘shimcha materiallar (har qatorda: Nomi | havola)</label>
-                <textarea rows={2} value={lessonResources} onChange={(e) => setLessonResources(e.target.value)} placeholder="Lug‘at ro‘yxati | https://…" className={cn(field, 'resize-y font-mono text-[12px]')} />
-              </div>
-              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line/70 bg-white/40 px-4 py-3 text-[13px] font-semibold text-ink dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
-                <input type="checkbox" checked={lessonPublished} onChange={(e) => setLessonPublished(e.target.checked)} className="h-4 w-4 accent-[#f2650f]" />
-                O‘quvchilarga ko‘rinadi (nashr qilingan)
-              </label>
-              <Button variant="ember" size="md" type="submit" className="mt-1 w-full">
-                Kursni Saqlash
+              <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
+                {mutationBusy === 'create-course' ? 'Saqlanmoqda…' : 'Kursni Saqlash'}
               </Button>
             </form>
           </div>
@@ -628,6 +748,7 @@ export const CoursesManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowLessonModal(false)}
+                disabled={mutationBusy !== null}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -646,6 +767,11 @@ export const CoursesManager: React.FC = () => {
                   placeholder="Masalan, 3. Trigonometrik ayniyatlar va tenglamalar"
                   className={cn(field, 'font-semibold')}
                 />
+              </div>
+
+              <div>
+                <label className={label}>Dars tavsifi</label>
+                <textarea rows={2} value={lessonDesc} onChange={(e) => setLessonDesc(e.target.value)} placeholder="Dars maqsadi va qisqa mazmuni…" className={cn(field, 'resize-y')} />
               </div>
 
               <div>
@@ -730,6 +856,21 @@ export const CoursesManager: React.FC = () => {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
+                  <label className={label}>Subtitr (.vtt havola, ixtiyoriy)</label>
+                  <input type="url" value={lessonSubtitle} onChange={(e) => setLessonSubtitle(e.target.value)} placeholder="https://…/en.vtt" className={field} />
+                </div>
+                <div>
+                  <label className={label}>PDF konspekt havolasi</label>
+                  <input type="url" value={lessonPdf} onChange={(e) => setLessonPdf(e.target.value)} placeholder="https://…" className={field} />
+                </div>
+              </div>
+              <div>
+                <label className={label}>Qo‘shimcha materiallar (har qatorda: Nomi | havola)</label>
+                <textarea rows={2} value={lessonResources} onChange={(e) => setLessonResources(e.target.value)} placeholder="Lug‘at ro‘yxati | https://…" className={cn(field, 'resize-y font-mono text-[12px]')} />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
                   <label className={label}>Davomiyligi (Daqiqa)</label>
                   <input
                     type="number"
@@ -798,9 +939,19 @@ export const CoursesManager: React.FC = () => {
                     <AiQuickMock
                       track={((activeCourse as { track?: string } | null)?.track || 'ielts') as 'cefr' | 'general' | 'ielts'}
                       onCreated={async (testId) => {
-                        await updateLesson(editingLessonId, { testId });
-                        await refreshDb();
-                        setQuizMsg('Dars testi hujjatdan yaratildi va darsga biriktirildi.');
+                        try {
+                          const result = await updateLesson(editingLessonId, { testId });
+                          if (!result?.success) {
+                            const rollback = await api.deleteTest(testId).catch(() => null);
+                            await refreshDb();
+                            setQuizMsg(`${result?.message || 'Test darsga biriktirilmadi.'}${rollback?.success ? ' Qisman yaratilgan test bekor qilindi.' : ' Qisman yaratilgan testni o‘chirib bo‘lmadi; testlar ro‘yxatini tekshiring.'}`);
+                            return;
+                          }
+                          setQuizMsg('Dars testi hujjatdan yaratildi va darsga biriktirildi.');
+                        } catch {
+                          await refreshDb().catch(() => undefined);
+                          setQuizMsg('Tarmoq xatosi yuz berdi; test darsga biriktirilgani noma’lum. Ma’lumot qayta yuklandi, dars va testlar ro‘yxatini tekshiring.');
+                        }
                       }}
                     />
                   ) : (
@@ -809,8 +960,13 @@ export const CoursesManager: React.FC = () => {
                 </div>
               </div>
 
-              <Button variant="ember" size="md" type="submit" className="mt-1 w-full">
-                Darsni Qo‘shish
+              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line/70 bg-white/40 px-4 py-3 text-[13px] font-semibold text-ink dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
+                <input type="checkbox" checked={lessonPublished} onChange={(e) => setLessonPublished(e.target.checked)} className="h-4 w-4 accent-[#f2650f]" />
+                O‘quvchilarga ko‘rinadi (nashr qilingan)
+              </label>
+
+              <Button variant="ember" size="md" type="submit" className="mt-1 w-full" disabled={mutationBusy !== null}>
+                {mutationBusy === 'save-lesson' ? 'Saqlanmoqda…' : editingLessonId ? 'Darsni Yangilash' : 'Darsni Qo‘shish'}
               </Button>
             </form>
           </div>

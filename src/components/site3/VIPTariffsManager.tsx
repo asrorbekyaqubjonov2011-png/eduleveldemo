@@ -1,7 +1,8 @@
 import { PromoCodesManager } from './PromoCodesManager';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { VIPPlan, VIPTier } from '../../types';
+import { VIP_TIER_RANK } from '../../lib/vipAccess';
 import {
   Save,
   CheckCircle,
@@ -23,9 +24,14 @@ export const VIPTariffsManager: React.FC = () => {
   const { db, updateVIPPlans } = useApp();
   const [plans, setPlans] = useState<VIPPlan[]>(JSON.parse(JSON.stringify(db.vipPlans || [])));
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (successTimer.current) clearTimeout(successTimer.current); }, []);
   const [isAddingPlan, setIsAddingPlan] = useState(false);
+  const availableIds = Object.keys(VIP_TIER_RANK).filter((id) => id !== 'none' && id !== 'free' && !plans.some((plan) => plan.id === id));
   const [newPlan, setNewPlan] = useState<Partial<VIPPlan>>({
-    id: 'super_vip' as VIPTier,
+    id: 'platinum' as VIPTier,
     name: 'Super Diamond VIP',
     priceMonthly: 199000,
     durationDays: 30,
@@ -79,46 +85,56 @@ export const VIPTariffsManager: React.FC = () => {
     });
   };
 
-  const handleDeletePlan = (planId: string, planName: string) => {
-    if (confirm(`Haqiqatan ham "${planName}" VIP tarifini platformadan butunlay o‘chirmoqchimisiz?`)) {
-      const updated = plans.filter(p => p.id !== planId);
-      setPlans(updated);
-      updateVIPPlans(updated);
+  const persistPlans = async (next: VIPPlan[]) => {
+    if (saving) return false;
+    setSaving(true);
+    setSavedSuccess(false);
+    setError('');
+    try {
+      const result = await updateVIPPlans(next);
+      if (!result?.success) throw new Error(result?.message || 'Tariflar saqlanmadi.');
+      setPlans(result.vipPlans || next);
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
+      if (successTimer.current) clearTimeout(successTimer.current);
+      successTimer.current = setTimeout(() => setSavedSuccess(false), 3000);
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Tariflar saqlanmadi.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeletePlan = async (planId: string, planName: string) => {
+    if (confirm(`Haqiqatan ham "${planName}" VIP tarifini platformadan butunlay o‘chirmoqchimisiz?`)) {
+      await persistPlans(plans.filter(p => p.id !== planId));
     }
   };
 
   const handleSave = async () => {
-    await updateVIPPlans(plans);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    await persistPlans(plans);
   };
 
   const handleCreateNewPlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPlan.name || !newPlan.id) {
-      alert("Iltimos, tarif nomi va ID sini kiriting");
+    if (!newPlan.name?.trim() || !newPlan.id || !availableIds.includes(newPlan.id)) {
+      setError('Tarif nomini va bo‘sh, tizim qo‘llaydigan IDni tanlang.');
       return;
     }
-    const cleanId = newPlan.id.toLowerCase().replace(/[^a-z0-9_]/g, '_');
     const created: VIPPlan = {
-      id: cleanId as VIPTier,
-      name: newPlan.name,
-      priceMonthly: Number(newPlan.priceMonthly) || 99000,
-      durationDays: Number(newPlan.durationDays) || 30,
+      id: newPlan.id,
+      name: newPlan.name.trim(),
+      priceMonthly: Number(newPlan.priceMonthly),
+      durationDays: Number(newPlan.durationDays),
       description: newPlan.description || 'Eksklyuziv Edu Level VIP imtiyozlari',
       features: newPlan.features || ['Barcha darslar ochiq', 'AI Writing yordamchisi'],
       hasAI: Boolean(newPlan.hasAI),
-      aiDailyLimit: Number(newPlan.aiDailyLimit) || 50
+      aiDailyLimit: Number(newPlan.aiDailyLimit)
     };
 
     const updated = [...plans, created];
-    setPlans(updated);
-    await updateVIPPlans(updated);
-    setIsAddingPlan(false);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    if (await persistPlans(updated)) setIsAddingPlan(false);
   };
 
   return (
@@ -140,8 +156,9 @@ export const VIPTariffsManager: React.FC = () => {
 
         <div className="flex items-center gap-3 shrink-0">
           <button
-            onClick={() => setIsAddingPlan(true)}
-            className="px-4 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+            onClick={() => { setError(''); setNewPlan((previous) => ({ ...previous, id: availableIds[0] as VIPTier })); setIsAddingPlan(true); }}
+            disabled={saving || availableIds.length === 0}
+            className="px-4 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
             <span>+ Yangi VIP Tarif Qo‘shish</span>
@@ -149,13 +166,16 @@ export const VIPTariffsManager: React.FC = () => {
 
           <button
             onClick={handleSave}
-            className="px-5 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-2 shadow-md transition-all cursor-pointer"
+            disabled={saving}
+            className="px-5 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:cursor-wait disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>Barchasini Saqlash</span>
+            <span>{saving ? 'Saqlanmoqda…' : 'Barchasini Saqlash'}</span>
           </button>
         </div>
       </div>
+
+      {error && !isAddingPlan ? <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{error}</p> : null}
 
       {savedSuccess && (
         <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-2xl text-xs sm:text-sm flex items-center gap-2 animate-in fade-in">
@@ -174,6 +194,7 @@ export const VIPTariffsManager: React.FC = () => {
             {/* Delete button */}
             <button
               onClick={() => handleDeletePlan(plan.id, plan.name)}
+              disabled={saving}
               className="absolute top-4 right-4 p-1.5 rounded-lg text-stone-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
               title="Ushbu tarifni butunlay o‘chirish"
             >
@@ -206,7 +227,9 @@ export const VIPTariffsManager: React.FC = () => {
                   <input
                     type="number"
                     value={plan.priceMonthly}
-                    onChange={e => handlePlanChange(idx, 'priceMonthly', parseInt(e.target.value, 10))}
+                    onChange={e => handlePlanChange(idx, 'priceMonthly', Number(e.target.value))}
+                    min={plan.id === 'free' ? 0 : 1}
+                    step={1}
                     className="w-full p-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-transparent font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm"
                   />
                 </div>
@@ -218,7 +241,10 @@ export const VIPTariffsManager: React.FC = () => {
                   <input
                     type="number"
                     value={plan.durationDays}
-                    onChange={e => handlePlanChange(idx, 'durationDays', parseInt(e.target.value, 10))}
+                    onChange={e => handlePlanChange(idx, 'durationDays', Number(e.target.value))}
+                    min={1}
+                    max={3650}
+                    step={1}
                     className="w-full p-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-transparent font-bold"
                   />
                 </div>
@@ -287,8 +313,11 @@ export const VIPTariffsManager: React.FC = () => {
                       <span className="text-[10px] text-stone-400">Kunlik AI so‘rov:</span>
                       <input
                         type="number"
-                        value={plan.aiDailyLimit || 50}
-                        onChange={e => handlePlanChange(idx, 'aiDailyLimit', parseInt(e.target.value, 10))}
+                        value={plan.aiDailyLimit ?? 50}
+                        onChange={e => handlePlanChange(idx, 'aiDailyLimit', Number(e.target.value))}
+                        min={0}
+                        max={10000}
+                        step={1}
                         className="w-20 p-1 rounded-lg border border-stone-200 dark:border-stone-700 text-center font-mono font-bold"
                       />
                     </div>
@@ -329,6 +358,7 @@ export const VIPTariffsManager: React.FC = () => {
                 </p>
               </div>
             </div>
+            {error ? <p role="alert" className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{error}</p> : null}
 
             <form onSubmit={handleCreateNewPlan} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
@@ -350,14 +380,14 @@ export const VIPTariffsManager: React.FC = () => {
                   <label className="font-bold text-stone-700 dark:text-stone-300 block mb-1">
                     Tarif ID (kodi):
                   </label>
-                  <input
-                    type="text"
-                    required
+                  <select
                     value={newPlan.id}
-                    onChange={e => setNewPlan({ ...newPlan, id: e.target.value })}
-                    placeholder="diamond_royal"
+                    onChange={e => setNewPlan({ ...newPlan, id: e.target.value as VIPTier })}
                     className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent font-mono"
-                  />
+                  >
+                    {availableIds.map((id) => <option key={id} value={id}>{id}</option>)}
+                  </select>
+                  <p className="mt-1 text-[10px] text-stone-500">Faqat kirish huquqi tizimi taniydigan bo‘sh kodlar ko‘rsatiladi.</p>
                 </div>
               </div>
 
@@ -371,6 +401,8 @@ export const VIPTariffsManager: React.FC = () => {
                     required
                     value={newPlan.priceMonthly}
                     onChange={e => setNewPlan({ ...newPlan, priceMonthly: Number(e.target.value) })}
+                    min={1}
+                    step={1}
                     className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent font-mono font-bold text-emerald-600 text-sm"
                   />
                 </div>
@@ -384,6 +416,9 @@ export const VIPTariffsManager: React.FC = () => {
                     required
                     value={newPlan.durationDays}
                     onChange={e => setNewPlan({ ...newPlan, durationDays: Number(e.target.value) })}
+                    min={1}
+                    max={3650}
+                    step={1}
                     className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent font-bold"
                   />
                 </div>
@@ -408,8 +443,11 @@ export const VIPTariffsManager: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  value={newPlan.aiDailyLimit || 50}
+                  value={newPlan.aiDailyLimit ?? 50}
                   onChange={e => setNewPlan({ ...newPlan, aiDailyLimit: Number(e.target.value) })}
+                  min={0}
+                  max={10000}
+                  step={1}
                   className="w-20 p-1.5 rounded-lg border border-stone-300 dark:border-stone-600 font-mono text-center font-bold"
                 />
               </div>
@@ -424,9 +462,10 @@ export const VIPTariffsManager: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 text-white font-black shadow-md hover:opacity-90"
+                  disabled={saving}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 text-white font-black shadow-md hover:opacity-90 disabled:cursor-wait disabled:opacity-50"
                 >
-                  Tarifni Yaratish
+                  {saving ? 'Saqlanmoqda…' : 'Tarifni Yaratish'}
                 </button>
               </div>
             </form>

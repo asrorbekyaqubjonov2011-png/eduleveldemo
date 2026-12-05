@@ -2,19 +2,14 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { Send, Phone } from 'lucide-react';
 import { Reveal } from '../ui/motion-primitives';
+import { telegramHref } from '../../lib/safeUrl';
 
 export const ContactSupportSection: React.FC = () => {
   const { db } = useApp();
   const section = db.siteSections.find((s) => s.key === 'contact');
   const t = db.teacherProfile;
-  /** A link that works whether the owner typed a full address, t.me/name or @name. */
-  const tgLink = (v?: string) => {
-    const x = (v || '').trim();
-    if (!x) return '';
-    if (/^https?:\/\//i.test(x)) return x;
-    return `https://t.me/${x.replace(/^@/, '').replace(/^t\.me\//i, '')}`;
-  };
-  const channel = tgLink(db.liveStream?.streamUrl) || tgLink(db.liveStream?.telegramChannel);
+  const channel = telegramHref(db.liveStream?.telegramChannel) || telegramHref(db.liveStream?.streamUrl);
+  const teacherTelegram = telegramHref(t.telegram);
   const stats = db.publicStats;
   const telegramHandle = t.telegram?.includes('t.me/') ? `@${t.telegram.split('t.me/')[1]}` : t.telegram;
 
@@ -39,9 +34,9 @@ export const ContactSupportSection: React.FC = () => {
               </p>
 
               <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-                {t.telegram ? (
+                {teacherTelegram ? (
                   <a
-                    href={tgLink(t.telegram)}
+                    href={teacherTelegram}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#ffd9c4] px-6 text-[14px] font-semibold text-[#2b1208] transition-transform hover:-translate-y-0.5"
@@ -50,7 +45,7 @@ export const ContactSupportSection: React.FC = () => {
                     Telegram {telegramHandle ? <span className="font-medium opacity-70">{telegramHandle}</span> : null}
                   </a>
                 ) : null}
-                {channel && channel !== tgLink(t.telegram) ? (
+                {channel && channel !== teacherTelegram ? (
                   <a href={channel} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center gap-2.5 rounded-full border border-white/70 px-6 text-[14px] font-semibold text-white transition-colors hover:bg-white/10">
                     <Send className="h-4 w-4" /> Telegram kanalga qo‘shilish
                   </a>

@@ -1,3 +1,7 @@
+import { canReadBook } from '@/src/lib/bookAccess';
+import { VIP_TIER_RANK } from '@/src/lib/vipAccess';
+import { validateVipPlans } from '@/src/lib/vipPlans';
+import { validateSiteSections } from '@/src/lib/siteSections';
 import { NextRequest, NextResponse } from 'next/server';
 import { answerTelegramQuestion } from '@/src/lib/telegramTutor';
 import { availableFallbacks } from '@/src/lib/aiRouter';
@@ -7,7 +11,8 @@ import { randomUUID } from 'crypto';
 import QRCode from 'qrcode';
 import { syncVipGift } from '@/src/lib/vipGift';
 import { canWatchLessonVideo, normalizeVideoTiers, parseBunnyVideoId, readBunnyConfig, bunnySignedEmbedUrl } from '@/src/lib/videoAccess';
-import { getDatabase, logAudit, withDatabase } from '@/src/lib/dbStore';
+import { afterDatabaseCommit, getDatabase, logAudit, withDatabase } from '@/src/lib/dbStore';
+import { findDepositUser, reviewDeposit } from '@/src/lib/deposits';
 import {
   detectAiProviderAndModel,
   executeUniversalAi,
@@ -38,8 +43,6 @@ import {
   TestAttempt,
   ReadingTest,
   StudentResult,
-  SiteSection,
-  VIPPlan,
   TeacherProfile,
   DepositTransaction,
   AppDatabase,
@@ -70,7 +73,7 @@ import { hashPassword, verifyPassword } from '@/src/lib/auth/password';
 import { rateBlockedFor, rateLimit, resetRateLimit } from '@/src/lib/auth/rateLimit';
 import { uploadImage, uploadPdf, StorageError, MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@/src/lib/storage';
 import { readUpload, saveUpload } from '@/src/lib/uploadStore';
-import { botToken, botSetupStatus, channelMembership, downloadTelegramFile, parseAmount, publicBaseUrl, telegramApi, webhookSecret } from '@/src/lib/telegramBot';
+import { botToken, botSetupStatus, channelMembership, downloadTelegramFile, parseAmount, publicBaseUrl, splitTelegramText, stripHtml, telegramApi, webhookSecret } from '@/src/lib/telegramBot';
 import {
   ADMIN_MENU, BOT_COMMANDS, BOT_MENU, BOT_MENU_OWNER, BOT_WELCOME, profileCard, settingsMarkup, settingsText, welcomeText, CALLBACK_COMMANDS, SUBMENUS, bar, submenuMarkup, channelMarkup, channelText, checkLessonOpen, cleanLessonCode, findLessonByCode,
   helpText, inviteText, lessonBotCode, lessonCardText, lessonCodeTaken, lessonLink, lessonsListText, looksLikeLessonCode, nextLessonCode,
@@ -80,12 +83,12 @@ import { OWNER_NAV_ITEMS, OWNER_NAV_LOCKED } from '@/src/lib/ownerNav';
 import { AI_FOLLOWUP, BACK_MENU, CANCEL_MENU, IDEAS_MARKUP, NEED_LINK, POST_MARKUP, WORD_FOLLOWUP, card, dateUz, esc, money, num, tierLabel } from '@/src/lib/telegramFormat';
 import {
   advanceSession, countSubscribers, endSession, getPoll, getSession, groupLeaderboard, recordAnswer, referralCounts, referralTotals,
-  chatFlags, consumeLinkCode, createLinkCode, forgetChat, linkChatToUser, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
+  chatFlags, claimTelegramUpdate, completeTelegramUpdate, consumeAndLinkCode, createLinkCode, forgetChat, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
   subscriberBatch, topReferrers, touchChat
 } from '@/src/lib/telegramStore';
 import { EXTRA_NAMES, runOwnerExtra, runStudentExtra, unlinkChat } from '@/src/lib/telegramExtras';
 import {
-  adminDeposits, adminTickets, aiKey, approveDeposit, askTutor, draftChannelIdeas, draftChannelPost, ideaFromList, withTyping, dailyText, digestText, notifyOwnerChat, rejectDeposit, faqText, findUserByTelegram, homeworkText, isChannelMember, lessonAnnouncement, newsText, pickTestForQuiz,
+  adminDeposits, adminTickets, aiKey, askTutor, draftChannelIdeas, draftChannelPost, ideaFromList, withTyping, dailyText, digestText, notifyOwnerChat, faqText, findUserByTelegram, homeworkText, isChannelMember, lessonAnnouncement, newsText, pickTestForQuiz,
   questionPool, randomTopic, reviewFromBot, teacherText, vipText,
   rewardReferralOnLesson, runDailyReminders, sendQuizPoll, sendTrackedQuizPoll, speakingFeedback, transcribeVoice, wordCard
 } from '@/src/lib/telegramGrowth';
@@ -242,12 +245,12 @@ function promoQuote(db: AppDatabase, rawCode: unknown, plan: { id: string; price
   return { ok: true as const, promo, percent, discount };
 }
 
-const EXERCISE_SKILLS = ['reading', 'listening', 'speaking', 'writing'] as const;
+const EXERCISE_SKILLS = ['reading', 'listening', 'speaking', 'writing', 'grammar', 'translation'] as const;
 const EXERCISE_LEVELS = ['A2', 'B1', 'B2', 'C1'] as const;
 
 /** Validates an exercise written by the owner. Returns the cleaned fields or a message for the owner. */
 function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt' | 'updatedAt' | 'source'> } | { error: string } {
-  if (!EXERCISE_SKILLS.includes(body.skill)) return { error: 'Ko‘nikma tanlanmagan (Reading, Listening, Speaking yoki Writing)' };
+  if (!EXERCISE_SKILLS.includes(body.skill)) return { error: 'Ko‘nikma tanlanmagan (Reading, Listening, Speaking, Writing, Grammar yoki Translation)' };
   if (!EXERCISE_LEVELS.includes(body.level)) return { error: 'Daraja tanlanmagan (A2, B1, B2 yoki C1)' };
   const title = String(body.title || '').trim();
   if (!title || title.length > 160) return { error: 'Sarlavha kiriting (160 belgigacha)' };
@@ -286,6 +289,7 @@ function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt'
   return {
     value: {
       skill: body.skill,
+      track: ['ielts', 'cefr', 'general'].includes(body.track) ? body.track : 'all',
       level: body.level,
       title,
       instructions: String(body.instructions || '').trim().slice(0, 300),
@@ -299,6 +303,316 @@ function validateExercise(body: any): { value: Omit<Exercise, 'id' | 'createdAt'
 
 /** Answers are compared without case, extra spaces or final punctuation. */
 const normalizeAnswer = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.,!?;:]+$/, '');
+
+/** Library files may be HTTPS resources or same-origin paths; active/external schemes are never stored. */
+function cleanLibraryUrl(value: unknown): string | null {
+  const url = typeof value === 'string' ? value.trim() : '';
+  if (!url) return '';
+  if (url.length > 600) return null;
+  return /^https:\/\//i.test(url) || /^\/(?!\/)/.test(url) ? url : null;
+}
+
+function validateLessonPayload(body: any, db: AppDatabase, current?: Lesson): { value: Partial<Lesson> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Dars formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Dars ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Lesson> = {};
+  const textFields = [
+    ['title', 160], ['description', 3000], ['notesMarkdown', 30000], ['mathFormula', 2000], ['homework', 4000]
+  ] as const;
+  for (const [field, max] of textFields) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Dars ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'title' && !text) || text.length > max) return { error: `Dars ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  for (const field of ['videoUrl', 'pdfUrl', 'subtitleUrl'] as const) {
+    if (body[field] === undefined) continue;
+    const url = cleanLibraryUrl(body[field]);
+    if (url === null) return { error: `${field} faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.` };
+    value[field] = url || undefined;
+  }
+  if (body.courseId !== undefined) {
+    if (typeof body.courseId !== 'string' || !db.courses.some((course) => course.id === body.courseId)) return { error: 'Dars kursi topilmadi.' };
+    value.courseId = body.courseId;
+  }
+  if (body.moduleId !== undefined) {
+    if (typeof body.moduleId !== 'string' || body.moduleId.length > 100) return { error: 'Dars moduli noto‘g‘ri.' };
+    value.moduleId = body.moduleId;
+  }
+  const integerFields = [['durationMinutes', 1, 1440], ['orderIndex', 0, 100000], ['requiredPassingPercent', 0, 100]] as const;
+  for (const [field, min, max] of integerFields) {
+    if (body[field] === undefined) continue;
+    if (!Number.isSafeInteger(body[field]) || body[field] < min || body[field] > max) return { error: `Dars ${field} qiymati noto‘g‘ri.` };
+    (value as Record<string, unknown>)[field] = body[field];
+  }
+  for (const field of ['isDemo', 'isPublished'] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'boolean') return { error: `Dars ${field} holati noto‘g‘ri.` };
+    value[field] = body[field];
+  }
+  if (body.lessonType !== undefined) {
+    if (!['thematic', 'regular'].includes(body.lessonType)) return { error: 'Dars turi noto‘g‘ri.' };
+    value.lessonType = body.lessonType;
+  }
+  if (body.testId !== undefined) {
+    if (body.testId !== null && (typeof body.testId !== 'string' || !db.tests.some((test) => test.id === body.testId))) return { error: 'Dars testi topilmadi.' };
+    value.testId = body.testId || undefined;
+  }
+  if (body.videoTiers !== undefined) {
+    if (!Array.isArray(body.videoTiers) || body.videoTiers.some((tier: unknown) => typeof tier !== 'string')) return { error: 'Video tariflari noto‘g‘ri.' };
+    value.videoTiers = normalizeVideoTiers(body.videoTiers);
+  }
+  if (body.bunnyVideoId !== undefined) {
+    if (body.bunnyVideoId !== '' && (typeof body.bunnyVideoId !== 'string' || !parseBunnyVideoId(body.bunnyVideoId))) return { error: 'Bunny video ID noto‘g‘ri.' };
+    value.bunnyVideoId = parseBunnyVideoId(body.bunnyVideoId) || undefined;
+  }
+  if (body.resources !== undefined) {
+    if (!Array.isArray(body.resources) || body.resources.length > 30) return { error: 'Dars resurslari noto‘g‘ri.' };
+    const resources: NonNullable<Lesson['resources']> = [];
+    for (const resource of body.resources) {
+      const title = typeof resource?.title === 'string' ? resource.title.trim() : '';
+      const url = cleanLibraryUrl(resource?.url);
+      if (!title || title.length > 160 || !url) return { error: 'Dars resurs nomi yoki havolasi noto‘g‘ri.' };
+      resources.push({ title, url });
+    }
+    value.resources = resources;
+  }
+  if (body.vocabularyKeywords !== undefined) {
+    if (!Array.isArray(body.vocabularyKeywords) || body.vocabularyKeywords.length > 100) return { error: 'Dars lug‘ati noto‘g‘ri.' };
+    const vocabulary: NonNullable<Lesson['vocabularyKeywords']> = [];
+    for (const item of body.vocabularyKeywords) {
+      if (!item || typeof item.word !== 'string' || typeof item.meaning !== 'string' || typeof item.example !== 'string' || !['B1', 'B2', 'C1'].includes(item.level)) return { error: 'Dars lug‘at elementi noto‘g‘ri.' };
+      const word = item.word.trim(), meaning = item.meaning.trim(), example = item.example.trim();
+      if (!word || !meaning || word.length > 100 || meaning.length > 300 || example.length > 500) return { error: 'Dars lug‘at elementi bo‘sh yoki juda uzun.' };
+      vocabulary.push({ word, meaning, level: item.level, example });
+    }
+    value.vocabularyKeywords = vocabulary;
+  }
+  const effectiveCourseId = value.courseId ?? current?.courseId;
+  if (!current && !effectiveCourseId) return { error: 'Dars uchun mavjud kurs tanlang.' };
+  return { value };
+}
+
+function validateTestPayload(body: any): { value: Partial<Test> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Test formati noto‘g‘ri.' };
+  if (body.id !== undefined || body.createdAt !== undefined || body.questionsCount !== undefined) return { error: 'Testning tizim maydonlarini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Test> = {};
+  for (const [field, max] of [['title', 160], ['description', 3000], ['category', 100]] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Test ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'title' && !text) || text.length > max) return { error: `Test ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  if (body.type !== undefined) {
+    if (!['mock', 'quiz', 'diagnostic', 'reading', 'listening', 'writing', 'speaking'].includes(body.type)) return { error: 'Test turi noto‘g‘ri.' };
+    value.type = body.type;
+  }
+  for (const [field, min, max] of [['durationMinutes', 1, 1440], ['maxScore', 1, 100000], ['passingScore', 0, 100000]] as const) {
+    if (body[field] === undefined) continue;
+    if (!Number.isSafeInteger(body[field]) || body[field] < min || body[field] > max) return { error: `Test ${field} qiymati noto‘g‘ri.` };
+    (value as Record<string, unknown>)[field] = body[field];
+  }
+  if (body.requiredVIP !== undefined) {
+    if (!Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return { error: 'Test VIP tarifi noma’lum.' };
+    value.requiredVIP = body.requiredVIP;
+  }
+  if (body.published !== undefined) {
+    if (typeof body.published !== 'boolean') return { error: 'Test nashr holati noto‘g‘ri.' };
+    value.published = body.published;
+  }
+  if (body.track !== undefined) {
+    if (!['ielts', 'cefr', 'general'].includes(body.track)) return { error: 'Test yo‘nalishi noto‘g‘ri.' };
+    value.track = body.track;
+  }
+  return { value };
+}
+
+function validateQuestionPayload(body: any, db: AppDatabase): { value: Partial<Question> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Savol formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Savol ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<Question> = {};
+  if (body.testId !== undefined) {
+    if (typeof body.testId !== 'string' || !db.tests.some((test) => test.id === body.testId)) return { error: 'Savol testi topilmadi.' };
+    value.testId = body.testId;
+  }
+  for (const [field, max] of [['prompt', 5000], ['mathFormula', 2000], ['explanation', 5000]] as const) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Savol ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'prompt' && !text) || text.length > max) return { error: `Savol ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  if (body.options !== undefined) {
+    if (!Array.isArray(body.options) || body.options.length < 2 || body.options.length > 10) return { error: 'Savol variantlari 2–10 ta bo‘lsin.' };
+    const options = body.options.map((option: unknown) => typeof option === 'string' ? option.trim() : '');
+    if (options.some((option: string) => !option || option.length > 500) || new Set(options.map((option: string) => option.toLocaleLowerCase('uz'))).size !== options.length) return { error: 'Savol variantlari bo‘sh, takroriy yoki juda uzun.' };
+    value.options = options;
+  }
+  if (body.correctAnswerIndex !== undefined) {
+    if (!Number.isSafeInteger(body.correctAnswerIndex)) return { error: 'To‘g‘ri javob indeksi noto‘g‘ri.' };
+    value.correctAnswerIndex = body.correctAnswerIndex;
+  }
+  if (body.difficulty !== undefined) {
+    if (!['easy', 'medium', 'hard'].includes(body.difficulty)) return { error: 'Savol qiyinligi noto‘g‘ri.' };
+    value.difficulty = body.difficulty;
+  }
+  if (body.points !== undefined) {
+    if (!Number.isSafeInteger(body.points) || body.points < 1 || body.points > 1000) return { error: 'Savol bali noto‘g‘ri.' };
+    value.points = body.points;
+  }
+  const effectiveOptions = value.options || ['A', 'B', 'C', 'D'];
+  const effectiveCorrect = value.correctAnswerIndex ?? 0;
+  if (effectiveCorrect < 0 || effectiveCorrect >= effectiveOptions.length) return { error: 'To‘g‘ri javob varianti mavjud emas.' };
+  return { value };
+}
+
+function validateStudentResultPayload(body: any): { value: Partial<StudentResult> } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Natija formati noto‘g‘ri.' };
+  if (body.id !== undefined) return { error: 'Natija ID sini o‘zgartirib bo‘lmaydi.' };
+  const value: Partial<StudentResult> = {};
+  const fields = [
+    ['studentName', 120], ['region', 120], ['certificateType', 200], ['score', 300], ['examDate', 120],
+    ['university', 300], ['story', 5000], ['description', 5000], ['certificateBadgeColor', 200]
+  ] as const;
+  for (const [field, max] of fields) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string') return { error: `Natija ${field} maydoni noto‘g‘ri.` };
+    const text = body[field].trim();
+    if ((field === 'studentName' && !text) || text.length > max) return { error: `Natija ${field} maydonini tekshiring.` };
+    (value as Record<string, unknown>)[field] = text;
+  }
+  for (const field of ['photoUrl', 'certificateImageUrl'] as const) {
+    if (body[field] === undefined) continue;
+    const url = cleanLibraryUrl(body[field]);
+    if (url === null) return { error: `${field} faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.` };
+    value[field] = url || undefined;
+  }
+  if (body.isPublished !== undefined) {
+    if (typeof body.isPublished !== 'boolean') return { error: 'Natija nashr holati noto‘g‘ri.' };
+    value.isPublished = body.isPublished;
+  }
+  return { value };
+}
+
+function validateReadingTestPayload(body: any, db: AppDatabase): { value: ReadingTest } | { error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Reading test formati noto‘g‘ri.' };
+  const id = typeof body.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(body.id) ? body.id : `reading-${Date.now()}`;
+  if (db.readingTests?.some((test) => test.id === id)) return { error: 'Bu Reading test ID allaqachon mavjud.' };
+  if (body.title !== undefined && typeof body.title !== 'string') return { error: 'Reading test nomi noto‘g‘ri.' };
+  const title = typeof body.title === 'string' ? body.title.trim() : 'Yangi Reading Test';
+  if (!title || title.length > 180) return { error: 'Reading test nomini tekshiring.' };
+  if (!['ielts', 'cefr', 'general'].includes(body.track ?? 'cefr')) return { error: 'Reading test yo‘nalishi noto‘g‘ri.' };
+  const durationMinutes = body.durationMinutes ?? 60;
+  if (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 300) return { error: 'Reading test vaqti noto‘g‘ri.' };
+  if (!Array.isArray(body.passages) || body.passages.length < 1 || body.passages.length > 20) return { error: 'Reading test 1–20 ta matndan iborat bo‘lsin.' };
+  const passageIds = new Set<string>();
+  const questionIds = new Set<string>();
+  const questionTypes = ['true_false_not_given', 'yes_no_not_given', 'multiple_choice', 'matching_headings', 'matching_statements', 'open_cloze', 'summary_completion'];
+  const passages: ReadingTest['passages'] = [];
+  for (const [passageIndex, raw] of body.passages.entries()) {
+    if (!raw || typeof raw !== 'object') return { error: `${passageIndex + 1}-Reading matni noto‘g‘ri.` };
+    const passageId = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(raw.id) ? raw.id : `passage-${Date.now()}-${passageIndex}`;
+    const passageNumber = raw.passageNumber ?? passageIndex + 1;
+    const passageTitle = typeof raw.title === 'string' ? raw.title.trim() : '';
+    if (passageIds.has(passageId) || !passageTitle || passageTitle.length > 300 || !Number.isSafeInteger(passageNumber) || passageNumber < 1 || passageNumber > 20) return { error: `${passageIndex + 1}-Reading matni bo‘sh, takroriy yoki tartibi noto‘g‘ri.` };
+    passageIds.add(passageId);
+    const partNumber = raw.partNumber;
+    if (partNumber !== undefined && ![1, 2, 3, 4, 5].includes(partNumber)) return { error: `${passageIndex + 1}-Reading qismi noto‘g‘ri.` };
+    const cleanText = (value: unknown, max: number) => typeof value === 'string' && value.trim().length <= max ? value.trim() : null;
+    const optionalText = (value: unknown, max: number) => value === undefined ? undefined : cleanText(value, max);
+    const subheading = optionalText(raw.subheading, 500), instruction = optionalText(raw.instruction, 2000);
+    if (subheading === null || instruction === null) return { error: `${passageIndex + 1}-Reading ko‘rsatmasi noto‘g‘ri.` };
+    const cleanPairs = (items: unknown, textMax: number) => {
+      if (items === undefined) return undefined;
+      if (!Array.isArray(items) || items.length > 100) return null;
+      const out: { key: string; text: string }[] = [];
+      for (const item of items) {
+        const key = cleanText((item as any)?.key ?? (item as any)?.label, 30);
+        const text = cleanText((item as any)?.text, textMax);
+        if (!key || !text) return null;
+        out.push({ key, text });
+      }
+      return out;
+    };
+    const paragraphsRaw = cleanPairs(raw.paragraphs, 50000);
+    const shortTextsRaw = raw.shortTexts === undefined ? undefined : Array.isArray(raw.shortTexts) && raw.shortTexts.length <= 100 ? raw.shortTexts : null;
+    const headingsList = cleanPairs(raw.headingsList, 1000), statementsList = cleanPairs(raw.statementsList, 2000);
+    if (paragraphsRaw === null || shortTextsRaw === null || headingsList === null || statementsList === null) return { error: `${passageIndex + 1}-Reading matni ro‘yxati noto‘g‘ri.` };
+    const shortTexts = shortTextsRaw?.map((item: any) => ({ label: cleanText(item?.label, 30), title: cleanText(item?.title, 300), text: cleanText(item?.text, 50000) }));
+    if (shortTexts?.some((item: any) => !item.label || !item.title || !item.text)) return { error: `${passageIndex + 1}-Reading qisqa matni noto‘g‘ri.` };
+    if (!Array.isArray(raw.questions) || raw.questions.length < 1 || raw.questions.length > 200) return { error: `${passageIndex + 1}-Reading savollari noto‘g‘ri.` };
+    const questions: ReadingTest['passages'][number]['questions'] = [];
+    for (const [questionIndex, question] of raw.questions.entries()) {
+      const questionId = typeof question?.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(question.id) ? question.id : `rq-${Date.now()}-${passageIndex}-${questionIndex}`;
+      const questionNumber = question?.questionNumber;
+      const prompt = cleanText(question?.prompt, 5000);
+      const correctAnswer = cleanText(question?.correctAnswer, 2000);
+      if (questionIds.has(questionId) || !Number.isSafeInteger(questionNumber) || questionNumber < 1 || questionNumber > 1000 || !questionTypes.includes(question?.type) || !prompt || !correctAnswer) return { error: `${questionIndex + 1}-Reading savoli noto‘g‘ri.` };
+      const options = question.options === undefined ? undefined : Array.isArray(question.options) && question.options.length <= 20 ? question.options.map((option: unknown) => cleanText(option, 1000)) : null;
+      if (options === null || options?.some((option: string | null) => !option) || (question.type === 'multiple_choice' && (!options || options.length < 2))) return { error: `${questionIndex + 1}-Reading savol variantlari noto‘g‘ri.` };
+      const qPart = question.partNumber;
+      if (qPart !== undefined && ![1, 2, 3, 4, 5].includes(qPart)) return { error: `${questionIndex + 1}-Reading savol qismi noto‘g‘ri.` };
+      const evidenceParagraphLabel = optionalText(question.evidenceParagraphLabel, 30), evidenceQuote = optionalText(question.evidenceQuote, 5000), explanation = optionalText(question.explanation, 5000);
+      if (evidenceParagraphLabel === null || evidenceQuote === null || explanation === null || (question.wordLimit !== undefined && (!Number.isSafeInteger(question.wordLimit) || question.wordLimit < 1 || question.wordLimit > 20))) return { error: `${questionIndex + 1}-Reading savol izohi noto‘g‘ri.` };
+      questionIds.add(questionId);
+      questions.push({ id: questionId, questionNumber, partNumber: qPart, type: question.type, prompt, options: options as string[] | undefined, correctAnswer, evidenceParagraphLabel, evidenceQuote, explanation, wordLimit: question.wordLimit });
+    }
+    passages.push({ id: passageId, passageNumber, partNumber, title: passageTitle, subheading, instruction, paragraphs: paragraphsRaw?.map((item) => ({ label: item.key, text: item.text })), shortTexts: shortTexts as any, headingsList, statementsList, questions });
+  }
+  return { value: { id, title, track: body.track ?? 'cefr', durationMinutes, passages } };
+}
+
+function validateBookInput(body: any): { value: Omit<DigitalBook, 'id'> } | { error: string } {
+  if ((body.title !== undefined && typeof body.title !== 'string') || (body.author !== undefined && typeof body.author !== 'string') || (body.description !== undefined && typeof body.description !== 'string')) {
+    return { error: 'Kitob matn maydonlari noto‘g‘ri.' };
+  }
+  const title = typeof body.title === 'string' ? body.title.trim() || 'Yangi Kitob' : 'Yangi Kitob';
+  const author = typeof body.author === 'string' ? body.author.trim() || 'Muallif' : 'Muallif';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const categories = ['ielts', 'cefr', 'grammar', 'vocabulary', 'readers', 'fiction'] as const;
+  const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+  const tracks = ['ielts', 'cefr', 'general'] as const;
+  const category = body.category ?? 'ielts';
+  const level = body.level ?? 'B2';
+  const pageCount = body.pageCount ?? 100;
+  if (title.length > 160 || author.length > 120 || description.length > 3000) return { error: 'Kitob nomi, muallifi yoki tavsif uzunligini tekshiring.' };
+  if (!categories.includes(category)) return { error: 'Kitob kategoriyasi noto‘g‘ri.' };
+  if (!levels.includes(level)) return { error: 'Kitob darajasi noto‘g‘ri.' };
+  if (body.track !== undefined && !tracks.includes(body.track)) return { error: 'Ta’lim yo‘nalishi noto‘g‘ri.' };
+  if (body.requiredVIP !== undefined && !Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return { error: 'Noma’lum VIP tarifi.' };
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 10000) return { error: 'Sahifalar soni 1–10000 oralig‘ida bo‘lsin.' };
+  const coverUrl = cleanLibraryUrl(body.coverUrl);
+  const pdfUrl = cleanLibraryUrl(body.pdfUrl);
+  if (coverUrl === null || pdfUrl === null) return { error: 'Muqova va PDF faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' };
+  const rawPages = Array.isArray(body.pages) ? body.pages : [];
+  if (rawPages.length > 500) return { error: 'Kitob ichki sahifalari 500 tadan oshmasligi kerak.' };
+  const pages: DigitalBook['pages'] = [];
+  for (const raw of rawPages) {
+    const pageNumber = Number(raw?.pageNumber);
+    const pageTitle = typeof raw?.title === 'string' ? raw.title.trim() : '';
+    const content = typeof raw?.content === 'string' ? raw.content : '';
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > 10000 || pageTitle.length > 200 || !content.trim() || content.length > 50000) {
+      return { error: 'Kitobning ichki sahifa ma’lumotlari noto‘g‘ri.' };
+    }
+    pages.push({ pageNumber, title: pageTitle || undefined, content });
+  }
+  return { value: {
+    title, author, description,
+    category,
+    track: body.track,
+    requiredVIP: body.requiredVIP,
+    coverUrl: coverUrl || 'https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=600&q=80',
+    level,
+    pageCount,
+    isFreeGuest: body.isFreeGuest === true,
+    isFreeRegistered: body.isFreeRegistered === true,
+    pdfUrl: pdfUrl || '',
+    downloadAllowed: body.downloadAllowed !== false,
+    pages
+  } };
+}
 
 /** Response for a student whose account is banned (see isBanned in guards.ts). */
 function bannedResponse(user: User) {
@@ -341,6 +655,15 @@ async function handleGet(req: NextRequest, { params }: { params: Promise<{ path:
   if (pathParts[0] === 'uploads' && pathParts.length === 2) {
     const stored = await readUpload(pathParts[1]);
     if (!stored) return NextResponse.json({ success: false, message: 'Fayl topilmadi' }, { status: 404 });
+    if (stored.mime === 'application/pdf' && stored.visibility !== 'private') {
+      const auth = getAuth(req);
+      const allowed = (db.digitalBooks || []).some((book, index) =>
+        book.pdfUrl === '/api/uploads/' + pathParts[1] && canReadBook(book, index, auth?.user)
+      );
+      if (auth?.role !== 'owner' && !allowed) {
+        return NextResponse.json({ success: false, message: 'Fayl topilmadi' }, { status: 404 });
+      }
+    }
     if (stored.visibility === 'private') {
       const auth = getAuth(req);
       if (!auth || (auth.role !== 'owner' && auth.userId !== stored.owner_id)) {
@@ -350,7 +673,7 @@ async function handleGet(req: NextRequest, { params }: { params: Promise<{ path:
     return new NextResponse(new Uint8Array(stored.data), {
       headers: {
         'content-type': stored.mime,
-        'cache-control': stored.visibility === 'public' ? 'public, max-age=86400' : 'private, no-store',
+        'cache-control': stored.visibility === 'public' && stored.mime !== 'application/pdf' ? 'public, max-age=86400' : 'private, no-store',
         'x-content-type-options': 'nosniff'
       }
     });
@@ -765,11 +1088,18 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // POST /api/users/update-vip (owner only)
   if (fullPath === 'users/update-vip') {
-    const { userId, vipTier, durationDays } = body;
-    const user = db.users.find((u) => u.id === userId);
+    const { userId, vipTier } = body;
+    if (typeof userId !== 'string' || !userId || typeof vipTier !== 'string' || !Object.hasOwn(VIP_TIER_RANK, vipTier)) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi yoki VIP tarifi noto‘g‘ri.' }, { status: 400 });
+    }
+    const rawDays = body.durationDays ?? body.days ?? 30;
+    const days = Number(rawDays);
+    if (!Number.isSafeInteger(days) || days < 1 || days > 3650) {
+      return NextResponse.json({ success: false, message: 'VIP muddati 1–3650 kun oralig‘ida bo‘lsin.' }, { status: 400 });
+    }
+    const user = db.users.find((u) => u.id === userId && u.role === 'student');
     if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     user.vipTier = vipTier;
-    const days = Number(durationDays) || 30;
     user.vipExpiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     logAudit('Owner', 'UPDATE_VIP', 'User', `${user.name} ning VIP tarifi ${String(vipTier).toUpperCase()} ga o‘zgartirildi (${days} kun)`);
     
@@ -779,7 +1109,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/users/toggle-block (owner only)
   if (fullPath === 'users/toggle-block') {
     const { userId } = body;
-    const user = db.users.find((u) => u.id === userId);
+    if (typeof userId !== 'string' || !userId) return NextResponse.json({ success: false, message: 'O‘quvchi IDsi noto‘g‘ri.' }, { status: 400 });
+    const user = db.users.find((u) => u.id === userId && u.role === 'student');
     if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     user.isBlocked = !user.isBlocked;
     if (user.isBlocked) await revokeUserSessions(user.id);
@@ -791,18 +1122,27 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/owner/shop-items (owner only) — Edu Coin shop catalog
   if (fullPath === 'owner/shop-items') {
     if (!Array.isArray(body.items)) return NextResponse.json({ success: false, message: 'Noto‘g‘ri format' }, { status: 400 });
-    db.shopItems = body.items.slice(0, 200).map((i: any) => ({
-      id: String(i.id || 'item-' + Date.now()),
-      title: String(i.title || 'Mahsulot').slice(0, 120),
-      category: ['frame', 'color', 'book', 'booster', 'badge'].includes(i.category) ? i.category : 'badge',
-      pricePoints: Math.max(0, Math.round(Number(i.pricePoints) || 0)),
-      description: String(i.description || '').slice(0, 500),
-      icon: String(i.icon || '✨').slice(0, 16),
-      colorClass: i.colorClass ? String(i.colorClass).slice(0, 200) : undefined,
-      styleValue: i.styleValue ? String(i.styleValue).slice(0, 80) : undefined,
-      fileUrl: i.fileUrl ? String(i.fileUrl).slice(0, 500) : undefined,
-      isAvailable: i.isAvailable !== false
-    }));
+    if (body.items.length > 200) return NextResponse.json({ success: false, message: 'Do‘konda ko‘pi bilan 200 ta mahsulot bo‘lishi mumkin.' }, { status: 400 });
+    const ids = new Set<string>();
+    const next: NonNullable<AppDatabase['shopItems']> = [];
+    for (const raw of body.items) {
+      if (!raw || typeof raw !== 'object') return NextResponse.json({ success: false, message: 'Mahsulot formati noto‘g‘ri.' }, { status: 400 });
+      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+      const fileUrl = cleanLibraryUrl(raw.fileUrl);
+      if (!/^[A-Za-z0-9_-]{3,100}$/.test(id) || ids.has(id)) return NextResponse.json({ success: false, message: 'Mahsulot IDsi bo‘sh, takroriy yoki noto‘g‘ri.' }, { status: 400 });
+      if (!title || title.length > 120 || typeof raw.description !== 'string' || raw.description.length > 500) return NextResponse.json({ success: false, message: 'Mahsulot nomi yoki tavsifini tekshiring.' }, { status: 400 });
+      if (!['frame', 'color', 'book', 'booster', 'badge'].includes(raw.category)) return NextResponse.json({ success: false, message: 'Mahsulot kategoriyasi noto‘g‘ri.' }, { status: 400 });
+      if (!Number.isSafeInteger(raw.pricePoints) || raw.pricePoints < 0 || raw.pricePoints > 1_000_000_000) return NextResponse.json({ success: false, message: 'Edu Coin narxi noto‘g‘ri.' }, { status: 400 });
+      if (fileUrl === null) return NextResponse.json({ success: false, message: 'Mahsulot fayli faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' }, { status: 400 });
+      const icon = typeof raw.icon === 'string' ? raw.icon.trim() : '';
+      if (!icon || icon.length > 16 || (raw.colorClass !== undefined && (typeof raw.colorClass !== 'string' || raw.colorClass.length > 200)) || (raw.styleValue !== undefined && (typeof raw.styleValue !== 'string' || raw.styleValue.length > 80))) {
+        return NextResponse.json({ success: false, message: 'Mahsulot ko‘rinishi noto‘g‘ri.' }, { status: 400 });
+      }
+      ids.add(id);
+      next.push({ id, title, category: raw.category, pricePoints: raw.pricePoints, description: raw.description.trim(), icon, colorClass: raw.colorClass?.trim() || undefined, styleValue: raw.styleValue?.trim() || undefined, fileUrl: fileUrl || undefined, isAvailable: raw.isAvailable !== false });
+    }
+    db.shopItems = next;
     logAudit('Owner', 'UPDATE_SHOP', 'Shop', `Do‘kon katalogi yangilandi (${db.shopItems!.length} ta)`);
     
     return NextResponse.json({ success: true, shopItems: db.shopItems });
@@ -840,13 +1180,18 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!db.reviews) db.reviews = [];
     const action = String(body.action || '');
     if (action === 'delete') {
+      if (typeof body.id !== 'string' || !body.id) return NextResponse.json({ success: false, message: 'Fikr IDsi noto‘g‘ri.' }, { status: 400 });
+      if (!db.reviews.some((r) => r.id === body.id)) return NextResponse.json({ success: false, message: 'Topilmadi' }, { status: 404 });
       db.reviews = db.reviews.filter((r) => r.id !== body.id);
     } else if (action === 'status') {
       const r = db.reviews.find((x) => x.id === body.id);
       if (!r) return NextResponse.json({ success: false, message: 'Topilmadi' }, { status: 404 });
-      if (['pending', 'approved', 'hidden'].includes(body.status)) r.status = body.status;
+      if (!['pending', 'approved', 'hidden'].includes(body.status)) return NextResponse.json({ success: false, message: 'Moderatsiya holati noto‘g‘ri.' }, { status: 400 });
+      r.status = body.status;
     } else if (action === 'save') {
       const inp = body.review || {};
+      const photoUrl = cleanLibraryUrl(inp.photoUrl);
+      if (photoUrl === null) return NextResponse.json({ success: false, message: 'Rasm faqat HTTPS yoki sayt ichki havolasi bo‘lishi mumkin.' }, { status: 400 });
       const clean = {
         id: String(inp.id || 'rev-' + Date.now()),
         userId: inp.userId ? String(inp.userId) : undefined,
@@ -855,7 +1200,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         track: ['ielts', 'cefr', 'general'].includes(inp.track) ? inp.track : undefined,
         text: String(inp.text || '').trim().slice(0, 600),
         rating: Math.min(5, Math.max(1, Math.round(Number(inp.rating) || 5))),
-        photoUrl: inp.photoUrl ? String(inp.photoUrl).slice(0, 500) : undefined,
+        photoUrl: photoUrl || undefined,
         status: ['pending', 'approved', 'hidden'].includes(inp.status) ? inp.status : 'approved',
         createdAt: inp.createdAt || new Date().toISOString()
       };
@@ -874,13 +1219,25 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // POST /api/owner/faqs (owner only)
   if (fullPath === 'owner/faqs') {
     if (!Array.isArray(body.faqs)) return NextResponse.json({ success: false, message: 'Noto‘g‘ri format' }, { status: 400 });
-    db.faqs = body.faqs.slice(0, 60).map((f: any, i: number) => ({
-      id: String(f.id || 'faq-' + Date.now() + '-' + i),
-      question: String(f.question || '').trim().slice(0, 240),
-      answer: String(f.answer || '').trim().slice(0, 2000),
-      orderIndex: Number.isFinite(Number(f.orderIndex)) ? Number(f.orderIndex) : i,
-      isVisible: f.isVisible !== false
-    })).filter((f: any) => f.question && f.answer);
+    if (body.faqs.length > 60) return NextResponse.json({ success: false, message: 'Ko‘pi bilan 60 ta savol saqlash mumkin.' }, { status: 400 });
+    const ids = new Set<string>();
+    const faqs: NonNullable<AppDatabase['faqs']> = [];
+    for (const [i, f] of body.faqs.entries()) {
+      if (!f || typeof f !== 'object' || typeof f.question !== 'string' || typeof f.answer !== 'string') return NextResponse.json({ success: false, message: `${i + 1}-savol formati noto‘g‘ri.` }, { status: 400 });
+      const id = typeof f.id === 'string' && f.id.trim() ? f.id.trim().slice(0, 100) : `faq-${Date.now()}-${i}`;
+      const question = f.question.trim();
+      const answer = f.answer.trim();
+      // The owner editor keeps one empty draft row for fast entry. Preserve the
+      // established save contract by dropping that row, while still rejecting
+      // non-string values and malformed populated records above/below.
+      if (!question) continue;
+      if (ids.has(id) || question.length > 240 || !answer || answer.length > 2000) return NextResponse.json({ success: false, message: `${i + 1}-savol takroriy, javobsiz yoki juda uzun.` }, { status: 400 });
+      const orderIndex = f.orderIndex === undefined ? i : Number(f.orderIndex);
+      if (!Number.isSafeInteger(orderIndex) || Math.abs(orderIndex) > 10000) return NextResponse.json({ success: false, message: `${i + 1}-savol tartibi noto‘g‘ri.` }, { status: 400 });
+      ids.add(id);
+      faqs.push({ id, question, answer, orderIndex, isVisible: f.isVisible !== false });
+    }
+    db.faqs = faqs;
     logAudit('Owner', 'UPDATE_FAQ', 'FAQ', `Savol-javoblar yangilandi (${db.faqs!.length} ta)`);
     
     return NextResponse.json({ success: true, faqs: db.faqs });
@@ -923,23 +1280,47 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 5. POST /api/courses
   if (fullPath === 'courses') {
     const courseData = body as Partial<Course>;
+    const levels: Course['level'][] = ['ielts', 'cefr', 'general', 'grammar', 'vocabulary', 'masterclass'];
+    const tracks = ['ielts', 'cefr', 'general'] as const;
+    if ((courseData.title !== undefined && typeof courseData.title !== 'string') || (courseData.description !== undefined && typeof courseData.description !== 'string') ||
+        (courseData.coverColor !== undefined && typeof courseData.coverColor !== 'string') || (courseData.coverIcon !== undefined && typeof courseData.coverIcon !== 'string')) {
+      return NextResponse.json({ success: false, message: 'Kurs matn maydonlari noto‘g‘ri.' }, { status: 400 });
+    }
+    const title = courseData.title?.trim() || 'Yangi Ingliz Tili Kursi';
+    const description = courseData.description?.trim() || '';
+    const level = courseData.level ?? 'ielts';
+    const price = courseData.price ?? 0;
+    if (title.length > 160 || description.length > 3000 || !levels.includes(level)) return NextResponse.json({ success: false, message: 'Kurs nomi, tavsifi yoki darajasini tekshiring.' }, { status: 400 });
+    if (courseData.track !== undefined && !tracks.includes(courseData.track)) return NextResponse.json({ success: false, message: 'Kurs yo‘nalishi noto‘g‘ri.' }, { status: 400 });
+    if (!Number.isSafeInteger(price) || price < 0 || price > 1_000_000_000_000) return NextResponse.json({ success: false, message: 'Kurs narxi noto‘g‘ri.' }, { status: 400 });
+    if (courseData.requiredVIP !== undefined && !Object.hasOwn(VIP_TIER_RANK, courseData.requiredVIP)) return NextResponse.json({ success: false, message: 'Kurs VIP tarifi noma’lum.' }, { status: 400 });
+    if (courseData.published !== undefined && typeof courseData.published !== 'boolean') return NextResponse.json({ success: false, message: 'Kurs nashr holati noto‘g‘ri.' }, { status: 400 });
+    if ((courseData.coverColor?.length || 0) > 200 || (courseData.coverIcon?.length || 0) > 60) return NextResponse.json({ success: false, message: 'Kurs muqova qiymati juda uzun.' }, { status: 400 });
+    if (courseData.modules !== undefined && (!Array.isArray(courseData.modules) || courseData.modules.length > 50)) return NextResponse.json({ success: false, message: 'Kurs modullari noto‘g‘ri.' }, { status: 400 });
+    const modules = (courseData.modules || [{ id: 'mod-' + Date.now(), courseId: 'temp', title: '1-Modul', orderIndex: 1 }]).map((module, index) => ({
+      id: typeof module?.id === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(module.id) ? module.id : `mod-${Date.now()}-${index}`,
+      courseId: 'temp',
+      title: typeof module?.title === 'string' ? module.title.trim().slice(0, 160) : '',
+      orderIndex: Number.isSafeInteger(module?.orderIndex) ? module.orderIndex : index + 1
+    }));
+    if (modules.some((module) => !module.title) || new Set(modules.map((module) => module.id)).size !== modules.length) return NextResponse.json({ success: false, message: 'Kurs moduli bo‘sh yoki takroriy.' }, { status: 400 });
     const newCourse: Course = {
       id: 'course-' + Date.now(),
-      title: courseData.title || 'Yangi Ingliz Tili Kursi',
-      description: courseData.description || '',
-      level: courseData.level || 'ielts',
+      title,
+      description,
+      level,
       // Every course belongs to exactly one learning track.
       track: (['ielts', 'cefr', 'general'] as const).includes(courseData.track as any)
         ? (courseData.track as any)
         : (['ielts', 'cefr', 'general'] as const).includes(courseData.level as any)
           ? (courseData.level as any)
           : 'ielts',
-      price: courseData.price || 0,
+      price,
       coverColor: courseData.coverColor || 'from-cyan-600 to-indigo-700',
       coverIcon: courseData.coverIcon || 'Award',
       published: courseData.published ?? true,
       requiredVIP: courseData.requiredVIP || 'start',
-      modules: courseData.modules || [{ id: 'mod-' + Date.now(), courseId: 'temp', title: '1-Modul', orderIndex: 1 }],
+      modules,
       lessonsCount: 0,
       totalDurationMinutes: 0,
       createdAt: new Date().toISOString()
@@ -954,44 +1335,46 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 6. POST /api/lessons
   if (fullPath === 'lessons') {
     const lessonData = body as Partial<Lesson>;
+    const checked = validateLessonPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const clean = checked.value;
+    if (lessonData.lessonCode !== undefined && typeof lessonData.lessonCode !== 'string') return NextResponse.json({ success: false, message: 'Dars kodi noto‘g‘ri.' }, { status: 400 });
     const requestedCode = lessonData.lessonCode ? cleanLessonCode(lessonData.lessonCode) : null;
     if (lessonData.lessonCode && !requestedCode) return NextResponse.json({ success: false, message: 'Dars kodi 3–20 belgi bo‘lsin: harf, raqam yoki tire (masalan EDU-L05).' }, { status: 400 });
     if (requestedCode && lessonCodeTaken(db.lessons, requestedCode)) return NextResponse.json({ success: false, message: 'Bu kod boshqa darsda bor. Boshqa kod tanlang.' }, { status: 400 });
+    const course = db.courses.find((candidate) => candidate.id === clean.courseId)!;
     const newLesson: Lesson = {
       id: 'lesson-' + Date.now(),
-      courseId: lessonData.courseId || '',
-      moduleId: lessonData.moduleId || '',
-      title: lessonData.title || 'Yangi Dars',
-      description: lessonData.description || '',
-      videoUrl: lessonData.videoUrl || '',
-      durationMinutes: lessonData.durationMinutes || 30,
-      pdfUrl: lessonData.pdfUrl,
-      notesMarkdown: lessonData.notesMarkdown || '',
-      mathFormula: lessonData.mathFormula || '',
-      orderIndex: lessonData.orderIndex || db.lessons.length + 1,
-      testId: lessonData.testId,
-      isDemo: lessonData.isDemo ?? false,
-      lessonType: lessonData.lessonType || 'thematic',
-      requiredPassingPercent: lessonData.requiredPassingPercent || 70,
+      courseId: clean.courseId!,
+      moduleId: clean.moduleId || '',
+      title: clean.title || 'Yangi Dars',
+      description: clean.description || '',
+      videoUrl: clean.videoUrl || '',
+      durationMinutes: clean.durationMinutes ?? 30,
+      pdfUrl: clean.pdfUrl,
+      notesMarkdown: clean.notesMarkdown || '',
+      mathFormula: clean.mathFormula || '',
+      orderIndex: clean.orderIndex ?? db.lessons.length + 1,
+      testId: clean.testId,
+      isDemo: clean.isDemo ?? false,
+      lessonType: clean.lessonType || 'thematic',
+      requiredPassingPercent: clean.requiredPassingPercent ?? 70,
       // A lesson always follows its course's track.
-      track: db.courses.find((c) => c.id === lessonData.courseId)?.track || lessonData.track || 'ielts',
+      track: course.track || 'ielts',
       lessonCode: requestedCode || nextLessonCode(db.lessons),
-      vocabularyKeywords: lessonData.vocabularyKeywords || [],
-      homework: typeof lessonData.homework === 'string' ? lessonData.homework.slice(0, 4000) : undefined,
-      subtitleUrl: lessonData.subtitleUrl || undefined,
-      resources: Array.isArray(lessonData.resources) ? lessonData.resources.slice(0, 30) : [],
-      isPublished: lessonData.isPublished !== false,
-      videoTiers: normalizeVideoTiers(lessonData.videoTiers),
-      bunnyVideoId: parseBunnyVideoId(lessonData.bunnyVideoId) || undefined
+      vocabularyKeywords: clean.vocabularyKeywords || [],
+      homework: clean.homework,
+      subtitleUrl: clean.subtitleUrl,
+      resources: clean.resources || [],
+      isPublished: clean.isPublished !== false,
+      videoTiers: clean.videoTiers || [],
+      bunnyVideoId: clean.bunnyVideoId
     };
     db.lessons.push(newLesson);
     if (newLesson.isPublished !== false) announceNewLesson(db, newLesson.id);
-    const course = db.courses.find((c) => c.id === newLesson.courseId);
-    if (course) {
-      const cLessons = db.lessons.filter((l) => l.courseId === course.id);
-      course.lessonsCount = cLessons.length;
-      course.totalDurationMinutes = cLessons.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
-    }
+    const cLessons = db.lessons.filter((l) => l.courseId === course.id);
+    course.lessonsCount = cLessons.length;
+    course.totalDurationMinutes = cLessons.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
     logAudit('Owner', 'CREATE', 'Lesson', `Yangi dars qo'shildi: ${newLesson.title}`);
     
     return NextResponse.json({ success: true, lesson: newLesson });
@@ -1051,17 +1434,22 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 8. POST /api/tests
   if (fullPath === 'tests') {
-    const testData = body as Partial<Test>;
+    const checked = validateTestPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const testData = checked.value;
+    if (testData.passingScore !== undefined && testData.passingScore > (testData.maxScore ?? 100)) return NextResponse.json({ success: false, message: 'O‘tish bali maksimal balldan oshmasin.' }, { status: 400 });
     const newTest: Test = {
       id: 'test-' + Date.now(),
       title: testData.title || 'Yangi Mock Test',
       description: testData.description || '',
       type: testData.type || 'mock',
-      durationMinutes: testData.durationMinutes || 60,
-      maxScore: testData.maxScore || 100,
+      durationMinutes: testData.durationMinutes ?? 60,
+      maxScore: testData.maxScore ?? 100,
       requiredVIP: testData.requiredVIP || 'start',
       published: testData.published ?? true,
       questionsCount: 0,
+      passingScore: testData.passingScore,
+      category: testData.category,
       createdAt: new Date().toISOString(),
       track: testData.track || 'ielts'
     };
@@ -1073,7 +1461,10 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 9. POST /api/questions
   if (fullPath === 'questions') {
-    const qData = body as Partial<Question>;
+    const checked = validateQuestionPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const qData = checked.value;
+    if (!qData.testId) return NextResponse.json({ success: false, message: 'Savol uchun mavjud test tanlang.' }, { status: 400 });
     const newQuestion: Question = {
       id: 'q-' + Date.now(),
       testId: qData.testId || '',
@@ -1106,7 +1497,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const ownerKey = auth ? auth.userId : body.guestKey ? 'guest:' + String(body.guestKey).slice(0, 64) : null;
     if (!db.examSessions) db.examSessions = [];
     const GRACE_MS = 90 * 1000;
-    const findSession = (id: string) => db.examSessions!.find((x) => x.id === id && x.ownerKey === ownerKey);
+    const findSession = (id: string) => db.examSessions!.find((x) => x.id === id && x.ownerKey === ownerKey && x.testId === exam?.id);
 
     // Review an earlier attempt (keys are only revealed to the attempt's owner)
     if (fullPath === 'exams/review') {
@@ -1120,6 +1511,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
 
     if (!exam) return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
+    if (exam.kind === 'mock' && auth?.role !== 'owner' && (exam.raw as Test).published === false) {
+      return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
+    }
     if (auth?.role === 'student' && exam.track && auth.user?.track && exam.track !== auth.user.track) {
       return forbidden('Bu test boshqa yo‘nalish uchun.');
     }
@@ -1241,7 +1635,28 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const user = auth?.role === 'student' ? auth.user : null;
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    const submissionId = body.submissionId === undefined ? null : typeof body.submissionId === 'string' && /^[a-z0-9-]{8,80}$/i.test(body.submissionId) ? body.submissionId : null;
+    if (body.submissionId !== undefined && !submissionId) {
+      return NextResponse.json({ success: false, message: 'Yuborish identifikatori noto‘g‘ri.' }, { status: 400 });
+    }
     if (user) {
+      const previous = submissionId
+        ? (db.testAttempts || []).find((attempt) => attempt.id === `tpack-${submissionId}` && attempt.userId === user.id && attempt.testId === 'thematic:' + pack.id)
+        : null;
+      if (previous) {
+        const replay = gradeThematicPack(pack.questions as any, previous.answers || {});
+        const replayReview = replay.review.map(({ points, ...entry }) => { void points; return entry; });
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          attemptId: previous.id,
+          createdAt: previous.createdAt,
+          result: { correctCount: replay.correctCount, totalQuestions: replay.totalQuestions, score: replay.score, maxScore: replay.maxScore, percentage: replay.percentage },
+          review: replayReview,
+          rewarded: null,
+          user: publicUser(user)
+        });
+      }
       const recent = (db.testAttempts || []).find(
         (a) => a.userId === user.id && a.testId === 'thematic:' + pack.id && nowMs - new Date(a.createdAt).getTime() < 5000
       );
@@ -1258,7 +1673,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     let attemptId: string | null = null;
     if (user) {
       if (!db.testAttempts) db.testAttempts = [];
-      attemptId = 'tpack-' + nowMs + '-' + Math.random().toString(36).slice(2, 6);
+      attemptId = submissionId ? `tpack-${submissionId}` : 'tpack-' + nowMs + '-' + Math.random().toString(36).slice(2, 6);
       db.testAttempts.unshift({
         id: attemptId,
         userId: user.id,
@@ -1296,33 +1711,23 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 11. POST /api/student-results
   if (fullPath === 'student-results') {
-    const {
-      studentName,
-      photoUrl,
-      certificateImageUrl,
-      region,
-      certificateType,
-      score,
-      examDate,
-      university,
-      story,
-      description,
-      certificateBadgeColor
-    } = body;
+    const checked = validateStudentResultPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const clean = checked.value;
     const newResult: StudentResult = {
       id: 'res-' + Date.now(),
-      studentName: studentName || "O'quvchi",
-      photoUrl: photoUrl || '',
-      certificateImageUrl: certificateImageUrl || '',
-      region: region || 'Toshkent',
-      certificateType: certificateType || 'IELTS Academic 8.5',
-      score: score || 'Overall 8.5',
-      examDate: examDate || 'Fevral, 2026',
-      university: university || '',
-      certificateBadgeColor: certificateBadgeColor || 'from-cyan-500 via-indigo-600 to-purple-700',
-      story: story || description || '',
-      description: description || story || '',
-      isPublished: true
+      studentName: clean.studentName || "O'quvchi",
+      photoUrl: clean.photoUrl || '',
+      certificateImageUrl: clean.certificateImageUrl || '',
+      region: clean.region || 'Toshkent',
+      certificateType: clean.certificateType || 'IELTS Academic 8.5',
+      score: clean.score || 'Overall 8.5',
+      examDate: clean.examDate || 'Fevral, 2026',
+      university: clean.university || '',
+      certificateBadgeColor: clean.certificateBadgeColor || 'from-cyan-500 via-indigo-600 to-purple-700',
+      story: clean.story || clean.description || '',
+      description: clean.description || clean.story || '',
+      isPublished: clean.isPublished ?? true
     };
     db.studentResults.unshift(newResult);
     logAudit('Owner', 'CREATE', 'StudentResult', `Yangi sertifikat natijasi kiritildi: ${newResult.studentName}`);
@@ -1343,6 +1748,23 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const channel = (settings?.channelUsername || '').replace(/^@/, '');
     const ownerTg = (settings?.ownerTelegram || '').replace(/^@/, '').toLowerCase();
 
+    // Telegram retries the exact same update when our acknowledgement is delayed or lost. Claim it atomically before
+    // any financial, quiz, referral or messaging side effect. A duplicate is already handled and must only be ACKed.
+    const claim = await claimTelegramUpdate(body.update_id).catch(() => null);
+    if (!claim) {
+      // Never execute a financial, quiz or messaging side effect when the
+      // idempotency claim could not be persisted. Telegram will retry safely.
+      return NextResponse.json(
+        { ok: false, retry: true },
+        { status: 503, headers: { 'Retry-After': '2' } }
+      );
+    }
+    if (claim === 'completed') return NextResponse.json({ ok: true, duplicate: true });
+    if (claim === 'processing') {
+      return NextResponse.json({ ok: false, retry: true }, { status: 503, headers: { 'Retry-After': '2' } });
+    }
+    if (claim === 'new') afterDatabaseCommit(() => completeTelegramUpdate(body.update_id));
+
     // A quiz answer: score it, and in a private test send the next question.
     if (body.poll_answer) {
       const pa = body.poll_answer;
@@ -1360,9 +1782,19 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         const nextIdx = session.idx + 1;
         const total = session.questionIds.length;
         if (nextIdx < total) {
-          await advanceSession(userId, score);
           const nextQ = db.questions.find((q) => q.id === session.questionIds[nextIdx]);
-          if (nextQ) await sendTrackedQuizPoll(userId, nextQ, false).catch(() => undefined);
+          if (!nextQ) {
+            await endSession(userId);
+            await telegramApi('sendMessage', { chat_id: userId, text: 'Test savollaridan biri topilmadi. /test buyrug‘i bilan yangidan boshlang.', reply_markup: BOT_MENU }).catch(() => undefined);
+          } else {
+            await advanceSession(userId, score);
+            try {
+              await sendTrackedQuizPoll(userId, nextQ, false);
+            } catch {
+              await endSession(userId).catch(() => undefined);
+              await telegramApi('sendMessage', { chat_id: userId, text: 'Keyingi savolni yuborib bo‘lmadi. /test bilan yangidan boshlang.', reply_markup: BOT_MENU }).catch(() => undefined);
+            }
+          }
         } else {
           await endSession(userId);
           const pct = Math.round((score / total) * 100);
@@ -1380,10 +1812,48 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     const chatType = String(msg.chat.type || 'private');
     const isGroup = chatType === 'group' || chatType === 'supergroup';
     const from = cb ? cb.from : msg.from;
-    const reply = (text: string, extra: Record<string, unknown> = {}) => {
+    const reply = async (text: string, extra: Record<string, unknown> = {}) => {
+      const replace = extra.replace === true;
+      const telegramExtra = { ...extra };
+      delete telegramExtra.replace;
       // The owner's main menu also leads to the control room.
-      const markup = extra.reply_markup === BOT_MENU && isOwnerChat ? BOT_MENU_OWNER : extra.reply_markup;
-      return telegramApi('sendMessage', { chat_id: chatId, text, ...extra, ...(markup ? { reply_markup: markup } : {}) }).catch(() => undefined);
+      const markup = telegramExtra.reply_markup === BOT_MENU && isOwnerChat ? BOT_MENU_OWNER : telegramExtra.reply_markup;
+      // Long reports are sent as readable plain-text pages; only the final page gets the action buttons.
+      const pages = splitTelegramText(text.length > 3900 ? stripHtml(text) : text);
+      let result: unknown;
+      for (let i = 0; i < pages.length; i += 1) {
+        const last = i === pages.length - 1;
+        const common = {
+          chat_id: chatId,
+          text: pages[i],
+          ...telegramExtra,
+          ...(!last ? { reply_markup: undefined } : markup ? { reply_markup: markup } : {})
+        };
+        if (replace && pages.length === 1 && cb?.message?.message_id) {
+          try {
+            result = await telegramApi('editMessageText', { ...common, message_id: cb.message.message_id });
+            continue;
+          } catch (error) {
+            if (/message is not modified/i.test(error instanceof Error ? error.message : '')) return undefined;
+            // Old messages and some Telegram clients cannot be edited; sending a fresh card is the safe fallback.
+          }
+        }
+        result = await telegramApi('sendMessage', {
+          ...common
+        }).catch(() => undefined);
+      }
+      return result;
+    };
+    const rememberPending = async (pending: string, prompt: string, markup: Record<string, unknown> = CANCEL_MENU) => {
+      try {
+        await setPending(chatId, pending);
+        const delivered = await reply(prompt, { reply_markup: markup });
+        if (!delivered) await setPending(chatId, null).catch(() => undefined);
+        return !!delivered;
+      } catch {
+        await reply('Davom etish holatini saqlab bo‘lmadi. Hech narsa yuborilmagan deb hisoblang va qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+        return false;
+      }
     };
     const tgName = String(from?.username || '').replace(/^@/, '').toLowerCase();
     let linked = tgName ? findUserByTelegram(db, tgName) : undefined;
@@ -1399,7 +1869,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
 
     // The spinner on a pressed button stops at once.
-    if (cb?.id) telegramApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => undefined);
+    if (cb?.id) {
+      // Await a bounded acknowledgement so Telegram reliably removes the button spinner on serverless/free hosts.
+      await Promise.race([
+        telegramApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 1200))
+      ]);
+    }
     if (!rateLimit(`tg:${chatId}`, 40, 60 * 1000).allowed) {
       await reply('Juda tez yozyapsiz. Bir daqiqadan so‘ng qayta urinib ko‘ring.');
       return NextResponse.json({ ok: true });
@@ -1452,11 +1928,16 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       const parts = String(cb.data).split(':');
       if (parts[0] === 'set') {
         const off = parts[2] === 'off';
-        if (parts[1] === 'reminders') await setChatFlag(chatId, 'reminders_off', off).catch(() => undefined);
-        if (parts[1] === 'broadcast') await setChatFlag(chatId, 'opted_out', off).catch(() => undefined);
+        try {
+          if (parts[1] === 'reminders') await setChatFlag(chatId, 'reminders_off', off);
+          if (parts[1] === 'broadcast') await setChatFlag(chatId, 'opted_out', off);
+        } catch {
+          await reply('Sozlama saqlanmadi. Internet yoki server holatini tekshirib, qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+          return NextResponse.json({ ok: true });
+        }
       }
       const flags = await chatFlags(chatId).catch(() => ({ optedOut: false, remindersOff: false }));
-      await reply(settingsText(flags, !!linked), { reply_markup: settingsMarkup(flags) });
+      await reply(settingsText(flags, !!linked), { reply_markup: settingsMarkup(flags), replace: true });
       return NextResponse.json({ ok: true });
     }
 
@@ -1490,14 +1971,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       } else if (data === 'admin:tickets') {
         await reply(adminTickets(db), { reply_markup: ADMIN_MENU });
       } else if (data === 'admin:post') {
-        await setPending(chatId, 'admin_post').catch(() => undefined);
-        await reply('✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_post', '✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.');
       } else if (data === 'admin:broadcast') {
-        await setPending(chatId, 'admin_broadcast').catch(() => undefined);
-        await reply('📣 Obunachilarga yuboriladigan xabar matnini yozing. (Bir martada 200 tagacha; ko‘proq bo‘lsa, saytdagi owner panelidan yuboring.)', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_broadcast', '📣 Obunachilarga yuboriladigan xabar matnini yozing. (Bir martada 200 tagacha; ko‘proq bo‘lsa, saytdagi owner panelidan yuboring.)');
       } else if (data === 'admin:channel') {
-        await setPending(chatId, 'admin_channel').catch(() => undefined);
-        await reply(channel ? `📢 @${esc(channel)} kanaliga yuboriladigan matnni yozing.` : 'Avval bot sozlamalarida kanal username ni kiriting.', { reply_markup: channel ? CANCEL_MENU : ADMIN_MENU });
+        if (channel) await rememberPending('admin_channel', `📢 @${esc(channel)} kanaliga yuboriladigan matnni yozing.`);
+        else await reply('Avval bot sozlamalarida kanal username ni kiriting.', { reply_markup: ADMIN_MENU });
       } else if (['admin:reviews', 'admin:students', 'admin:courses', 'admin:tests', 'admin:hisobot', 'admin:holat'].includes(data)) {
         const map: Record<string, string> = { 'admin:reviews': 'admin_fikrlar', 'admin:students': 'admin_talabalar', 'admin:courses': 'admin_kurs', 'admin:tests': 'admin_testlar', 'admin:hisobot': 'admin_hisobot', 'admin:holat': 'admin_holat' };
         const out = await runOwnerExtra(map[data], '', db);
@@ -1506,23 +1985,33 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         const review = (db.reviews || []).find((r) => r.id === depId);
         if (review) review.status = action === 'ok' ? 'approved' : 'hidden';
         await reply(review ? (action === 'ok' ? '✅ Sharh tasdiqlandi va saytda chiqadi.' : '🚫 Sharh yashirildi.') : 'Sharh topilmadi.', { reply_markup: ADMIN_MENU });
-      } else if (kind === 'dep' && depId) {
-        const result = (action === 'ok' ? approveDeposit(db, depId) : rejectDeposit(db, depId)) as { ok: boolean; message: string; user?: any };
-        if (result.ok && action === 'ok' && result.user?.telegramUsername) {
-          const chat = await privateChatForUsername(result.user.telegramUsername).catch(() => null);
-          if (chat) await telegramNotify(chat, `💳 Depozitingiz tasdiqlandi. ${result.message.split(': ')[1] || ''} balansingizga qo‘shildi.`);
-        }
-        logAudit('Owner', action === 'ok' ? 'APPROVE_DEPOSIT' : 'REJECT_DEPOSIT', 'Finance', `Telegram bot: ${result.message}`);
+      } else if (kind === 'dep' && /^(ok|no)$/.test(action) && depId && data === `dep:${action}:${depId}`) {
+        const result = reviewDeposit(db, depId, action === 'ok' ? 'approve' : 'reject');
         const view = adminDeposits(db);
-        await reply(`${result.ok ? '✅' : '⚠️'} ${result.message}\n\n${view.text}`, view.markup.inline_keyboard.length ? { reply_markup: view.markup } : { reply_markup: ADMIN_MENU });
+        const markup = view.markup.inline_keyboard.length ? view.markup : ADMIN_MENU;
+        if (!result.ok) {
+          afterDatabaseCommit(() => reply(`⚠️ ${esc(result.message)}\n\n${view.text}`, { reply_markup: markup }));
+          return NextResponse.json({ ok: true });
+        }
+        const { transaction, user } = result;
+        const message = action === 'ok'
+          ? `${transaction.userName}: ${money(transaction.amount)} tasdiqlandi`
+          : `${transaction.userName}: depozit rad etildi`;
+        logAudit('Owner', action === 'ok' ? 'APPROVE_DEPOSIT' : 'REJECT_DEPOSIT', 'Finance', `Telegram bot: ${message}`);
+        afterDatabaseCommit(() => reply(`✅ ${esc(message)}\n\n${view.text}`, { reply_markup: markup }));
+        const username = user?.telegramUsername;
+        if (username) afterDatabaseCommit(async () => {
+          const chat = await privateChatForUsername(username);
+          if (chat) await telegramNotify(chat, `💳 Depozitingiz tasdiqlandi. ${money(transaction.amount)} balansingizga qo‘shildi.`);
+        });
       }
       return NextResponse.json({ ok: true });
     }
 
     if (cb && String(cb.data || '').startsWith('menu:')) {
       const key = String(cb.data).slice(5);
-      if (key === 'main') await reply(welcomeText(linked), { reply_markup: BOT_MENU });
-      else if (SUBMENUS[key]) await reply(`<b>${SUBMENUS[key].title}</b>\nKerakli bo‘limni tanlang.`, { reply_markup: submenuMarkup(key) });
+      if (key === 'main') await reply(welcomeText(linked), { reply_markup: BOT_MENU, replace: true });
+      else if (SUBMENUS[key]) await reply(`<b>${SUBMENUS[key].title}</b>\nKerakli bo‘limni tanlang.`, { reply_markup: submenuMarkup(key), replace: true });
       return NextResponse.json({ ok: true });
     }
 
@@ -1581,16 +2070,24 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       });
     };
     const linkFromCode = async (code: string) => {
-      const uid = code ? await consumeLinkCode(code).catch(() => null) : null;
-      const account = uid ? db.users.find((u) => u.id === uid) : undefined;
-      if (!account) {
+      let uid: string | null = null;
+      try {
+        uid = code ? await consumeAndLinkCode(code, chatId) : null;
+      } catch {
+        await reply('Hisobni ulashda vaqtinchalik xatolik yuz berdi. Kod saqlandi — bir ozdan so‘ng qayta urinib ko‘ring.', { reply_markup: BACK_MENU });
+        return;
+      }
+      if (!uid) {
         await reply('Kod noto‘g‘ri yoki muddati tugagan. Saytda profilingizdan yangi kod oling: “Telegram bot bilan ulash”.', { reply_markup: BACK_MENU });
         return;
       }
-      await linkChatToUser(chatId, account.id).catch(() => undefined);
-      if (tgName && !account.telegramUsername) account.telegramUsername = tgName;
+      // The DB snapshot is intentionally cached for a few seconds. A freshly
+      // registered account can therefore be absent here even though the
+      // server-issued code and atomic link above are valid.
+      const account = db.users.find((u) => u.id === uid);
+      if (account && tgName && !account.telegramUsername) account.telegramUsername = tgName;
       linked = account;
-      await reply(`✅ Hisob ulandi: ${account.name}. Endi /profil, /kunlik va boshqa buyruqlar sizning ma’lumotlaringiz bilan ishlaydi.`, { reply_markup: BOT_MENU });
+      await reply(`✅ Hisob ulandi${account ? `: ${account.name}` : ''}. Endi /profil, /kunlik va boshqa buyruqlar sizning ma’lumotlaringiz bilan ishlaydi.`, { reply_markup: BOT_MENU });
     };
     const aiAllowed = () => rateLimit(`tgai:${chatId}`, 20, 60 * 60 * 1000).allowed;
 
@@ -1661,11 +2158,17 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         } else {
           const ids = await subscriberBatch(0, 200).catch(() => [] as string[]);
           let sent = 0;
+          let failed = 0;
           for (const id of ids) {
-            await telegramApi('sendMessage', { chat_id: id, text }).then(() => sent++).catch(() => undefined);
+            await telegramApi('sendMessage', { chat_id: id, text }).then(() => sent++).catch(() => failed++);
             await new Promise((r) => setTimeout(r, 40));
           }
-          await reply(`✅ Xabar ${sent} ta obunachiga yuborildi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`, { reply_markup: ADMIN_MENU });
+          const result = ids.length === 0
+            ? '⚠️ Xabar yuboriladigan faol obunachi topilmadi.'
+            : failed === 0
+              ? `✅ Xabar ${sent} ta obunachiga yuborildi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`
+              : `${sent > 0 ? '⚠️' : '❌'} Xabar ${sent} ta obunachiga yuborildi, ${failed} tasiga yuborilmadi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`;
+          await reply(result, { reply_markup: ADMIN_MENU });
         }
         return NextResponse.json({ ok: true });
       }
@@ -1706,8 +2209,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ ok: true });
       }
       if (startArg === 'ask') {
-        await setPending(chatId, 'support').catch(() => undefined);
-        await reply('Ustozga savolingizni yozing. Javob saytdagi “Yordam” bo‘limida chiqadi.', { reply_markup: CANCEL_MENU });
+        await rememberPending('support', 'Ustozga savolingizni yozing. Javob saytdagi “Yordam” bo‘limida chiqadi.');
         return NextResponse.json({ ok: true });
       }
       const thanks = touch.isNew && referrer ? 'Sizni taklif qilgan do‘stingizga rahmat! Birinchi darsingizni tugatsangiz, ikkalangiz ham bonus olasiz.\n\n' : '';
@@ -1726,16 +2228,33 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ ok: true });
     }
     if (is('ochirish')) {
-      await forgetChat(chatId).catch(() => undefined);
-      await reply('🗑 Bot ma’lumotlaringiz o‘chirildi: chat yozuvi va ulanish olib tashlandi. Qayta boshlash uchun /start yozing.');
+      await reply(card('🗑 Bot ma’lumotlarini o‘chirish', [
+        'Bu amal botdagi chat sozlamalari va sayt hisobi bilan ulanishni olib tashlaydi.',
+        'Saytdagi o‘quv natijalaringiz o‘chirilmaydi. Davom etishni tasdiqlaysizmi?'
+      ]), {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🗑 Ha, o‘chirish', callback_data: 'cmd:ochirish_tasdiq', style: 'danger' }],
+            [{ text: '⬅️ Bekor qilish', callback_data: 'menu:main' }]
+          ]
+        }
+      });
+      return NextResponse.json({ ok: true });
+    }
+    if (is('ochirish_tasdiq')) {
+      try {
+        await forgetChat(chatId);
+        await reply('🗑 Bot ma’lumotlaringiz o‘chirildi: chat yozuvi va ulanish olib tashlandi. Qayta boshlash uchun /start yozing.');
+      } catch {
+        await reply('Ma’lumotlarni hozir o‘chirib bo‘lmadi. Hech narsa o‘chirilgan deb hisoblanmadi; qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('post')) {
       if (!isOwnerChat) {
         await reply('Bu buyruq faqat ustoz uchun.');
       } else if (!arg) {
-        await setPending(chatId, 'admin_post').catch(() => undefined);
-        await reply('✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_post', '✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.');
       } else {
         const draft = await withTyping(chatId, () => draftChannelPost(arg)).catch((err: any) => `Post tayyorlanmadi: ${err?.message || 'xatolik'}`);
         await reply(`📝 Mavzu: ${esc(arg.slice(0, 300))}\n\n${esc(draft)}`, { reply_markup: POST_MARKUP });
@@ -1785,8 +2304,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       if (arg) {
         await reply(searchText(db, linked, arg), { reply_markup: BOT_MENU });
       } else {
-        await setPending(chatId, 'search').catch(() => undefined);
-        await reply('Qidirish uchun dars nomi yoki kodini yozing:', { reply_markup: CANCEL_MENU });
+        await rememberPending('search', 'Qidirish uchun dars nomi yoki kodini yozing:');
       }
       return NextResponse.json({ ok: true });
     }
@@ -1802,7 +2320,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       }
       await startSession(chatId, picked.testId, picked.questions.map((q) => q.id));
       await reply(`🧠 ${picked.title}: ${picked.questions.length} ta savol. Javobni tanlang, natija oxirida chiqadi.`);
-      await sendTrackedQuizPoll(chatId, picked.questions[0], false).catch(() => undefined);
+      try {
+        await sendTrackedQuizPoll(chatId, picked.questions[0], false);
+      } catch {
+        await endSession(chatId).catch(() => undefined);
+        await reply('Test so‘rovnomasini yuborib bo‘lmadi. Internet yoki Telegram holatini tekshirib, /test bilan qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('test') || is('quiz')) {
@@ -1812,7 +2335,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         await reply('Hozircha savollar yo‘q.');
         return NextResponse.json({ ok: true });
       }
-      await sendTrackedQuizPoll(chatId, pool[Math.floor(Math.random() * pool.length)], false).catch(() => undefined);
+      try {
+        await sendTrackedQuizPoll(chatId, pool[Math.floor(Math.random() * pool.length)], false);
+      } catch {
+        await reply('So‘rovnomani yuborib bo‘lmadi. Bir ozdan so‘ng /quiz bilan qayta urinib ko‘ring.');
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('reyting')) {
@@ -1831,8 +2358,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ ok: true });
       }
       const topic = randomTopic();
-      await setPending(chatId, `speaking|${topic}`).catch(() => undefined);
-      await reply(`🎙 Mavzu: ${topic}\n\n1–2 daqiqa gapirib, ovozli xabar yuboring. Men IELTS bo‘yicha band bahosini beraman.`);
+      await rememberPending(`speaking|${topic}`, `🎙 Mavzu: ${topic}\n\n1–2 daqiqa gapirib, ovozli xabar yuboring. Men IELTS bo‘yicha band bahosini beraman.`);
       return NextResponse.json({ ok: true });
     }
     if (is('ai')) {
@@ -1843,8 +2369,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         }
         await reply(await withTyping(chatId, () => askTutor(arg, linked?.name || 'do‘st')).catch((err: any) => `AI javob bermadi: ${err?.message || 'xatolik'}.`), { reply_markup: AI_FOLLOWUP });
       } else {
-        await setPending(chatId, 'ai').catch(() => undefined);
-        await reply('Ustozga (AI) savolingizni yozing. Masalan: “Present perfect qachon ishlatiladi?”', { reply_markup: CANCEL_MENU });
+        await rememberPending('ai', 'Ustozga (AI) savolingizni yozing. Masalan: “Present perfect qachon ishlatiladi?”');
       }
       return NextResponse.json({ ok: true });
     }
@@ -1856,8 +2381,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         }
         await reply(await withTyping(chatId, () => wordCard(arg)).catch((err: any) => `So‘z topilmadi: ${err?.message || 'xatolik'}.`), { reply_markup: WORD_FOLLOWUP });
       } else {
-        await setPending(chatId, 'word').catch(() => undefined);
-        await reply('Tarjima qilinadigan so‘zni yozing, masalan: achieve', { reply_markup: CANCEL_MENU });
+        await rememberPending('word', 'Tarjima qilinadigan so‘zni yozing, masalan: achieve');
       }
       return NextResponse.json({ ok: true });
     }
@@ -1901,8 +2425,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         sendSupport(arg);
         await reply('Murojaatingiz ustozga yuborildi.', { reply_markup: BOT_MENU });
       } else {
-        await setPending(chatId, 'support').catch(() => undefined);
-        await reply('Ustozga yubormoqchi bo‘lgan savolingizni yozing:', { reply_markup: CANCEL_MENU });
+        await rememberPending('support', 'Ustozga yubormoqchi bo‘lgan savolingizni yozing:');
       }
       return NextResponse.json({ ok: true });
     }
@@ -1975,8 +2498,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       const flags = await chatFlags(chatId).catch(() => ({ optedOut: false, remindersOff: false }));
       const v = arg.toLowerCase();
       if (v === 'on' || v === 'off') {
-        await setChatFlag(chatId, 'reminders_off', v === 'off').catch(() => undefined);
-        await reply(`Kunlik eslatma ${v === 'on' ? 'yoqildi' : 'o‘chirildi'}.`, { reply_markup: BOT_MENU });
+        try {
+          await setChatFlag(chatId, 'reminders_off', v === 'off');
+          await reply(`Kunlik eslatma ${v === 'on' ? 'yoqildi' : 'o‘chirildi'}.`, { reply_markup: BOT_MENU });
+        } catch {
+          await reply('Kunlik eslatma sozlamasi saqlanmadi. Qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+        }
       } else if (arg) {
         await reply('Faqat on yoki off yozing: /eslatma on yoki /eslatma off', { reply_markup: BOT_MENU });
       } else {
@@ -2000,8 +2527,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
     if (is('obuna_bekor') || is('obuna_qayta')) {
       const off = is('obuna_bekor');
-      await setChatFlag(chatId, 'opted_out', off).catch(() => undefined);
-      await reply(off ? 'Ommaviy xabarlar endi kelmaydi. Qayta yoqish: /obuna_qayta' : 'Ommaviy xabarlar qayta yoqildi.', { reply_markup: BOT_MENU });
+      try {
+        await setChatFlag(chatId, 'opted_out', off);
+        await reply(off ? 'Ommaviy xabarlar endi kelmaydi. Qayta yoqish: /obuna_qayta' : 'Ommaviy xabarlar qayta yoqildi.', { reply_markup: BOT_MENU });
+      } catch {
+        await reply('Ommaviy xabar sozlamasi saqlanmadi. Qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     const extraName = (cmd.match(/^\/([\w]+)/) || [])[1]?.toLowerCase() || '';
@@ -2278,8 +2809,15 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       await telegramApi('setMyCommands', { commands: BOT_COMMANDS }).catch(() => undefined);
       // The menu button next to the message box opens the command list.
       await telegramApi('setChatMenuButton', { menu_button: { type: 'commands' } }).catch(() => undefined);
+      const installed = await telegramApi('getWebhookInfo');
+      if (installed?.url !== url) throw new Error('Telegram webhook manzilini tasdiqlamadi');
       logAudit('Owner', 'TELEGRAM_WEBHOOK', 'TelegramBot', 'Bot webhook ulandi');
-      return NextResponse.json({ success: true, url });
+      return NextResponse.json({
+        success: true,
+        url,
+        pendingUpdateCount: Number(installed?.pending_update_count) || 0,
+        lastError: installed?.last_error_message || null
+      });
     } catch (err: any) {
       return NextResponse.json({ success: false, message: err?.message || 'Telegram bilan bog‘lanib bo‘lmadi' }, { status: 502 });
     }
@@ -2287,7 +2825,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 12. POST /api/deposits/request (2-Step Deposit)
   if (fullPath === 'deposits/request') {
-    const { userName, userPhone, telegramUsername, method = 'card', receiptUrl, cardNumber, note } = body;
+    const { userPhone, telegramUsername, method = 'card', receiptUrl, note } = body;
+    const receipt = typeof receiptUrl === 'string' ? receiptUrl.trim() : '';
     const amount = Number(body.amount);
     const userId = auth!.role === 'owner' ? body.userId : auth!.userId;
     // Amounts are stored in bigint columns: whole sums only, within a sane ceiling (a decimal or 1e20 would fail the write).
@@ -2308,7 +2847,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ success: false, message: `Minimal depozit: ${min.toLocaleString()} so‘m` }, { status: 400 });
       }
       // The receipt (chek) is what the owner checks the payment against: it must be there, and must be one of our uploads or a web link.
-      if (typeof receiptUrl !== 'string' || !/^(https?:\/\/|\/)/i.test(receiptUrl.trim()) || receiptUrl.length > 800) {
+      if (!/^(https?:\/\/|\/)/i.test(receipt) || receipt.length > 800) {
         return NextResponse.json({ success: false, message: 'To‘lov chekini (skrinshot yoki rasm) yuklang.' }, { status: 400 });
       }
       if (amount > 50_000_000) {
@@ -2316,14 +2855,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       }
     }
     // Whatever role asks, a receipt link must be a plain web or site-relative link (it is shown to the owner as an image/link).
-    if (receiptUrl && !(typeof receiptUrl === 'string' && /^(https?:\/\/|\/)/i.test(receiptUrl.trim()))) {
+    if (receiptUrl && !/^(https?:\/\/|\/)/i.test(receipt)) {
       return NextResponse.json({ success: false, message: 'Chek havolasi noto‘g‘ri.' }, { status: 400 });
     }
 
     // One receipt pays for one deposit, and a student cannot pile up unreviewed requests (duplicate-transaction guard).
     if (auth!.role !== 'owner') {
-      const receipt = String(receiptUrl || '').trim();
-      if (receipt && (db.depositTransactions || []).some((t) => t.receiptUrl === receipt && t.status !== 'rejected')) {
+      if (receipt && (db.depositTransactions || []).some((t) => t.receiptUrl?.trim() === receipt && t.status !== 'rejected')) {
         return NextResponse.json({ success: false, message: 'Bu chek allaqachon yuborilgan. Yangi to‘lov uchun yangi chek yuklang.', code: 'DUPLICATE_RECEIPT' }, { status: 409 });
       }
       const pendingMine = (db.depositTransactions || []).filter((t) => t.userId === auth!.userId && t.status === 'pending').length;
@@ -2332,28 +2870,25 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       }
     }
 
-    let user = db.users.find((u) => u.id === userId);
-    if (!user && userPhone && auth!.role === 'owner') {
-      user = db.users.find((u) => u.phone && u.phone.replace(/\D/g, '') === userPhone.replace(/\D/g, ''));
+    const user = findDepositUser(db, userId, auth!.role === 'owner' ? userPhone : undefined);
+    if (!user) {
+      return NextResponse.json({ success: false, message: 'Depozit uchun o‘quvchini tanlang.', code: 'USER_NOT_FOUND' }, { status: 409 });
     }
-
-    const finalUserId = user ? user.id : userId || 'user-' + Date.now();
-    const finalUserName = user ? `${user.name} ${user.surname || ''}`.trim() : userName || "O'quvchi";
-    const finalUserPhone = user ? user.phone : userPhone || '';
+    const finalUserName = `${user.name} ${user.surname || ''}`.trim();
     const code = `DEP-${Math.floor(10000 + Math.random() * 90000)}`;
-    const cleanTg = (telegramUsername || user?.telegramUsername || '').replace(/^@/, '');
+    const cleanTg = ((typeof telegramUsername === 'string' && telegramUsername) || user.telegramUsername || '').replace(/^@/, '');
 
     const newTx: DepositTransaction = {
       id: `dep-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-      userId: finalUserId,
+      userId: user.id,
       userName: finalUserName,
-      userPhone: finalUserPhone,
+      userPhone: user.phone || '',
       telegramUsername: cleanTg,
       amount: Number(amount),
       status: 'pending', // Strictly pending until admin approval
       method: method || 'card',
       paymentCode: code,
-      receiptUrl: receiptUrl || '',
+      receiptUrl: receipt,
       cardNumber: db.telegramBotSettings?.cardNumber || '',
       note: note || `To'lov kodi: ${code}`,
       createdAt: new Date().toISOString()
@@ -2391,34 +2926,14 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 13. POST /api/owner/deposits/approve/:id
   if (fullPath.startsWith('owner/deposits/approve/')) {
     const id = fullPath.replace('owner/deposits/approve/', '');
-    const tx = db.depositTransactions.find((t) => t.id === id);
-    if (!tx) return NextResponse.json({ success: false, message: 'Tranzaksiya topilmadi' }, { status: 404 });
-    if (tx.status !== 'pending') {
-      return NextResponse.json({ success: false, message: 'Bu tranzaksiya allaqachon ko‘rib chiqilgan' }, { status: 400 });
-    }
-
-    // The student must exist before the deposit is closed: otherwise the money would never reach a balance.
-    // Failing here rolls the request back (status 4xx), so the transaction stays pending for a retry.
-    let user = db.users.find((u) => u.id === tx.userId);
-    if (!user && tx.userPhone) {
-      user = db.users.find((u) => u.phone && u.phone.replace(/\D/g, '') === tx.userPhone.replace(/\D/g, ''));
-    }
-    if (!user) {
-      return NextResponse.json(
-        { success: false, message: 'Bu depozitning o‘quvchisi topilmadi. Depozit tasdiqlanmadi.', code: 'USER_NOT_FOUND' },
-        { status: 409 }
-      );
-    }
-
-    tx.status = 'completed';
-    tx.approvedAt = new Date().toISOString();
-    {
-      const who = db.users.find((u) => u.id === tx.userId);
-      if (who?.telegramUsername) void privateChatForUsername(who.telegramUsername).then((chat) => chat && telegramNotify(chat, `💳 Depozitingiz tasdiqlandi: ${money(tx.amount)} balansingizga qo‘shildi.`));
-    }
-
-    user.balance = (user.balance || 0) + tx.amount;
-    user.xp = (user.xp || 0) + Math.round(tx.amount / 1000); // 1 XP per 1000 UZS deposit bonus
+    const result = reviewDeposit(db, id, 'approve');
+    if (!result.ok) return NextResponse.json({ success: false, message: result.message, code: result.code }, { status: result.status });
+    const { transaction: tx, user } = result;
+    const username = user?.telegramUsername;
+    if (username) afterDatabaseCommit(async () => {
+      const chat = await privateChatForUsername(username);
+      if (chat) await telegramNotify(chat, `💳 Depozitingiz tasdiqlandi: ${money(tx.amount)} balansingizga qo‘shildi.`);
+    });
 
     logAudit(
       'Owner',
@@ -2433,12 +2948,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 14. POST /api/owner/deposits/reject/:id
   if (fullPath.startsWith('owner/deposits/reject/')) {
     const id = fullPath.replace('owner/deposits/reject/', '');
-    const tx = db.depositTransactions.find((t) => t.id === id);
-    if (!tx) return NextResponse.json({ success: false, message: 'Tranzaksiya topilmadi' }, { status: 404 });
-    if (tx.status !== 'pending') {
-      return NextResponse.json({ success: false, message: 'Bu tranzaksiya allaqachon ko‘rib chiqilgan' }, { status: 400 });
-    }
-    tx.status = 'rejected';
+    const result = reviewDeposit(db, id, 'reject');
+    if (!result.ok) return NextResponse.json({ success: false, message: result.message }, { status: result.status });
+    const { transaction: tx } = result;
     logAudit('Owner', 'REJECT_DEPOSIT', 'Finance', `${tx.userName} ning depoziti rad etildi`);
     
     return NextResponse.json({ success: true, transaction: tx });
@@ -2608,7 +3120,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ success: false, message: 'Sozlama noto‘g‘ri' }, { status: 400 });
     }
     if (activeBackground) {
-      db.siteTheme.activeBackground = activeBackground;
+      const allowedBackgrounds = new Set(['midnight_aurora', 'ivory_editorial', 'ocean_glass', 'emerald_academy', 'royal_violet', 'sunset_coral', 'minimal', 'cosmic', 'emerald', 'gold', 'formula_live']);
+      if (typeof activeBackground !== 'string' || !allowedBackgrounds.has(activeBackground)) {
+        return NextResponse.json({ success: false, message: 'Noma’lum platforma foni.' }, { status: 400 });
+      }
+      db.siteTheme.activeBackground = activeBackground as typeof db.siteTheme.activeBackground;
       logAudit('Owner', 'UPDATE_THEME', 'SiteTheme', `Platforma foni yangilandi: ${activeBackground}`);
     }
     if (typeof allowUserThemeOverride === 'boolean') {
@@ -2704,13 +3220,34 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 17. POST /api/owner/livestream
   if (fullPath === 'owner/livestream') {
-    const { isLive, title, telegramChannel, streamUrl } = body;
+    const { isLive } = body;
+    if (typeof isLive !== 'boolean') return NextResponse.json({ success: false, message: 'Efir holati true yoki false bo‘lishi kerak.' }, { status: 400 });
+    const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+    if (!title) return NextResponse.json({ success: false, message: 'Efir sarlavhasini kiriting.' }, { status: 400 });
+    const safeHttps = (value: unknown, field: string) => {
+      if (typeof value !== 'string' || !value.trim()) return { ok: false as const, message: `${field} havolasini kiriting.` };
+      try {
+        const url = new URL(value.trim());
+        if (url.protocol !== 'https:' || url.username || url.password) return { ok: false as const, message: `${field} faqat xavfsiz https:// havola bo‘lishi kerak.` };
+        return { ok: true as const, value: url.toString().slice(0, 1000) };
+      } catch {
+        return { ok: false as const, message: `${field} havolasi noto‘g‘ri.` };
+      }
+    };
+    const rawTelegram = typeof body.telegramChannel === 'string' ? body.telegramChannel.trim() : '';
+    const telegram = /^@?[A-Za-z][A-Za-z0-9_]{4,63}$/.test(rawTelegram)
+      ? safeHttps(`https://t.me/${rawTelegram.replace(/^@/, '')}`, 'Telegram kanal')
+      : safeHttps(rawTelegram, 'Telegram kanal');
+    if (!telegram.ok) return NextResponse.json({ success: false, message: telegram.message }, { status: 400 });
+    const stream = safeHttps(body.streamUrl, 'Jonli efir');
+    if (!stream.ok) return NextResponse.json({ success: false, message: stream.message }, { status: 400 });
+    const wasLive = db.liveStream?.isLive === true;
     db.liveStream = {
-      isLive: !!isLive,
-      title: title || 'IELTS / CEFR Jonli Efir',
-      telegramChannel: telegramChannel || '@edulevel_english',
-      streamUrl: streamUrl || 'https://t.me/edulevel_english',
-      startedAt: isLive ? new Date().toISOString() : undefined
+      isLive,
+      title,
+      telegramChannel: telegram.value,
+      streamUrl: stream.value,
+      startedAt: isLive ? (wasLive ? db.liveStream?.startedAt : new Date().toISOString()) : undefined
     };
     logAudit('Owner', 'LIVESTREAM', 'Broadcast', `Jonli efir holati: ${isLive ? 'FAOL' : 'YOPILDI'}`);
     
@@ -2808,7 +3345,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         if (essayText.trim().split(/\s+/).filter(Boolean).length < 30) {
           return NextResponse.json({ success: false, message: 'Baholash uchun kamida 30 so‘z yozing.' }, { status: 400 });
         }
-        const evaluation = await gradeWritingEssayWithAi({ essayText, taskPrompt: str(body.taskPrompt, 2000), taskType: str(body.taskType, 40), apiKey: key });
+        const evaluation = await gradeWritingEssayWithAi({ essayText, taskPrompt: str(body.taskPrompt, 2000), taskType: str(body.taskType, 40), apiKey: key, signal: req.signal });
         if (!evaluation || typeof evaluation.overallBand !== 'number') throw new Error('AI javobi noto‘g‘ri formatda');
         track('grade-writing');
         // Original text and evaluation are stored separately-named fields of one record.
@@ -2848,7 +3385,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
           topicPrompt: str(body.topicPrompt, 1000),
           part: body.part,
           durationSeconds: Math.max(5, Math.min(900, Number(body.durationSeconds) || 60)),
-          apiKey: key
+          apiKey: key,
+          signal: req.signal
         });
         if (!evaluation || typeof evaluation.overallBand !== 'number') throw new Error('AI javobi noto‘g‘ri formatda');
         // Pronunciation cannot be judged from a text transcript: never report it as measured.
@@ -3089,14 +3627,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 23C. POST /api/reading-tests
   if (fullPath === 'reading-tests') {
-    const testData = body as Partial<ReadingTest>;
-    const newReadingTest: ReadingTest = {
-      id: testData.id || 'reading-' + Date.now(),
-      title: testData.title || 'Yangi Reading Test',
-      track: (testData.track || 'cefr') as any,
-      durationMinutes: testData.durationMinutes || 60,
-      passages: testData.passages || []
-    };
+    const checked = validateReadingTestPayload(body, db);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const newReadingTest = checked.value;
     if (!db.readingTests) db.readingTests = [];
     db.readingTests.unshift(newReadingTest);
     logAudit('Owner', 'CREATE_READING_TEST', 'ReadingTest', `Yangi reading test qo'shildi: ${newReadingTest.title} (${newReadingTest.track})`);
@@ -3149,7 +3682,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ success: false, message: 'PDF hajmi 25 MB dan oshmasligi kerak' }, { status: 413 });
       }
       try {
-        const pdfUrl = await uploadPdf(Buffer.from(pdfPayload, 'base64'), String(filename || 'book'), { ownerId: auth!.userId, visibility: 'public' });
+        const pdfUrl = await uploadPdf(Buffer.from(pdfPayload, 'base64'), String(filename || 'book'), { ownerId: auth!.userId, visibility: 'book' });
         logAudit('Owner', 'UPLOAD', 'Storage', `Yangi PDF yuklandi: ${pdfUrl}`);
         return NextResponse.json({ success: true, url: pdfUrl });
       } catch (err) {
@@ -3201,7 +3734,20 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!user) return forbidden('Faqat o‘quvchilar uchun.');
     const exercise = db.exercises.find((e) => e.id === body.exerciseId && e.status === 'published');
     if (!exercise) return NextResponse.json({ success: false, message: 'Mashq topilmadi yoki hali nashr qilinmagan.' }, { status: 404 });
+    if (exercise.track && exercise.track !== 'all' && exercise.track !== user.track) {
+      return NextResponse.json({ success: false, message: 'Bu mashq boshqa ta’lim yo‘nalishiga tegishli.' }, { status: 403 });
+    }
     const given: Record<string, unknown> = body.answers && typeof body.answers === 'object' ? body.answers : {};
+    const unanswered = exercise.questions.filter((question) => {
+      const value = given[question.id];
+      return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+    });
+    if (unanswered.length > 0) {
+      return NextResponse.json(
+        { success: false, code: 'INCOMPLETE_EXERCISE', message: `Barcha savollarga javob bering (${unanswered.length} ta javob qolgan).` },
+        { status: 400 }
+      );
+    }
 
     let score = 0;
     let maxScore = 0;
@@ -3224,7 +3770,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         if (ok) score++;
         return { questionId: q.id, graded: true, correct: ok, expected: q.correct, given: text, explanation: q.explanation || '' };
       }
-      return { questionId: q.id, graded: false, correct: null, expected: q.correct ?? null, given: text, explanation: q.explanation || '' };
+      // Open answers are reviewed by a teacher or AI. Do not leak an optional
+      // reference answer/explanation through the submit response before review.
+      return { questionId: q.id, graded: false, correct: null, expected: null, given: text, explanation: '' };
     });
 
     const attempt: ExerciseAttempt = {
@@ -3243,20 +3791,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 25. POST /api/books
   if (fullPath === 'books') {
+    const checked = validateBookInput(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
     const newBook: DigitalBook = {
+      ...checked.value,
       id: 'book-' + Date.now(),
-      title: body.title || 'Yangi Kitob',
-      author: body.author || 'Muallif',
-      category: body.category || 'ielts',
-      coverUrl: body.coverUrl || 'https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=600&q=80',
-      level: body.level || 'B2',
-      pageCount: body.pageCount || 100,
-      isFreeGuest: !!body.isFreeGuest,
-      isFreeRegistered: !!body.isFreeRegistered,
-      pdfUrl: typeof body.pdfUrl === 'string' ? body.pdfUrl.slice(0, 600) : '',
-      downloadAllowed: body.downloadAllowed ?? true,
-      description: body.description || '',
-      pages: Array.isArray(body.pages) ? body.pages : []
     };
     if (!db.digitalBooks) db.digitalBooks = [];
     db.digitalBooks.unshift(newBook);
@@ -3301,24 +3840,100 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     return NextResponse.json({ success: true, ticket });
   }
 
+  // Award XP and EduCoin against the owner's last observed values. A repeated
+  // request cannot apply the same award twice, even after a network timeout.
+  if (fullPath === 'owner/students/award') {
+    const user = db.users.find((candidate) => candidate.id === body.id && candidate.role === 'student');
+    if (!user) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi.' }, { status: 404 });
+    const { xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins } = body;
+    if (![xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins].every(Number.isSafeInteger) ||
+        Math.abs(xpDelta) > 100000 || Math.abs(coinsDelta) > 100000 ||
+        (xpDelta === 0 && coinsDelta === 0) ||
+        expectedXp < 0 || expectedPoints < 0 || expectedCoins < 0) {
+      return NextResponse.json({ success: false, message: 'Mukofot qiymatlarini tekshiring.' }, { status: 400 });
+    }
+    const xp = user.xp || 0;
+    const points = user.points || 0;
+    const coins = user.coins || 0;
+    if (xp !== expectedXp || points !== expectedPoints || coins !== expectedCoins) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi ko‘rsatkichlari o‘zgargan. Yangilab qayta tekshiring.', code: 'AWARD_STATE_CHANGED' }, { status: 409 });
+    }
+    if (xp + xpDelta < 0 || points + xpDelta < 0 || coins + coinsDelta < 0) {
+      return NextResponse.json({ success: false, message: 'Mukofotdan keyingi qiymat manfiy bo‘lishi mumkin emas.' }, { status: 400 });
+    }
+    user.xp = xp + xpDelta;
+    user.points = points + xpDelta;
+    user.coins = coins + coinsDelta;
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+    logAudit('Owner', 'AWARD_STUDENT', 'User', `${user.id}: XP ${xpDelta >= 0 ? '+' : ''}${xpDelta}, EduCoin ${coinsDelta >= 0 ? '+' : ''}${coinsDelta}${reason ? ` · ${reason}` : ''}`);
+    return NextResponse.json({ success: true, user: publicUser(user) });
+  }
+
   // 28. POST /api/owner/students/update
   if (fullPath === 'owner/students/update') {
     const { id, name, surname, phone, additionalPhone, email, telegramUsername, balance, region, vipTier, vipExpiresAt, isBlocked, bonusPoints, points, xp, bonusCoins, bonusXp } = body;
+    if (typeof id !== 'string' || !id) return NextResponse.json({ success: false, message: 'O‘quvchi IDsi noto‘g‘ri.' }, { status: 400 });
     const user = db.users.find((u) => u.id === id);
     if (!user) return NextResponse.json({ success: false, message: "O'quvchi topilmadi" }, { status: 404 });
-    if (name) user.name = name;
-    if (surname !== undefined) user.surname = surname;
-    if (phone) user.phone = phone;
-    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone;
-    if (email !== undefined) user.email = email;
-    if (telegramUsername !== undefined) user.telegramUsername = telegramUsername?.replace(/^@/, '');
+    const optionalText = (value: unknown, max: number) => value === undefined || (typeof value === 'string' && value.trim().length <= max);
+    if (!optionalText(name, 60) || (name !== undefined && !name.trim()) || !optionalText(surname, 60) ||
+        !optionalText(phone, 32) || !optionalText(additionalPhone, 32) || !optionalText(email, 160) ||
+        !optionalText(telegramUsername, 64) || !optionalText(region, 80) || !optionalText(body.targetScore, 80) ||
+        !optionalText(body.banReason, 300)) {
+      return NextResponse.json({ success: false, message: 'O‘quvchi maydonlarini tekshiring.' }, { status: 400 });
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+    if (cleanEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || db.users.some((candidate) => candidate.id !== id && candidate.email?.toLowerCase() === cleanEmail))) {
+      return NextResponse.json({ success: false, message: 'E-mail noto‘g‘ri yoki boshqa akkauntga biriktirilgan.' }, { status: 409 });
+    }
+    const cleanTelegram = typeof telegramUsername === 'string' ? telegramUsername.trim().replace(/^@/, '') : undefined;
+    if (cleanTelegram && !/^[A-Za-z0-9_]{5,32}$/.test(cleanTelegram)) {
+      return NextResponse.json({ success: false, message: 'Telegram username noto‘g‘ri.' }, { status: 400 });
+    }
+    const nonNegative = [balance, points, xp].filter((value) => value !== undefined);
+    const deltas = [bonusPoints, bonusCoins, bonusXp].filter((value) => value !== undefined);
+    if (nonNegative.some((value) => !Number.isSafeInteger(value) || value < 0) || deltas.some((value) => !Number.isSafeInteger(value) || Math.abs(value) > 100000)) {
+      return NextResponse.json({ success: false, message: 'Balans, XP yoki bonus qiymati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (vipTier !== undefined && (typeof vipTier !== 'string' || !(vipTier in VIP_TIER_RANK))) {
+      return NextResponse.json({ success: false, message: 'VIP tarifi noma’lum.' }, { status: 400 });
+    }
+    if (vipExpiresAt !== undefined && (typeof vipExpiresAt !== 'string' || vipExpiresAt.length > 64 || Number.isNaN(Date.parse(vipExpiresAt)))) {
+      return NextResponse.json({ success: false, message: 'VIP muddati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (isBlocked !== undefined && typeof isBlocked !== 'boolean') return NextResponse.json({ success: false, message: 'Blok holati noto‘g‘ri.' }, { status: 400 });
+    if (body.banLevel !== undefined && (!Number.isSafeInteger(body.banLevel) || body.banLevel < 0 || body.banLevel > 3)) {
+      return NextResponse.json({ success: false, message: 'Blok darajasi noto‘g‘ri.' }, { status: 400 });
+    }
+    if (body.bannedUntil !== undefined && body.bannedUntil !== null && body.bannedUntil !== 'forever' && (typeof body.bannedUntil !== 'string' || Number.isNaN(Date.parse(body.bannedUntil)))) {
+      return NextResponse.json({ success: false, message: 'Blok muddati noto‘g‘ri.' }, { status: 400 });
+    }
+    const previousBalance = user.balance || 0;
+    const reviewedBalance = Object.hasOwn(body, 'expectedBalance');
+    if (reviewedBalance) {
+      if (user.role !== 'student' || !Number.isSafeInteger(body.expectedBalance) || !Number.isSafeInteger(balance) || balance < 0) {
+        return NextResponse.json({ success: false, message: 'Balans qiymatlarini tekshiring.' }, { status: 400 });
+      }
+      if (body.expectedBalance !== previousBalance) {
+        return NextResponse.json({
+          success: false, code: 'BALANCE_CHANGED', message: 'Balans o‘zgargan. Yangilangan summani tekshirib, qayta tasdiqlang.',
+          currentBalance: previousBalance
+        }, { status: 409 });
+      }
+    }
+    if (name !== undefined) user.name = name.trim();
+    if (surname !== undefined) user.surname = surname.trim();
+    if (phone !== undefined) user.phone = phone.trim();
+    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone.trim();
+    if (cleanEmail !== undefined) user.email = cleanEmail;
+    if (cleanTelegram !== undefined) user.telegramUsername = cleanTelegram;
     if (typeof balance === 'number') user.balance = balance;
     if (typeof points === 'number') user.points = points;
     if (typeof xp === 'number') user.xp = xp;
     if (typeof bonusPoints === 'number' && bonusPoints !== 0) user.xp = (user.xp || 0) + bonusPoints;
     if (typeof bonusXp === 'number' && bonusXp !== 0) user.xp = (user.xp || 0) + bonusXp;
     if (typeof bonusCoins === 'number' && bonusCoins !== 0) user.points = (user.points || 0) + bonusCoins;
-    if (region !== undefined) user.region = region;
+    if (region !== undefined) user.region = region.trim();
     if (vipTier) user.vipTier = vipTier;
     if (vipExpiresAt) user.vipExpiresAt = vipExpiresAt;
     if (typeof isBlocked === 'boolean') user.isBlocked = isBlocked;
@@ -3333,7 +3948,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (body.track && ['ielts', 'cefr', 'general'].includes(body.track)) user.track = body.track;
     if (typeof body.targetScore === 'string') user.targetScore = body.targetScore;
     if (user.isBlocked) await revokeUserSessions(user.id);
-    logAudit('Owner', 'UPDATE_STUDENT', 'User', `${user.name} ma'lumotlari (balans/coin/xp/telefon) to'liq tahrirlandi`);
+    if (reviewedBalance) {
+      const reason = typeof body.balanceReason === 'string' ? body.balanceReason.trim().slice(0, 300) : '';
+      logAudit('Owner', 'ADJUST_BALANCE', 'Finance', `${user.name}: ${previousBalance} → ${balance} so‘m${reason ? ' · ' + reason : ''}`);
+    } else {
+      logAudit('Owner', 'UPDATE_STUDENT', 'User', `${user.name} ma'lumotlari (balans/coin/xp/telefon) to'liq tahrirlandi`);
+    }
     
     return NextResponse.json({ success: true, user: publicUser(user) });
   }
@@ -3642,19 +4262,47 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     if (!canActOnUser(auth!, id)) return forbidden();
     const user = db.users.find((u) => u.id === id);
     if (!user) return NextResponse.json({ success: false, message: "O'quvchi topilmadi" }, { status: 404 });
-    if (name) user.name = name;
-    if (surname !== undefined) user.surname = surname;
-    if (phone) user.phone = phone;
-    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone;
-    if (email !== undefined) user.email = email;
-    if (telegramUsername !== undefined) user.telegramUsername = telegramUsername?.replace(/^@/, '');
-    if (region !== undefined) user.region = region;
+    const optionalText = (value: unknown, max: number) => value === undefined || (typeof value === 'string' && value.trim().length <= max);
+    if (!optionalText(name, 60) || (name !== undefined && !name.trim()) ||
+        !optionalText(surname, 60) || !optionalText(phone, 32) || !optionalText(additionalPhone, 32) ||
+        !optionalText(email, 160) || !optionalText(telegramUsername, 64) || !optionalText(region, 80) ||
+        !optionalText(targetScore, 80) || !optionalText(studyTimeDaily, 80)) {
+      return NextResponse.json({ success: false, message: 'Profil maydonlarini tekshiring.' }, { status: 400 });
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return NextResponse.json({ success: false, message: 'E-mail manzili noto‘g‘ri.' }, { status: 400 });
+    }
+    if (cleanEmail && db.users.some((candidate) => candidate.id !== user.id && candidate.email?.toLowerCase() === cleanEmail)) {
+      return NextResponse.json({ success: false, message: 'Bu e-mail boshqa akkauntga biriktirilgan.' }, { status: 409 });
+    }
+    const cleanTelegram = typeof telegramUsername === 'string' ? telegramUsername.trim().replace(/^@/, '') : undefined;
+    if (cleanTelegram && !/^[A-Za-z0-9_]{5,32}$/.test(cleanTelegram)) {
+      return NextResponse.json({ success: false, message: 'Telegram username 5–32 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.' }, { status: 400 });
+    }
+    if (body.readBookIds !== undefined && (!Array.isArray(body.readBookIds) || body.readBookIds.length > 1000 || body.readBookIds.some((bookId: unknown) => typeof bookId !== 'string' || bookId.length > 100))) {
+      return NextResponse.json({ success: false, message: 'Kitoblar ro‘yxati noto‘g‘ri.' }, { status: 400 });
+    }
+    if (body.avatar !== undefined && (typeof body.avatar !== 'string' || body.avatar.length >= 2048 || (body.avatar !== '' && !/^(https?:\/\/|\/)/i.test(body.avatar)))) {
+      return NextResponse.json({ success: false, message: 'Profil rasmi manzili noto‘g‘ri.' }, { status: 400 });
+    }
+    if (name !== undefined) user.name = name.trim();
+    if (surname !== undefined) user.surname = surname.trim();
+    if (phone !== undefined) user.phone = phone.trim();
+    if (additionalPhone !== undefined) user.additionalPhone = additionalPhone.trim();
+    if (cleanEmail !== undefined) user.email = cleanEmail;
+    if (cleanTelegram !== undefined) user.telegramUsername = cleanTelegram;
+    if (region !== undefined) user.region = region.trim();
     // The learning track is chosen once at registration; only the owner can change it.
     if (track && auth!.role === 'owner' && ['ielts', 'cefr', 'general'].includes(track)) user.track = track;
-    if (targetScore) user.targetScore = targetScore;
-    if (studyTimeDaily) user.studyTimeDaily = studyTimeDaily;
-    if (Array.isArray(body.readBookIds)) user.readBookIds = body.readBookIds.map(String).slice(0, 1000);
-    if (typeof body.avatar === 'string' && body.avatar.length < 2048 && (body.avatar === '' || /^(https?:\/\/|\/)/i.test(body.avatar))) user.avatar = body.avatar;
+    if (targetScore !== undefined) user.targetScore = targetScore.trim();
+    if (studyTimeDaily !== undefined) user.studyTimeDaily = studyTimeDaily.trim();
+    if (body.readBookIds !== undefined) {
+      user.readBookIds = [...new Set(body.readBookIds as string[])];
+    }
+    if (body.avatar !== undefined) {
+      user.avatar = body.avatar;
+    }
     
     return NextResponse.json({ success: true, user: publicUser(user) });
   }
@@ -3673,37 +4321,77 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
     const raw = body.pack && typeof body.pack === 'object' ? body.pack : null;
     if (!raw) return NextResponse.json({ success: false, message: 'Paket ma’lumoti yo‘q' }, { status: 400 });
-    const title = String(raw.title || '').trim().slice(0, 160);
+    if (typeof raw.title !== 'string' || raw.title.trim().length > 160) return NextResponse.json({ success: false, message: 'Paket nomi noto‘g‘ri' }, { status: 400 });
+    const title = raw.title.trim();
     if (!title) return NextResponse.json({ success: false, message: 'Paket nomini kiriting' }, { status: 400 });
     if (!CATEGORIES.includes(raw.category)) return NextResponse.json({ success: false, message: 'Kategoriya noto‘g‘ri' }, { status: 400 });
     if (!LEVELS.includes(raw.level)) return NextResponse.json({ success: false, message: 'Daraja noto‘g‘ri' }, { status: 400 });
-    const questions = (Array.isArray(raw.questions) ? raw.questions : [])
-      .filter((q: any) => q && typeof q.prompt === 'string' && q.prompt.trim() && Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 6)
-      .slice(0, 200)
-      .map((q: any, i: number) => {
-        const options = q.options.map((o: unknown) => String(o).slice(0, 250));
-        const idx = Math.floor(Number(q.correctAnswerIndex));
-        return {
-          id: typeof q.id === 'string' && q.id ? q.id : `pq-${Date.now()}-${i}`,
-          testId: typeof raw.id === 'string' ? raw.id : 'pack',
-          prompt: String(q.prompt).slice(0, 600),
-          options,
-          correctAnswerIndex: Number.isInteger(idx) && idx >= 0 && idx < options.length ? idx : 0,
-          explanation: typeof q.explanation === 'string' ? q.explanation.slice(0, 600) : '',
-          difficulty: 'medium'
-        };
+    if (raw.id !== undefined && (typeof raw.id !== 'string' || !/^[a-z0-9-]{3,60}$/i.test(raw.id))) {
+      return NextResponse.json({ success: false, message: 'Paket IDsi noto‘g‘ri' }, { status: 400 });
+    }
+    if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 400)) {
+      return NextResponse.json({ success: false, message: 'Paket tavsifi noto‘g‘ri' }, { status: 400 });
+    }
+    if (raw.icon !== undefined && (typeof raw.icon !== 'string' || raw.icon.length > 8)) {
+      return NextResponse.json({ success: false, message: 'Paket belgisi noto‘g‘ri' }, { status: 400 });
+    }
+    for (const [key, value] of [['rewardXp', raw.rewardXp], ['rewardPoints', raw.rewardPoints]] as const) {
+      if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1000)) {
+        return NextResponse.json({ success: false, message: `${key} 0–1000 oralig‘ida bo‘lishi kerak` }, { status: 400 });
+      }
+    }
+    if (raw.questions !== undefined && !Array.isArray(raw.questions)) {
+      return NextResponse.json({ success: false, message: 'Savollar ro‘yxati noto‘g‘ri' }, { status: 400 });
+    }
+    const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+    if (rawQuestions.length > 200) return NextResponse.json({ success: false, message: 'Bitta paketda ko‘pi bilan 200 ta savol bo‘ladi' }, { status: 400 });
+    const questionIds = new Set<string>();
+    const questions: any[] = [];
+    for (let i = 0; i < rawQuestions.length; i++) {
+      const q = rawQuestions[i] as any;
+      if (!q || typeof q !== 'object' || typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 600) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol matni noto‘g‘ri` }, { status: 400 });
+      }
+      if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || q.options.some((option: unknown) => typeof option !== 'string' || !option.trim() || option.length > 250)) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol variantlari noto‘g‘ri` }, { status: 400 });
+      }
+      const options = q.options.map((option: string) => option.trim());
+      if (new Set(options.map((option: string) => option.toLocaleLowerCase('uz'))).size !== options.length) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savolda takror variant bor` }, { status: 400 });
+      }
+      if (!Number.isSafeInteger(q.correctAnswerIndex) || q.correctAnswerIndex < 0 || q.correctAnswerIndex >= options.length) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savolning to‘g‘ri javobi noto‘g‘ri` }, { status: 400 });
+      }
+      if (q.id !== undefined && (typeof q.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(q.id))) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol IDsi noto‘g‘ri` }, { status: 400 });
+      }
+      if (q.explanation !== undefined && (typeof q.explanation !== 'string' || q.explanation.length > 600)) {
+        return NextResponse.json({ success: false, message: `${i + 1}-savol izohi noto‘g‘ri` }, { status: 400 });
+      }
+      const questionId = q.id || `pq-${Date.now()}-${i}`;
+      if (questionIds.has(questionId)) return NextResponse.json({ success: false, message: 'Savol IDlari takrorlanmasligi kerak' }, { status: 400 });
+      questionIds.add(questionId);
+      questions.push({
+        id: questionId,
+        testId: typeof raw.id === 'string' ? raw.id : 'pack',
+        prompt: q.prompt.trim(),
+        options,
+        correctAnswerIndex: q.correctAnswerIndex,
+        explanation: q.explanation || '',
+        difficulty: 'medium'
       });
-    const id = typeof raw.id === 'string' && /^[a-z0-9-]{3,60}$/i.test(raw.id) ? raw.id : `pack-${randomUUID().slice(0, 8)}`;
+    }
+    const id = typeof raw.id === 'string' ? raw.id : `pack-${randomUUID().slice(0, 8)}`;
     const pack = {
       id,
       title,
       category: raw.category,
-      description: String(raw.description || '').slice(0, 400),
+      description: raw.description || '',
       level: raw.level,
       questionsCount: questions.length,
-      rewardXp: Math.min(Math.max(Math.round(Number(raw.rewardXp) || 0), 0), 1000),
-      rewardPoints: Math.min(Math.max(Math.round(Number(raw.rewardPoints) || 0), 0), 1000),
-      icon: String(raw.icon || '📘').slice(0, 8),
+      rewardXp: Math.round(raw.rewardXp || 0),
+      rewardPoints: Math.round(raw.rewardPoints || 0),
+      icon: raw.icon || '📘',
       badge: String(raw.badge || raw.level).slice(0, 40),
       color: 'from-orange-500 to-amber-600',
       questions: questions.map((q: any) => ({ ...q, testId: id }))
@@ -3717,19 +4405,45 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
   // 32. POST /api/owner/bot-settings
   if (fullPath === 'owner/bot-settings') {
-    if (body.botSettings) {
+    if (body.botSettings && typeof body.botSettings === 'object' && !Array.isArray(body.botSettings)) {
+      const raw = body.botSettings as Record<string, unknown>;
+      const allowed = new Set(['botUsername', 'botName', 'isActive', 'minDepositAmount', 'cardOrMerchantInfo', 'cardNumber', 'cardHolder', 'supportTelegram', 'autoApprovalDemo', 'channelUsername', 'ownerTelegram', 'channelLessonId', 'autoAnnounce']);
+      const unknown = Object.keys(raw).find((key) => !allowed.has(key));
+      if (unknown) return NextResponse.json({ success: false, message: `Noma’lum Telegram sozlamasi: ${unknown}` }, { status: 400 });
+
+      const incoming: Record<string, unknown> = {};
+      const textFields: Array<[string, number]> = [
+        ['botUsername', 64], ['botName', 100], ['cardOrMerchantInfo', 500], ['cardNumber', 24],
+        ['cardHolder', 80], ['supportTelegram', 120], ['channelUsername', 64], ['ownerTelegram', 64], ['channelLessonId', 80]
+      ];
+      for (const [key, max] of textFields) {
+        if (!(key in raw)) continue;
+        if (typeof raw[key] !== 'string') return NextResponse.json({ success: false, message: `${key} matn bo‘lishi kerak.` }, { status: 400 });
+        incoming[key] = raw[key].trim().slice(0, max);
+      }
+      for (const key of ['isActive', 'autoApprovalDemo', 'autoAnnounce']) {
+        if (!(key in raw)) continue;
+        if (typeof raw[key] !== 'boolean') return NextResponse.json({ success: false, message: `${key} true yoki false bo‘lishi kerak.` }, { status: 400 });
+        incoming[key] = raw[key];
+      }
+      if ('minDepositAmount' in raw) {
+        if (!Number.isSafeInteger(raw.minDepositAmount) || Number(raw.minDepositAmount) < 0 || Number(raw.minDepositAmount) > 1_000_000_000) {
+          return NextResponse.json({ success: false, message: 'Minimal depozit musbat butun summa bo‘lishi kerak.' }, { status: 400 });
+        }
+        incoming.minDepositAmount = Number(raw.minDepositAmount);
+      }
+
       // The card is shown to students as-is: keep digits and spaces only, and cap the lengths.
-      const incoming = { ...body.botSettings };
-      if (typeof incoming.cardNumber === 'string') incoming.cardNumber = incoming.cardNumber.replace(/[^\d ]/g, '').trim().slice(0, 24);
-      if (typeof incoming.cardHolder === 'string') incoming.cardHolder = incoming.cardHolder.trim().slice(0, 80);
-      if (typeof incoming.channelUsername === 'string') incoming.channelUsername = incoming.channelUsername.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
+      if (typeof incoming.cardNumber === 'string') incoming.cardNumber = incoming.cardNumber.replace(/[^\d ]/g, '').trim();
+      if (typeof incoming.channelUsername === 'string') incoming.channelUsername = incoming.channelUsername.replace(/^@|https?:\/\/t\.me\//g, '').trim();
       if (typeof incoming.channelLessonId === 'string') incoming.channelLessonId = incoming.channelLessonId.slice(0, 80);
-      if (incoming.autoAnnounce !== undefined) incoming.autoAnnounce = incoming.autoAnnounce === true;
+      if (incoming.channelLessonId && !db.lessons.some((lesson) => lesson.id === incoming.channelLessonId && lesson.isPublished !== false)) {
+        return NextResponse.json({ success: false, message: 'Tanlangan ochiq dars topilmadi.' }, { status: 400 });
+      }
+      if (incoming.channelLessonId === '') incoming.channelLessonId = undefined;
       if (typeof incoming.ownerTelegram === 'string') incoming.ownerTelegram = incoming.ownerTelegram.replace(/^@|https?:\/\/t\.me\//g, '').trim().slice(0, 64);
-      // The saved owner id is never taken from the form; changing the owner username makes the bot save the new owner's id on first use.
-      delete incoming.ownerTelegramId;
       const previousOwner = (db.telegramBotSettings?.ownerTelegram || '').toLowerCase();
-      db.telegramBotSettings = { ...db.telegramBotSettings, ...incoming };
+      db.telegramBotSettings = { ...db.telegramBotSettings, ...incoming } as typeof db.telegramBotSettings;
       if (typeof incoming.ownerTelegram === 'string' && incoming.ownerTelegram.toLowerCase() !== previousOwner) delete db.telegramBotSettings.ownerTelegramId;
       logAudit('Owner', 'UPDATE_BOT_SETTINGS', 'TelegramBot', `Bot sozlamalari yangilandi: @${db.telegramBotSettings.botUsername}`);
       
@@ -3757,6 +4471,16 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
 
   const putAuth = authorize(req, 'PUT', fullPath);
   if (putAuth instanceof NextResponse) return putAuth;
+
+  if (pathParts.length === 2 && pathParts[0] === 'books') {
+    if (putAuth?.role !== 'owner') return forbidden();
+    if (typeof body.requiredVIP !== 'string' || !Object.hasOwn(VIP_TIER_RANK, body.requiredVIP))
+      return NextResponse.json({ success: false, message: 'Noma’lum VIP tarifi' }, { status: 400 });
+    const book = (db.digitalBooks || []).find(book => book.id === pathParts[1]);
+    if (!book) return NextResponse.json({ success: false, message: 'Kitob topilmadi' }, { status: 404 });
+    book.requiredVIP = body.requiredVIP;
+    return NextResponse.json({ success: true, book });
+  }
 
   // PUT /api/student/ai-threads — replaces the caller's chat threads (capped)
   if (fullPath === 'student/ai-threads') {
@@ -3814,7 +4538,9 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
 
   // 1. PUT /api/site-sections
   if (fullPath === 'site-sections') {
-    db.siteSections = body as SiteSection[];
+    const checked = validateSiteSections(body, db.siteSections);
+    if (!checked.ok) return NextResponse.json({ success: false, message: checked.message }, { status: 400 });
+    db.siteSections = checked.sections;
     logAudit('Owner', 'UPDATE', 'SiteBuilder', "Sayt konstruktori bo'limlari yangilandi");
     
     return NextResponse.json({ success: true, sections: db.siteSections });
@@ -3822,7 +4548,9 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
 
   // 2. PUT /api/vip-plans
   if (fullPath === 'vip-plans') {
-    db.vipPlans = body as VIPPlan[];
+    const checked = validateVipPlans(body);
+    if (!checked.ok) return NextResponse.json({ success: false, message: checked.message }, { status: 400 });
+    db.vipPlans = checked.plans;
     logAudit('Owner', 'UPDATE', 'VIPPlans', 'VIP tariflar yangilandi');
     
     return NextResponse.json({ success: true, vipPlans: db.vipPlans });
@@ -3833,7 +4561,55 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('courses/', '');
     const idx = db.courses.findIndex((c) => c.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Kurs topilmadi' }, { status: 404 });
-    db.courses[idx] = { ...db.courses[idx], ...body };
+    if (body.id !== undefined || body.createdAt !== undefined || body.lessonsCount !== undefined || body.totalDurationMinutes !== undefined) {
+      return NextResponse.json({ success: false, message: 'Kursning tizim maydonlarini o‘zgartirib bo‘lmaydi.' }, { status: 400 });
+    }
+    const current = db.courses[idx];
+    const patch: Partial<Course> = {};
+    const textFields = [['title', 160], ['description', 3000], ['coverColor', 200], ['coverIcon', 60]] as const;
+    for (const [field, max] of textFields) {
+      if (body[field] === undefined) continue;
+      if (typeof body[field] !== 'string') return NextResponse.json({ success: false, message: `Kurs ${field} maydoni noto‘g‘ri.` }, { status: 400 });
+      const value = body[field].trim().slice(0, max + 1);
+      if ((field === 'title' && !value) || value.length > max) return NextResponse.json({ success: false, message: `Kurs ${field} maydonini tekshiring.` }, { status: 400 });
+      (patch as Record<string, unknown>)[field] = value;
+    }
+    if (body.level !== undefined) {
+      if (!(['ielts', 'cefr', 'general', 'grammar', 'vocabulary', 'masterclass'] as const).includes(body.level)) return NextResponse.json({ success: false, message: 'Kurs darajasi noto‘g‘ri.' }, { status: 400 });
+      patch.level = body.level;
+    }
+    if (body.track !== undefined) {
+      if (!(['ielts', 'cefr', 'general'] as const).includes(body.track)) return NextResponse.json({ success: false, message: 'Kurs yo‘nalishi noto‘g‘ri.' }, { status: 400 });
+      patch.track = body.track;
+    }
+    if (body.price !== undefined) {
+      if (!Number.isSafeInteger(body.price) || body.price < 0 || body.price > 1_000_000_000_000) return NextResponse.json({ success: false, message: 'Kurs narxi noto‘g‘ri.' }, { status: 400 });
+      patch.price = body.price;
+    }
+    if (body.requiredVIP !== undefined) {
+      if (!Object.hasOwn(VIP_TIER_RANK, body.requiredVIP)) return NextResponse.json({ success: false, message: 'Kurs VIP tarifi noma’lum.' }, { status: 400 });
+      patch.requiredVIP = body.requiredVIP;
+    }
+    if (body.published !== undefined) {
+      if (typeof body.published !== 'boolean') return NextResponse.json({ success: false, message: 'Kurs nashr holati noto‘g‘ri.' }, { status: 400 });
+      patch.published = body.published;
+    }
+    if (body.modules !== undefined) {
+      if (!Array.isArray(body.modules) || body.modules.length > 50) return NextResponse.json({ success: false, message: 'Kurs modullari noto‘g‘ri.' }, { status: 400 });
+      const moduleIds = new Set<string>();
+      const modules: Course['modules'] = [];
+      for (const [moduleIndex, module] of body.modules.entries()) {
+        if (!module || typeof module !== 'object' || typeof module.id !== 'string' || !/^[A-Za-z0-9_-]{3,100}$/.test(module.id) ||
+            typeof module.title !== 'string' || !module.title.trim() || module.title.trim().length > 160 || !Number.isSafeInteger(module.orderIndex) || moduleIds.has(module.id)) {
+          return NextResponse.json({ success: false, message: `${moduleIndex + 1}-kurs moduli noto‘g‘ri yoki takroriy.` }, { status: 400 });
+        }
+        moduleIds.add(module.id);
+        modules.push({ id: module.id, courseId: id, title: module.title.trim(), orderIndex: module.orderIndex });
+      }
+      patch.modules = modules;
+    }
+    db.courses[idx] = { ...current, ...patch, id: current.id, createdAt: current.createdAt, lessonsCount: current.lessonsCount, totalDurationMinutes: current.totalDurationMinutes };
+    logAudit('Owner', 'UPDATE', 'Course', `Kurs tahrirlandi: ${db.courses[idx].title}`);
     
     return NextResponse.json({ success: true, course: db.courses[idx] });
   }
@@ -3843,18 +4619,28 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('lessons/', '');
     const idx = db.lessons.findIndex((l) => l.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Dars topilmadi' }, { status: 404 });
-    const patch: Record<string, unknown> = { ...body };
-    if (body.videoTiers !== undefined) patch.videoTiers = normalizeVideoTiers(body.videoTiers);
-    if (body.bunnyVideoId !== undefined) patch.bunnyVideoId = parseBunnyVideoId(body.bunnyVideoId) || undefined;
+    const checked = validateLessonPayload(body, db, db.lessons[idx]);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const patch: Partial<Lesson> = checked.value;
     if (body.lessonCode !== undefined) {
+      if (typeof body.lessonCode !== 'string') return NextResponse.json({ success: false, message: 'Dars kodi noto‘g‘ri.' }, { status: 400 });
       const code = cleanLessonCode(body.lessonCode);
       if (!code) return NextResponse.json({ success: false, message: 'Dars kodi 3–20 belgi bo‘lsin: harf, raqam yoki tire (masalan EDU-L05).' }, { status: 400 });
       if (lessonCodeTaken(db.lessons, code, id)) return NextResponse.json({ success: false, message: 'Bu kod boshqa darsda bor. Boshqa kod tanlang.' }, { status: 400 });
       patch.lessonCode = code;
     }
     const wasPublished = db.lessons[idx].isPublished !== false;
-    db.lessons[idx] = { ...db.lessons[idx], ...patch };
+    const previousCourseId = db.lessons[idx].courseId;
+    const nextCourse = db.courses.find((course) => course.id === (patch.courseId || previousCourseId));
+    db.lessons[idx] = { ...db.lessons[idx], ...patch, id, track: nextCourse?.track || db.lessons[idx].track || 'ielts' };
     if (!wasPublished && db.lessons[idx].isPublished !== false) announceNewLesson(db, id);
+    for (const courseId of new Set([previousCourseId, db.lessons[idx].courseId])) {
+      const course = db.courses.find((candidate) => candidate.id === courseId);
+      if (!course) continue;
+      const lessons = db.lessons.filter((lesson) => lesson.courseId === courseId);
+      course.lessonsCount = lessons.length;
+      course.totalDurationMinutes = lessons.reduce((total, lesson) => total + (lesson.durationMinutes || 0), 0);
+    }
     
     return NextResponse.json({ success: true, lesson: db.lessons[idx] });
   }
@@ -3864,7 +4650,13 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('tests/', '');
     const idx = db.tests.findIndex((t) => t.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
-    db.tests[idx] = { ...db.tests[idx], ...body, id };
+    const checked = validateTestPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    const patch = checked.value;
+    const effectiveMaxScore = patch.maxScore ?? db.tests[idx].maxScore;
+    const effectivePassingScore = patch.passingScore ?? db.tests[idx].passingScore;
+    if (effectivePassingScore !== undefined && effectivePassingScore > effectiveMaxScore) return NextResponse.json({ success: false, message: 'O‘tish bali maksimal balldan oshmasin.' }, { status: 400 });
+    db.tests[idx] = { ...db.tests[idx], ...patch, id, createdAt: db.tests[idx].createdAt, questionsCount: db.tests[idx].questionsCount };
     logAudit('Owner', 'UPDATE', 'Test', `Test tahrirlandi: ${db.tests[idx].title}`);
     
     return NextResponse.json({ success: true, test: db.tests[idx] });
@@ -3875,7 +4667,10 @@ async function handlePut(req: NextRequest, { params }: { params: Promise<{ path:
     const id = fullPath.replace('student-results/', '');
     const idx = db.studentResults.findIndex((r) => r.id === id);
     if (idx === -1) return NextResponse.json({ success: false, message: 'Natija topilmadi' }, { status: 404 });
-    db.studentResults[idx] = { ...db.studentResults[idx], ...body };
+    const checked = validateStudentResultPayload(body);
+    if ('error' in checked) return NextResponse.json({ success: false, message: checked.error }, { status: 400 });
+    db.studentResults[idx] = { ...db.studentResults[idx], ...checked.value, id };
+    logAudit('Owner', 'UPDATE', 'StudentResult', `Sertifikat natijasi tahrirlandi: ${db.studentResults[idx].studentName}`);
     
     return NextResponse.json({ success: true, result: db.studentResults[idx] });
   }
@@ -3919,8 +4714,11 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 1. DELETE /api/courses/:id
   if (fullPath.startsWith('courses/')) {
     const id = fullPath.replace('courses/', '');
+    const course = db.courses.find((candidate) => candidate.id === id);
+    if (!course) return NextResponse.json({ success: false, message: 'Kurs topilmadi' }, { status: 404 });
     db.courses = db.courses.filter((c) => c.id !== id);
     db.lessons = db.lessons.filter((l) => l.courseId !== id);
+    logAudit('Owner', 'DELETE', 'Course', `Kurs o‘chirildi: ${course.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -3928,7 +4726,16 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 2. DELETE /api/lessons/:id
   if (fullPath.startsWith('lessons/')) {
     const id = fullPath.replace('lessons/', '');
+    const lesson = db.lessons.find((candidate) => candidate.id === id);
+    if (!lesson) return NextResponse.json({ success: false, message: 'Dars topilmadi' }, { status: 404 });
     db.lessons = db.lessons.filter((l) => l.id !== id);
+    const course = db.courses.find((candidate) => candidate.id === lesson.courseId);
+    if (course) {
+      const lessons = db.lessons.filter((candidate) => candidate.courseId === course.id);
+      course.lessonsCount = lessons.length;
+      course.totalDurationMinutes = lessons.reduce((total, candidate) => total + (candidate.durationMinutes || 0), 0);
+    }
+    logAudit('Owner', 'DELETE', 'Lesson', `Dars o‘chirildi: ${lesson.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -3936,8 +4743,12 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 3. DELETE /api/tests/:id
   if (fullPath.startsWith('tests/')) {
     const id = fullPath.replace('tests/', '');
+    const test = db.tests.find((candidate) => candidate.id === id);
+    if (!test) return NextResponse.json({ success: false, message: 'Test topilmadi' }, { status: 404 });
     db.tests = db.tests.filter((t) => t.id !== id);
     db.questions = db.questions.filter((q) => q.testId !== id);
+    for (const lesson of db.lessons) if (lesson.testId === id) lesson.testId = undefined;
+    logAudit('Owner', 'DELETE', 'Test', `Test o‘chirildi: ${test.title}`);
     
     return NextResponse.json({ success: true });
   }
@@ -3945,7 +4756,12 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 4. DELETE /api/questions/:id
   if (fullPath.startsWith('questions/')) {
     const id = fullPath.replace('questions/', '');
+    const question = db.questions.find((candidate) => candidate.id === id);
+    if (!question) return NextResponse.json({ success: false, message: 'Savol topilmadi' }, { status: 404 });
     db.questions = db.questions.filter((q) => q.id !== id);
+    const test = db.tests.find((candidate) => candidate.id === question.testId);
+    if (test) test.questionsCount = db.questions.filter((candidate) => candidate.testId === test.id).length;
+    logAudit('Owner', 'DELETE', 'Question', `Savol o‘chirildi: ${question.prompt.slice(0, 100)}`);
     
     return NextResponse.json({ success: true });
   }
@@ -3966,7 +4782,10 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
 
   if (fullPath.startsWith('student-results/')) {
     const id = fullPath.replace('student-results/', '');
+    const result = db.studentResults.find((candidate) => candidate.id === id);
+    if (!result) return NextResponse.json({ success: false, message: 'Natija topilmadi' }, { status: 404 });
     db.studentResults = db.studentResults.filter((r) => r.id !== id);
+    logAudit('Owner', 'DELETE', 'StudentResult', `Sertifikat natijasi o‘chirildi: ${result.studentName}`);
     
     return NextResponse.json({ success: true });
   }
@@ -3974,9 +4793,11 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // 6. DELETE /api/owner/students/:id
   if (fullPath.startsWith('owner/students/')) {
     const id = fullPath.replace('owner/students/', '');
+    const student = db.users.find((user) => user.id === id);
+    if (!student) return NextResponse.json({ success: false, message: 'O‘quvchi topilmadi' }, { status: 404 });
     db.users = db.users.filter((u) => u.id !== id);
     await revokeUserSessions(id);
-    logAudit('Owner', 'DELETE_STUDENT', 'User', `O'quvchi o'chirildi: ${id}`);
+    logAudit('Owner', 'DELETE_STUDENT', 'User', `O‘quvchi o‘chirildi: ${student.name} ${student.surname || ''}`.trim());
     
     return NextResponse.json({ success: true });
   }
@@ -3984,8 +4805,10 @@ async function handleDelete(req: NextRequest, { params }: { params: Promise<{ pa
   // DELETE /api/reading-tests/:id
   if (fullPath.startsWith('reading-tests/')) {
     const id = fullPath.replace('reading-tests/', '');
+    const test = (db.readingTests || []).find((candidate) => candidate.id === id);
+    if (!test) return NextResponse.json({ success: false, message: 'Reading test topilmadi' }, { status: 404 });
     db.readingTests = (db.readingTests || []).filter((t) => t.id !== id);
-    logAudit('Owner', 'DELETE', 'ReadingTest', `Reading test o'chirildi: ${id}`);
+    logAudit('Owner', 'DELETE', 'ReadingTest', `Reading test o‘chirildi: ${test.title}`);
     
     return NextResponse.json({ success: true });
   }

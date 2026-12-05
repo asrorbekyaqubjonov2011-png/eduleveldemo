@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
+import Image from 'next/image';
 import { TodayPlan } from './TodayPlan';
 import { VipGiftBanner } from '../ui/VipGiftBanner';
-import { computeStudentAnalytics } from '../../lib/studentAnalytics';
+import { attemptPercent, computeStudentAnalytics } from '../../lib/studentAnalytics';
+import { safeExternalHttps } from '../../lib/safeUrl';
 import { useApp } from '../../context/AppContext';
 import {
   PlayCircle,
@@ -108,6 +110,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   onOpenCourse,
   onOpenTest
 }) => {
+  const [mountedAt] = useState(Date.now);
   const { db, currentUser, claimDailyQuest, addFlashcard } = useApp();
 
   const userTrack = currentUser?.track || 'cefr';
@@ -116,22 +119,22 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const trackLessons = db.lessons.filter(l => l.track === userTrack);
   const trackCourses = db.courses.filter(c => c.track === userTrack);
 
-  const totalLessons = trackLessons.length || 1;
+  const totalLessons = trackLessons.length;
   const completedCount = (currentUser?.completedLessons || []).filter(lId =>
     trackLessons.some(tl => tl.id === lId)
   ).length;
-  const completionPercentage = Math.round((completedCount / totalLessons) * 100);
+  const completionPercentage = totalLessons ? Math.round((completedCount / totalLessons) * 100) : 0;
 
   const studentAttempts = db.testAttempts.filter(
     a => a.userId === currentUser?.id || (!currentUser && a.userId === 'guest')
   );
   const avgScore = studentAttempts.length > 0
-    ? Math.round(studentAttempts.reduce((acc, a) => acc + (a.percentage || (a.score / a.maxScore * 100)), 0) / studentAttempts.length)
+    ? Math.round(studentAttempts.reduce((acc, a) => acc + attemptPercent(a), 0) / studentAttempts.length)
     : 0;
 
   // Next course & lesson to resume for THIS student track only
   // Continue watching: the most recently played unfinished lesson, otherwise the next incomplete one.
-  const lastWatched = [...(db.lessonProgress || [])]
+  const lastWatched = (db.lessonProgress || []).filter(p => p.userId === currentUser?.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((p) => trackLessons.find((l) => l.id === p.lessonId))
     .find((l) => l && !currentUser?.completedLessons?.includes(l.id));
@@ -155,12 +158,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     : 'Aktiv emas (Depozit talab etiladi)';
 
   const liveStream = db.liveStream;
+  const liveHref = safeExternalHttps(liveStream?.streamUrl) || safeExternalHttps(liveStream?.telegramChannel) || 'https://t.me/edulevel';
 
   // 1. Interactive Daily Quest Checklist State
   const [completedQuestIds, setCompletedQuestIds] = useState<number[]>([]);
   // The server records the claim per day (Tashkent time), so it survives reloads.
-  const todayKey = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const todayKey = new Date(mountedAt + 5 * 3600 * 1000).toISOString().slice(0, 10);
   const [questClaimedLocal, setQuestClaimed] = useState<boolean>(false);
+  const [questBusy, setQuestBusy] = useState(false);
+  const [questError, setQuestError] = useState('');
   const questClaimed = questClaimedLocal || currentUser?.lastDailyQuestDate === todayKey;
 
   const coinOn = db.features?.coinEnabled !== false;
@@ -201,13 +207,23 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   };
 
   const handleClaimDailyQuest = async () => {
-    if (questClaimed || doneQuestIds.length < dailyQuests.length) return;
-    const res = await claimDailyQuest();
-    if (res?.success) {
-      setQuestClaimed(true);
-      confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-    } else if (res?.message?.includes('allaqachon')) {
-      setQuestClaimed(true);
+    if (questBusy || questClaimed || doneQuestIds.length < dailyQuests.length) return;
+    setQuestBusy(true);
+    setQuestError('');
+    try {
+      const res = await claimDailyQuest();
+      if (res?.success) {
+        setQuestClaimed(true);
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+      } else if (res?.message?.includes('allaqachon')) {
+        setQuestClaimed(true);
+      } else {
+        setQuestError(res?.message || 'Mukofotni olib bo‘lmadi. Qayta urinib ko‘ring.');
+      }
+    } catch {
+      setQuestError('Server bilan bog‘lanib bo‘lmadi. Mukofot yechilmadi.');
+    } finally {
+      setQuestBusy(false);
     }
   };
 
@@ -215,6 +231,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [wordIndex, setWordIndex] = useState<number>(0);
   const [savedWordsMap, setSavedWordsMap] = useState<Record<string, boolean>>({});
   const [isSpeakingWord, setIsSpeakingWord] = useState<boolean>(false);
+  const [savingDailyWord, setSavingDailyWord] = useState(false);
+  const [dailyWordError, setDailyWordError] = useState('');
 
   const dailyWordsDeck = [
     {
@@ -265,7 +283,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   ];
 
   const dailyWord = dailyWordsDeck[wordIndex] || dailyWordsDeck[0];
-  const isWordSaved = Boolean(savedWordsMap[dailyWord.word]);
+  const isWordSaved = Boolean(
+    savedWordsMap[dailyWord.word] ||
+    (db.flashcards || []).some((card) =>
+      card.userId === currentUser?.id && card.englishWord.trim().toLocaleLowerCase() === dailyWord.word.toLocaleLowerCase()
+    )
+  );
 
   const handleSpeakDailyWord = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -280,19 +303,32 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     }
   };
 
-  const handleSaveDailyWord = () => {
-    if (isWordSaved) return;
-    addFlashcard({
-      englishWord: dailyWord.word,
-      ipa: dailyWord.ipa,
-      meaningUz: dailyWord.meaningUz,
-      level: 'C1',
-      c1Synonym: dailyWord.synonyms,
-      exampleEn: dailyWord.exampleEn,
-      exampleUz: dailyWord.exampleUz
-    });
-    setSavedWordsMap((prev) => ({ ...prev, [dailyWord.word]: true }));
-    confetti({ particleCount: 30, spread: 45, origin: { y: 0.7 } });
+  const handleSaveDailyWord = async () => {
+    if (isWordSaved || savingDailyWord) return;
+    const word = dailyWord.word;
+    setSavingDailyWord(true);
+    setDailyWordError('');
+    try {
+      const res = await addFlashcard({
+        englishWord: word,
+        ipa: dailyWord.ipa,
+        meaningUz: dailyWord.meaningUz,
+        level: 'C1',
+        c1Synonym: dailyWord.synonyms,
+        exampleEn: dailyWord.exampleEn,
+        exampleUz: dailyWord.exampleUz
+      });
+      if (!res?.success) {
+        setDailyWordError(res?.message || 'Kartochka saqlanmadi. Qayta urinib ko‘ring.');
+        return;
+      }
+      setSavedWordsMap((prev) => ({ ...prev, [word]: true }));
+      confetti({ particleCount: 30, spread: 45, origin: { y: 0.7 } });
+    } catch {
+      setDailyWordError('Kartochka saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.');
+    } finally {
+      setSavingDailyWord(false);
+    }
   };
 
   // 3. Skill levels from the student's own results (no sample values)
@@ -351,7 +387,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
 
               <a
-                href={liveStream.streamUrl || liveStream.telegramChannel || 'https://t.me/edulevel'}
+                href={liveHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[12.5px] font-bold text-ink shadow-[0_12px_30px_-12px_rgba(0,0,0,0.6)] transition-colors hover:bg-stone-100"
@@ -373,10 +409,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           <div className="animate-orb pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-sun-300/40 soft-blob dark:bg-sun-400/10" style={{ animationDelay: '-9s' }} />
 
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
-            <img
+            <Image
               data-dash-parallax
               src="/media/intro-london.webp"
               alt=""
+              width={1600}
+              height={900}
               loading="lazy"
               className="absolute -inset-y-[8%] inset-x-0 h-[116%] w-full object-cover object-right opacity-30 dark:opacity-40"
             />
@@ -409,7 +447,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </p>
 
               {db.features?.dashEdubekTip === false ? null : (<p className="mt-4 max-w-xl rounded-2xl bg-[#f2650f]/[0.07] px-4 py-3 text-[13px] leading-relaxed text-[#8a3a09] dark:bg-[#ffa149]/10 dark:text-[#ffc08a]">
-                <b>Edubek maslahati:</b> {DAILY_TIPS[Math.floor(Date.now() / 86400000) % DAILY_TIPS.length]}
+                <b>Edubek maslahati:</b> {DAILY_TIPS[Math.floor(mountedAt / 86400000) % DAILY_TIPS.length]}
               </p>)}
 
               {db.features?.dashTodayPlan === false ? null : <div className="mt-6"><TodayPlan onNavigateTab={onNavigateTab} /></div>}
@@ -663,7 +701,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             {/* Claim Quest Reward */}
             <div className="mt-5 flex items-center justify-between gap-3 border-t border-line/70 pt-4 dark:border-white/5">
               <div className="text-[10.5px] leading-snug text-ink-muted dark:text-stone-400">
-                {questClaimed
+                {questError
+                  ? <span role="alert" className="font-semibold text-rose-700 dark:text-rose-300">{questError}</span>
+                  : questClaimed
                   ? '✓ Mukofot muvaffaqiyatli hisobingizga o‘tkazildi!'
                   : doneQuestIds.length === dailyQuests.length
                   ? 'Barcha vazifalar bajarildi, mukofotni oling!'
@@ -671,7 +711,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
               <button
                 onClick={handleClaimDailyQuest}
-                disabled={questClaimed || doneQuestIds.length < dailyQuests.length}
+                disabled={questBusy || questClaimed || doneQuestIds.length < dailyQuests.length}
                 className={cn(
                   'shrink-0 rounded-full px-4 py-2 text-[11.5px] font-bold transition-all duration-200 disabled:cursor-not-allowed',
                   questClaimed
@@ -681,7 +721,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     : 'bg-line/60 text-ink-muted/70 dark:bg-white/5 dark:text-stone-500'
                 )}
               >
-                {questClaimed ? 'Olingan ✓' : 'Mukofotni Yechish'}
+                {questBusy ? 'Tekshirilmoqda…' : questClaimed ? 'Olingan ✓' : 'Mukofotni Yechish'}
               </button>
             </div>
           </Glass>
@@ -766,7 +806,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </button>
               <button
                 onClick={handleSaveDailyWord}
-                disabled={isWordSaved}
+                disabled={isWordSaved || savingDailyWord}
                 className={cn(
                   'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all',
                   isWordSaved
@@ -775,9 +815,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 )}
               >
                 <BookmarkCheck className="h-3.5 w-3.5" />
-                <span>{isWordSaved ? 'Saqlandi ✓' : 'Kartaga saqlash'}</span>
+                <span>{isWordSaved ? 'Saqlandi ✓' : savingDailyWord ? 'Saqlanmoqda…' : 'Kartaga saqlash'}</span>
               </button>
             </div>
+            {dailyWordError ? <p role="alert" className="mt-2 text-right text-[11px] font-semibold text-rose-700 dark:text-rose-300">{dailyWordError}</p> : null}
           </Glass>
         </Reveal>
 
@@ -937,7 +978,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div className="mt-2 font-display text-[22px] font-extrabold leading-none tabular-nums text-ink dark:text-white">
-                {avgScore > 0 ? `${avgScore}%` : '—'}
+                {studentAttempts.length ? `${avgScore}%` : '—'}
               </div>
               <div className="mt-2 text-[10px] text-ink-muted dark:text-stone-500">
                 {studentAttempts.length} ta topshirilgan sinov
@@ -953,7 +994,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       {/* Quick launch arena                                                */}
       {/* ---------------------------------------------------------------- */}
       <Reveal>
-        <div>
+        <div data-testid="student-quick-launch">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <div className={MICRO}>Tezkor O‘tish</div>
@@ -990,6 +1031,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 hint: 'Cambridge & CEFR PDF',
                 icon: <BookOpen className="h-4 w-4" />,
                 tab: 'library'
+              },
+              {
+                label: 'Mock imtihon',
+                hint: 'Vaqtli to‘liq sinov',
+                icon: <Award className="h-4 w-4" />,
+                tab: 'tests'
+              },
+              {
+                label: 'Darajani aniqlash',
+                hint: 'Placement va Level Test',
+                icon: <Target className="h-4 w-4" />,
+                tab: 'level_tests'
               }
             ].map((tile, i) => (
               <button

@@ -73,6 +73,8 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
   const [chosenId, setChosenId] = useState<string | null>(() => takePendingLesson(lessons));
   const botUsername = (db.telegramBotSettings?.botUsername || '').replace(/^@/, '');
   const [tab, setTab] = useState<Tab>('konspekt');
+  const [progressBusy, setProgressBusy] = useState(false);
+  const [progressError, setProgressError] = useState('');
   const activeIndex = Math.max(0, lessons.findIndex((l) => l.id === chosenId));
   const active: Lesson | undefined = lessons[chosenId ? activeIndex : firstOpen >= 0 ? firstOpen : 0];
 
@@ -169,15 +171,30 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
                   ) : (
                     <button
                       onClick={async () => {
-                        await api.markLessonWatched(active.id, progress?.position || 0);
-                        await refreshDb();
-                        setTab('test');
+                        if (progressBusy) return;
+                        setProgressBusy(true);
+                        setProgressError('');
+                        try {
+                          const result = await api.markLessonWatched(active.id, progress?.position || 0);
+                          if (!result?.success) {
+                            setProgressError(result?.message || 'Dars holati saqlanmadi. Qayta urinib ko‘ring.');
+                            return;
+                          }
+                          await refreshDb();
+                          setTab('test');
+                        } catch {
+                          setProgressError('Server bilan bog‘lanib bo‘lmadi. Dars holati o‘zgartirilmadi.');
+                        } finally {
+                          setProgressBusy(false);
+                        }
                       }}
+                      disabled={progressBusy}
                       className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] px-5 text-[14px] font-semibold text-white shadow-[0_14px_30px_-14px_rgba(242,101,15,0.8)]"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Darsni ko‘rib bo‘ldim
+                      <CheckCircle2 className="h-4 w-4" /> {progressBusy ? 'Saqlanmoqda…' : 'Darsni ko‘rib bo‘ldim'}
                     </button>
                   )}
+                  {progressError ? <span role="alert" className="max-w-xs text-[12px] font-semibold text-rose-700 dark:text-rose-300">{progressError}</span> : null}
                   <span className="text-[12px] text-ink-muted dark:text-stone-400">
                     Testdan kamida {active.requiredPassingPercent || 70}% to‘plang
                   </span>

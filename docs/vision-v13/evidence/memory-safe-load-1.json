@@ -1,0 +1,12 @@
+{
+  "scope": "isolated HTTPS fixture",
+  "configuration": { "activeSnapshots": 3, "poolMax": 8, "queueLimit": 32, "queueWaitMs": 2500 },
+  "stages": [
+    { "concurrency": 4, "requests": 280, "statuses": { "200": 240, "401": 40 }, "p50Ms": 23, "p95Ms": 93, "requestsPerSecond": 119.1, "serverCpuMs": 2760 },
+    { "concurrency": 12, "requests": 840, "statuses": { "200": 720, "401": 120 }, "p50Ms": 55, "p95Ms": 127, "requestsPerSecond": 193.5, "serverCpuMs": 5290 },
+    { "concurrency": 24, "requests": 1680, "statuses": { "200": 1440, "401": 240 }, "p50Ms": 86, "p95Ms": 222, "requestsPerSecond": 219.5, "serverCpuMs": 8700, "serverTimingP95": { "queue": 152, "pool": 1, "cache": 39, "handler": 53, "persist": 3 } }
+  ],
+  "http503": 0,
+  "rssPeakKiB": 453864,
+  "recovery": 200
+}

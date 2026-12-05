@@ -12,6 +12,7 @@ export const ThemeBackgroundManager: React.FC = () => {
 
   const [saving, setSaving] = useState(false);
   const [savedThemeName, setSavedThemeName] = useState<string | null>(null);
+  const [themeError, setThemeError] = useState('');
 
   const themeOptions: {
     id: BackgroundThemeId;
@@ -83,16 +84,20 @@ export const ThemeBackgroundManager: React.FC = () => {
   const currentThemeObj = themeOptions.find(t => t.id === currentBg) || themeOptions[0];
 
   const handleApplyTheme = async (themeId: BackgroundThemeId, title: string) => {
+    if (saving) return;
     setSaving(true);
-    setSavedThemeName(title);
+    setSavedThemeName(null);
+    setThemeError('');
     try {
-      await updateSiteTheme({
+      const result = await updateSiteTheme({
         activeBackground: themeId,
         allowUserThemeOverride: true
       });
+      if (!result?.success) throw new Error(result?.message || 'Fon saqlanmadi.');
+      setSavedThemeName(title);
       setTimeout(() => setSavedThemeName(null), 3000);
     } catch (e) {
-      console.error(e);
+      setThemeError(e instanceof Error ? e.message : 'Fon saqlanmadi.');
     } finally {
       setSaving(false);
     }
@@ -101,6 +106,7 @@ export const ThemeBackgroundManager: React.FC = () => {
   return (
     <div className="space-y-7">
       {/* Header */}
+      {themeError ? <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{themeError}</p> : null}
       <Reveal>
         <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">

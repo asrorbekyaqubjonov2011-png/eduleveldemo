@@ -5,6 +5,21 @@ export interface ParsedQuestion {
   explanation: string;
 }
 
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+/** Serializes parsed questions back to an importable CSV, for example after a partial upload. */
+export function questionsToCsv(questions: ParsedQuestion[]): string {
+  const header = 'savol,A,B,C,D,togri_javob,izoh';
+  const rows = questions.map((question) => {
+    const options = [...question.options, '', '', '', ''].slice(0, 4);
+    const correct = String.fromCharCode(65 + question.correctAnswerIndex);
+    return [question.prompt, ...options, correct, question.explanation].map(csvCell).join(',');
+  });
+  return [header, ...rows].join('\n');
+}
+
 /** Splits CSV text into rows of cells. Handles quotes ("a, b"), doubled quotes, and `,` `;` or tab separators. */
 export function parseCsv(text: string): string[][] {
   const clean = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');

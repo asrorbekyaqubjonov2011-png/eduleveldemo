@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { takePendingPlan } from '../../lib/vipHandoff';
 import { useApp } from '../../context/AppContext';
@@ -31,7 +31,7 @@ export const StudentSubscriptionsView: React.FC<{
   const currentVIP = currentUser?.vipTier || 'start';
   const currentBalance = currentUser?.balance || 0;
 
-  const handleSelectPlan = async (plan: VIPPlan) => {
+  const handleSelectPlan = useCallback(async (plan: VIPPlan) => {
     if (!currentUser) return;
 
     if (currentVIP === plan.id) return;
@@ -53,17 +53,22 @@ export const StudentSubscriptionsView: React.FC<{
     setPromoQuote(null);
     setPromoError('');
     setPurchasingPlan(plan);
-  };
+  }, [currentBalance, currentUser, currentVIP]);
 
   const applyPromo = async () => {
     if (!purchasingPlan || !promoInput.trim()) return;
-    const res = await api.checkPromo(promoInput.trim(), purchasingPlan.id);
-    if (res.success) {
-      setPromoQuote({ code: res.code, percent: res.percent, discount: res.discount, price: res.price });
-      setPromoError('');
-    } else {
+    setPromoError('');
+    try {
+      const res = await api.checkPromo(promoInput.trim(), purchasingPlan.id);
+      if (res.success) {
+        setPromoQuote({ code: res.code, percent: res.percent, discount: res.discount, price: res.price });
+        return;
+      }
       setPromoQuote(null);
       setPromoError(res.message || 'Promo kod qo‘llanmadi.');
+    } catch {
+      setPromoQuote(null);
+      setPromoError('Promo kodni tekshirib bo‘lmadi. Internet aloqasini tekshiring.');
     }
   };
 
@@ -71,6 +76,7 @@ export const StudentSubscriptionsView: React.FC<{
     if (!purchasingPlan) return;
 
     setLoading(true);
+    setPromoError('');
     try {
       const res = await purchaseVIPPlan(purchasingPlan.id, promoQuote?.code || undefined);
       if (res.success) {
@@ -87,9 +93,9 @@ export const StudentSubscriptionsView: React.FC<{
           currentBalance: res.currentBal,
           missing: res.missing
         });
-      }
-    } catch (e) {
-      console.error(e);
+      } else setPromoError(res.message || 'Tarifni faollashtirib bo‘lmadi. Balans yechilmadi.');
+    } catch {
+      setPromoError('Server bilan bog‘lanib bo‘lmadi. Qayta urinishdan oldin balans va tarif holatini tekshiring.');
     } finally {
       setLoading(false);
     }
@@ -104,12 +110,14 @@ export const StudentSubscriptionsView: React.FC<{
 
   // Plan picked on the landing page: start its purchase flow once the student is signed in.
   useEffect(() => {
-    const id = takePendingPlan();
-    const plan = id ? db.vipPlans.find((p) => p.id === id) : undefined;
-    if (plan && currentUser) void handleSelectPlan(plan);
-    // Runs once on mount; the handoff is cleared as soon as it is read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!currentUser) return;
+    const timer = window.setTimeout(() => {
+      const id = takePendingPlan();
+      const plan = id ? db.vipPlans.find((candidate) => candidate.id === id) : undefined;
+      if (plan) void handleSelectPlan(plan);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [currentUser, db.vipPlans, handleSelectPlan]);
 
   return (
     <div className="space-y-7 max-w-6xl mx-auto">

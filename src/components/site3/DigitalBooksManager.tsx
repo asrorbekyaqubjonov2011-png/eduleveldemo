@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { downloadCsv } from '../../lib/csvDownload';
 import { useApp } from '../../context/AppContext';
 import { DigitalBook, VIPTier, LearningTrack } from '../../types';
@@ -134,10 +135,8 @@ export const DigitalBooksManager: React.FC = () => {
       return;
     }
 
-    await createBook({
-      ...bookForm,
-      id: `book-${Date.now()}`
-    });
+    const result = await createBook(bookForm).catch(() => null);
+    if (!result?.success) { alert(result?.message || 'Kitob saqlanmadi.'); return; }
 
     setSuccessMsg(`"${bookForm.title}" kitobi muvaffaqiyatli qo‘shildi!`);
     setIsAddingBook(false);
@@ -168,17 +167,17 @@ export const DigitalBooksManager: React.FC = () => {
   const handleUpdateVipRequirement = async (bookId: string, newVipTier: VIPTier) => {
     const target = books.find(b => b.id === bookId);
     if (!target) return;
-    await createBook({
-      ...target,
-      requiredVIP: newVipTier
-    });
+    const result = await api.updateBookTier(bookId, newVipTier).catch(() => null);
+    if (!result?.success) { alert(result?.message || 'Tarif saqlanmadi.'); return; }
+    await refreshDb();
     setSuccessMsg(`"${target.title}" uchun VIP ruxsat darajasi [${newVipTier.toUpperCase()}] ga o‘zgartirildi!`);
     setTimeout(() => setSuccessMsg(''), 3000);
   };
 
   const handleDeleteBook = async (bookId: string, title: string) => {
     if (confirm(`"${title}" kitobini butunlay o‘chirmoqchimisiz?`)) {
-      await deleteBook(bookId);
+      const result = await deleteBook(bookId).catch(() => null);
+      if (!result?.success) { alert(result?.message || 'Kitob o‘chirilmadi.'); return; }
       setSuccessMsg(`"${title}" muvaffaqiyatli o‘chirildi!`);
       setTimeout(() => setSuccessMsg(''), 3000);
     }
@@ -337,9 +336,11 @@ export const DigitalBooksManager: React.FC = () => {
                       >
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3.5">
-                            <img
+                            <NextImage unoptimized
                               src={book.coverUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=200'}
                               alt={book.title}
+                              width={40}
+                              height={56}
                               className="h-14 w-10 shrink-0 rounded-md object-cover shadow-[0_8px_18px_-10px_rgba(18,16,14,0.5)] ring-1 ring-line/70 dark:ring-white/10"
                             />
                             <div className="min-w-0">

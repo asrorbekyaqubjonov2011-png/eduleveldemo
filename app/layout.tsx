@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from 'next';
+import { DM_Sans, Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 
 import { getSiteUrl, isIndexableDeployment } from '@/src/components/seo/siteUrl';
 import { RumReporter } from '@/src/components/seo/RumReporter';
 
 const SITE = getSiteUrl();
+const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap' });
+const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space-grotesk', display: 'swap' });
 
 export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#fbf6ef' }, { media: '(prefers-color-scheme: dark)', color: '#0d0f14' }], width: 'device-width', initialScale: 1 };
 
@@ -34,15 +38,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Space+Grotesk:wght@400;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
+    <html lang="uz" suppressHydrationWarning className={`${dmSans.variable} ${jakarta.variable} ${spaceGrotesk.variable}`}>
       <body suppressHydrationWarning className="antialiased min-h-screen">
         {/* The page itself is drawn in the browser, so search engines are given the essentials here. */}
         <script

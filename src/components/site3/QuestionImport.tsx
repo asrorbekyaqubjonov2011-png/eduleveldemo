@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Download, FileUp, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
-import { CSV_SAMPLE, questionsFromCsv } from '../../lib/csvQuestions';
+import { CSV_SAMPLE, questionsFromCsv, questionsToCsv, type ParsedQuestion } from '../../lib/csvQuestions';
 import { field, label } from '../ui/styles';
 
 /** Adds many questions to a test at once from a CSV file or pasted text (for example from Excel). */
@@ -33,13 +33,25 @@ export const QuestionImport: React.FC<{ testId: string; testTitle: string; onClo
     setResult(null);
     try {
       let done = 0;
+      const failedQuestions: ParsedQuestion[] = [];
       for (let i = 0; i < parsed.questions.length; i += 5) {
-        const res = await Promise.all(parsed.questions.slice(i, i + 5).map((q) => api.createQuestion({ testId, prompt: q.prompt, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation, difficulty: 'medium' })));
-        done += res.filter((r) => r?.success !== false).length;
+        const batch = parsed.questions.slice(i, i + 5);
+        const settled = await Promise.allSettled(batch.map((q) => api.createQuestion({ testId, prompt: q.prompt, options: q.options, correctAnswerIndex: q.correctAnswerIndex, explanation: q.explanation, difficulty: 'medium' })));
+        settled.forEach((item, index) => {
+          if (item.status === 'fulfilled' && item.value?.success === true) done += 1;
+          else failedQuestions.push(batch[index]);
+        });
       }
-      await refreshDb();
-      setResult({ ok: done === parsed.questions.length, text: `${done} ta savol qo‘shildi${done < parsed.questions.length ? `, ${parsed.questions.length - done} tasi qo‘shilmadi` : ''}.` });
-      if (done) setText('');
+      if (done > 0) await refreshDb();
+      const complete = failedQuestions.length === 0;
+      setResult({
+        ok: complete,
+        text: complete
+          ? `${done} ta savol qo‘shildi.`
+          : `${done} ta savol qo‘shildi, ${failedQuestions.length} tasi qo‘shilmadi. Faqat qo‘shilmagan savollar qayta urinish uchun maydonda qoldirildi.`
+      });
+      if (complete) setText('');
+      else if (done > 0) setText(questionsToCsv(failedQuestions));
     } catch {
       setResult({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi.' });
     } finally {

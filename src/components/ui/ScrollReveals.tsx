@@ -31,7 +31,7 @@ import { DISTANCE, DURATION, EASE, STAGGER } from '../../lib/motion/tokens';
  * Scrub. data-scrub on an element publishes its scroll progress (0 to 1) as --scrub.
  * Children read it with the .scrub-x class, which turns them into a progress bar.
  *
- * Without JavaScript nothing is hidden. With prefers-reduced-motion only gentle fades play.
+ * Without JavaScript nothing is hidden. Reduced-motion users see content at once.
  */
 
 const TARGET = '[data-reveal]';
@@ -204,8 +204,8 @@ function addsElements(records: MutationRecord[]): boolean {
 
 export function ScrollReveals() {
   useEffect(() => {
-    // Reduced motion keeps gentle fades (nothing moves, drifts or scales) so the page never looks static.
-    const reduced = prefersReducedMotion();
+    // Reduced motion shows content without delayed or scripted entrances.
+    let reduced = prefersReducedMotion();
     const html = document.documentElement;
     html.classList.add('motion-ready');
     if (!SCROLL_MOTION) html.classList.add('motion-static');
@@ -220,11 +220,12 @@ export function ScrollReveals() {
     const show = (el: HTMLElement, step: number) => {
       if (el.hasAttribute('data-in')) return;
       el.setAttribute('data-in', '');
+      if (reduced) return;
       if (typeof el.animate !== 'function') return;
       // Lite devices get the same entrances without blur filters.
-      const kind = reduced ? 'fade' : isLite() && (el.dataset.reveal === 'blur' || el.dataset.reveal === 'tilt' || el.dataset.reveal === 'flip') ? 'rise' : el.dataset.reveal || 'rise';
+      const kind = isLite() && (el.dataset.reveal === 'blur' || el.dataset.reveal === 'tilt' || el.dataset.reveal === 'flip') ? 'rise' : el.dataset.reveal || 'rise';
       const d = Number(el.dataset.revealDistance) || DEFAULT_DISTANCE[kind] || DISTANCE.default;
-      const duration = Number(el.dataset.revealDuration) || (reduced ? DURATION.revealReduced : (kind === 'mask' || kind === 'wipe' ? DURATION.revealWipe : DURATION.reveal) * (isLite() ? 0.8 : 1));
+      const duration = Number(el.dataset.revealDuration) || (kind === 'mask' || kind === 'wipe' ? DURATION.revealWipe : DURATION.reveal) * (isLite() ? 0.8 : 1);
       const custom = el.dataset.revealDelay;
       const delay = custom && Number.isFinite(Number(custom)) ? Number(custom) : Math.min(step, STAGGER.maxSteps) * STAGGER.stepMs;
       el.animate(frames(kind, d), { duration, delay, easing: EASE.glass, fill: 'backwards' });
@@ -257,6 +258,10 @@ export function ScrollReveals() {
         seen.add(el);
         fresh.push(el);
       });
+      if (reduced) {
+        fresh.forEach((el) => show(el, 0));
+        return;
+      }
       // Read every position before writing, so the browser lays the page out only once.
       const onScreen = fresh.map((el) => inView(el));
       let step = 0;
@@ -283,12 +288,12 @@ export function ScrollReveals() {
     let growth: [HTMLElement, string][] = [];
     let scrubValues: [HTMLElement, string][] = [];
     let progress = '';
-    const scrollMoves = !reduced && !native; // JS offsets only where the browser cannot run them natively
+    const scrollMoves = !native; // JS offsets only where the browser cannot run them natively
     const read = (f: ScrollFrame) => {
       moves = [];
       growth = [];
       scrubValues = [];
-      if (scrollMoves) {
+      if (scrollMoves && !reduced) {
         // Every position is read before any is written: a read between two style writes makes the browser lay the page out again.
         for (const el of parallax) {
           if (!el.isConnected) continue;
@@ -315,7 +320,7 @@ export function ScrollReveals() {
     };
     const write = () => {
       for (const [el, y] of moves) el.style.setProperty('translate', y);
-      if (scrollMoves) {
+      if (scrollMoves && !reduced) {
         for (const el of progressBars) el.style.setProperty('--sp', progress);
         for (const [el, s] of growth) el.style.setProperty('scale', s);
       }
@@ -360,6 +365,27 @@ export function ScrollReveals() {
       document.querySelectorAll<HTMLElement>('[data-scroll-progress]').forEach((el) => el.style.removeProperty('--sp'));
     };
     window.addEventListener('edulevel:perf-lite', onLite);
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotionPreference = (event?: Event) => {
+      const chosen = event instanceof CustomEvent && typeof event.detail?.reduced === 'boolean' ? event.detail.reduced : prefersReducedMotion();
+      reduced = chosen;
+      html.classList.toggle('motion-off', reduced);
+      html.classList.toggle('sd-native', native && !reduced && SCROLL_MOTION);
+      if (reduced) {
+        onLite();
+        document.querySelectorAll<HTMLElement>(TARGET).forEach((el) => {
+          el.getAnimations().forEach((animation) => animation.cancel());
+          if (!el.hasAttribute('data-in')) {
+            io.unobserve(el);
+            show(el, 0);
+          }
+        });
+      } else {
+        wakeScrollEngine();
+      }
+    };
+    motionQuery.addEventListener('change', onMotionPreference);
+    window.addEventListener('edulevel:motion-preference', onMotionPreference);
     const stopWatch = watchScrollPerformance();
     const stopScrollState = watchScrollState();
     const stopOffscreen = watchOffscreenSections();
@@ -374,6 +400,8 @@ export function ScrollReveals() {
       stopScrollState();
       stopOffscreen();
       window.removeEventListener('edulevel:perf-lite', onLite);
+      motionQuery.removeEventListener('change', onMotionPreference);
+      window.removeEventListener('edulevel:motion-preference', onMotionPreference);
       if (syncFrame) cancelAnimationFrame(syncFrame);
       html.classList.remove('motion-ready', 'sd-native', 'motion-off', 'motion-static');
       document.querySelectorAll<HTMLElement>('[data-scroll-progress]').forEach((el) => el.style.removeProperty('--sp'));

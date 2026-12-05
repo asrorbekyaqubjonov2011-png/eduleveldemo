@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useApp } from '../../context/AppContext';
 import { User } from 'lucide-react';
 import { Counter, Reveal } from '../ui/motion-primitives';
@@ -28,12 +29,13 @@ export const TeacherBioSection: React.FC = () => {
             <div className="relative mx-auto w-full max-w-[420px] lg:mx-0" data-parallax="-0.05">
               <div className="relative aspect-[4/5] overflow-hidden rounded-[32px] bg-[#e9e1d5] shadow-[0_40px_80px_-40px_rgba(18,16,14,0.45)] dark:bg-[#1c1916]">
                 {t.photoUrl && !imgError ? (
-                  <img
+                  <Image unoptimized
                     src={t.photoUrl}
                     alt={t.name}
-                    loading="lazy"
+                    fill
+                    sizes="(max-width: 1024px) 90vw, 420px"
                     onError={() => setImgError(true)}
-                    className="h-full w-full object-cover object-top transition-transform duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.03]"
+                    className="object-cover object-top transition-transform duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.03]"
                   />
                 ) : (
                   <div className="relative flex h-full w-full flex-col items-center justify-center gap-6 overflow-hidden p-6 text-center">

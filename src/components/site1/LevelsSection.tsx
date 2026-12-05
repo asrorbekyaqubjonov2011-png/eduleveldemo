@@ -41,6 +41,8 @@ export const LevelsSection: React.FC = () => {
   const [lit, setLit] = useState(0);
   const [mood, setMood] = useState<EdubekMood>('idle');
   const [bursts, setBursts] = useState<Burst[]>([]);
+  const burstTimers = useRef<number[]>([]);
+  useEffect(() => () => burstTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
 
   // The road draws itself the first time the section comes into view.
   useEffect(() => {
@@ -75,12 +77,12 @@ export const LevelsSection: React.FC = () => {
       s.push({ x: pt.x, y: pt.y });
     }
     samples.current = s;
-    setPoints(
-      STOPS.map((p) => {
+    const stationPoints = STOPS.map((p) => {
         const pt = path.getPointAtLength(p * L);
         return { x: pt.x, y: pt.y };
-      })
-    );
+      });
+    const timer = window.setTimeout(() => setPoints(stationPoints), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Scroll walk: Edubek follows the road while the stage moves through the viewport. One scroll subscription;
@@ -89,8 +91,8 @@ export const LevelsSection: React.FC = () => {
     const st = stage.current;
     if (!st) return;
     if (prefersReducedMotion()) {
-      setLit(STOPS.length);
-      return;
+      const timer = window.setTimeout(() => setLit(STOPS.length), 0);
+      return () => window.clearTimeout(timer);
     }
     // The road is drawn by scroll position, in step with Edubek's walk.
     const drawn = Array.from(st.querySelectorAll<SVGPathElement>('.levels-road-base, .levels-road, .levels-road-mask'));
@@ -184,8 +186,9 @@ export const LevelsSection: React.FC = () => {
       d: 46 + Math.random() * 50,
       c: CONFETTI[i % CONFETTI.length]
     }));
-    setBursts((b) => [...b, { id, x: pt.x, y: pt.y, parts }]);
-    window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1500);
+    const addTimer = window.setTimeout(() => setBursts((b) => [...b, { id, x: pt.x, y: pt.y, parts }]), 0);
+    const removeTimer = window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1500);
+    burstTimers.current.push(addTimer, removeTimer);
   }, [lit, points]);
 
   return (

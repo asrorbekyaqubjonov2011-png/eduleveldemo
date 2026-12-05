@@ -40,6 +40,7 @@ const exportStudents = (users: Array<Record<string, any>>) =>
   ]);
 
 export const StudentsManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const {
     db,
     updateStudentVIP,
@@ -68,25 +69,28 @@ export const StudentsManager: React.FC = () => {
   const [bonusPointsInput, setBonusPointsInput] = useState<number>(0);
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [actionError, setActionError] = useState('');
   const [banDaysInput, setBanDaysInput] = useState<number>(7);
   const [banReasonInput, setBanReasonInput] = useState<string>('Platforma qoidalarini buzganlik');
 
   const handleAwardPointsAndCoins = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!awardStudent) return;
+    if (!awardStudent || saving) return;
+    setActionError('');
     setSaving(true);
     try {
-      await adjustStudentPointsAndCoins(
+      const result = await adjustStudentPointsAndCoins(
         awardStudent.id,
         Number(awardXpInput) || 0,
         Number(awardCoinsInput) || 0,
         awardReasonInput
       );
+      if (!result?.success) throw new Error(result?.message || 'Mukofot berilmadi. Ko‘rsatkichlarni yangilab qayta tekshiring.');
       setSuccessMsg(`✅ ${awardStudent.name}ga ${awardXpInput >= 0 ? `+${awardXpInput}` : awardXpInput} XP va ${awardCoinsInput >= 0 ? `+${awardCoinsInput}` : awardCoinsInput} EduCoin muvaffaqiyatli berildi!`);
       setAwardStudent(null);
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
-      alert("Xatolik yuz berdi: " + (err?.message || "Saqlanmadi"));
+      setActionError(err?.message || 'Mukofot berilmadi. O‘quvchi holatini tekshiring.');
     } finally {
       setSaving(false);
     }
@@ -107,26 +111,17 @@ export const StudentsManager: React.FC = () => {
         streakDays: student.streakDays,
         completedLessonsCount: student.completedLessons?.length || 0
       });
-      if (res.text) {
+      if (res?.text) {
         setAiAnalysisText(res.text);
       } else {
-        setAiAnalysisText(`${student.name} platformada muntazam ravishda shug'ullanmoqda. Streak: ${student.streakDays || 0} kun, to'plangan XP: ${student.xp || 0}. Darslarni o'z vaqtida bajarib bormoqda.`);
+        setAiAnalysisText(res?.message || 'AI tahlili vaqtincha mavjud emas. Keyinroq qayta urinib ko‘ring.');
       }
     } catch (err) {
-      setAiAnalysisText(`${student.name} bo'yicha tahlil: O'quvchining streak ko'rsatkichi va ishlagan testlari o'rtacha a'lo darajada. Mashg'ulotlarni davom ettirish tavsiya etiladi.`);
+      setAiAnalysisText('AI tahliliga ulanib bo‘lmadi. Keyinroq qayta urinib ko‘ring.');
     } finally {
       setAiLoading(false);
     }
   };
-
-  // Auto-poll every 4 seconds so any newly registered student appears instantly
-  React.useEffect(() => {
-    refreshDb();
-    const interval = setInterval(() => {
-      refreshDb();
-    }, 4000);
-    return () => clearInterval(interval);
-  }, []);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
@@ -148,7 +143,7 @@ export const StudentsManager: React.FC = () => {
       (s.telegramUsername || '').toLowerCase().includes(q) ||
       (s.region || '').toLowerCase().includes(q);
     // "inactive": no visit for seven days or more (lastActiveDate is a Tashkent calendar day).
-    const inactiveDays = s.lastActiveDate ? Math.floor((Date.now() - Date.parse(s.lastActiveDate)) / 86_400_000) : 999;
+    const inactiveDays = s.lastActiveDate ? Math.floor((mountedAt - Date.parse(s.lastActiveDate)) / 86_400_000) : 999;
     const matchesTier =
       selectedTierFilter === 'all' ||
       (selectedTierFilter === 'inactive' ? inactiveDays >= 7 : s.vipTier === selectedTierFilter);
@@ -156,6 +151,7 @@ export const StudentsManager: React.FC = () => {
   });
 
   const handleStartEdit = (student: User) => {
+    setActionError('');
     setEditingStudent(student);
     setEditForm({
       id: student.id,
@@ -169,27 +165,31 @@ export const StudentsManager: React.FC = () => {
       region: student.region || 'Toshkent',
       vipTier: student.vipTier,
       track: student.track || 'ielts',
-      vipExpiresAt: student.vipExpiresAt || new Date(Date.now() + 30 * 86400000).toISOString(),
+      vipExpiresAt: student.vipExpiresAt || new Date(mountedAt + 30 * 86400000).toISOString(),
       isBlocked: !!student.isBlocked
     });
     setBonusPointsInput(0);
   };
 
   const handleSaveEdit = async () => {
-    if (!editingStudent) return;
+    if (!editingStudent || saving) return;
+    setActionError('');
     setSaving(true);
     try {
-      await updateStudentFull({
+      const result = await updateStudentFull({
         ...editForm,
         telegramUsername: editForm.telegramUsername?.replace(/^@/, ''),
         balance: Number(editForm.balance) || 0,
+        expectedBalance: editingStudent.balance || 0,
+        balanceReason: 'Owner profil tahriri',
         bonusPoints: Number(bonusPointsInput) || 0
       });
+      if (!result?.success) throw new Error(result?.message || 'O‘quvchi ma’lumotlari saqlanmadi.');
       setSuccessMsg(`${editForm.name} ma’lumotlari (Telegram/Hisob/Telefon) muvaffaqiyatli yangilandi!`);
       setEditingStudent(null);
       setTimeout(() => setSuccessMsg(''), 3000);
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : 'O‘quvchi ma’lumotlari saqlanmadi.');
     } finally {
       setSaving(false);
     }
@@ -197,12 +197,24 @@ export const StudentsManager: React.FC = () => {
 
   const handleDelete = async (id: string, name: string) => {
     if (confirm(`${name} ni platformadan o‘chirmoqchimisiz?`)) {
-      await deleteStudent(id);
+      setActionError('');
+      const result = await deleteStudent(id).catch(() => null);
+      if (!result?.success) setActionError(result?.message || 'O‘quvchini o‘chirib bo‘lmadi.');
     }
   };
 
   const handleToggleBlock = async (id: string) => {
-    await toggleStudentBlock(id);
+    if (saving) return;
+    setSaving(true);
+    setActionError('');
+    try {
+      const result = await toggleStudentBlock(id);
+      if (!result?.success) setActionError(result?.message || 'Blok holati o‘zgarmadi.');
+    } catch {
+      setActionError('Server bilan bog‘lanib bo‘lmadi. Blok holati o‘zgartirilmadi.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const totalCompletedLessons = students.reduce((acc, s) => acc + (s.completedLessons?.length || 0), 0);
@@ -272,6 +284,9 @@ export const StudentsManager: React.FC = () => {
           </div>
         </Reveal>
       )}
+      {actionError && !editingStudent && !awardStudent ? (
+        <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>
+      ) : null}
 
       {/* ---------------------------------------------------------------- */}
       {/* METRICS                                                           */}
@@ -494,6 +509,7 @@ export const StudentsManager: React.FC = () => {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => {
+                                setActionError('');
                                 setAwardStudent(student);
                                 setAwardXpInput(250);
                                 setAwardCoinsInput(50);
@@ -579,6 +595,7 @@ export const StudentsManager: React.FC = () => {
               </button>
             </div>
 
+            {actionError && <p role="alert" className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>}
             <div className="space-y-5">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -906,9 +923,22 @@ export const StudentsManager: React.FC = () => {
                         variant="outline"
                         size="sm"
                         className="border-red-500/30 text-red-600 hover:bg-red-500/[0.06] dark:border-red-400/25 dark:text-red-400"
+                        disabled={saving}
                         onClick={async () => {
-                          await banStudentLevel1(selectedDetailStudent.id, banDaysInput, banReasonInput);
-                          setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 1, isBlocked: true, banReason: banReasonInput });
+                          setSaving(true);
+                          setActionError('');
+                          try {
+                            const result = await banStudentLevel1(selectedDetailStudent.id, banDaysInput, banReasonInput);
+                            if (!result?.success) {
+                              setActionError(result?.message || 'Ban saqlanmadi.');
+                              return;
+                            }
+                            setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 1, isBlocked: true, banReason: banReasonInput });
+                          } catch {
+                            setActionError('Server bilan bog‘lanib bo‘lmadi. Ban holati o‘zgartirilmadi.');
+                          } finally {
+                            setSaving(false);
+                          }
                         }}
                       >
                         1-Ban Berish
@@ -920,9 +950,22 @@ export const StudentsManager: React.FC = () => {
                         <Button
                           variant="glass"
                           size="sm"
+                          disabled={saving}
                           onClick={async () => {
-                            await unbanStudent(selectedDetailStudent.id);
-                            setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 0, isBlocked: false });
+                            setSaving(true);
+                            setActionError('');
+                            try {
+                              const result = await unbanStudent(selectedDetailStudent.id);
+                              if (!result?.success) {
+                                setActionError(result?.message || 'Ban yechilmadi.');
+                                return;
+                              }
+                              setSelectedDetailStudent({ ...selectedDetailStudent, banLevel: 0, isBlocked: false });
+                            } catch {
+                              setActionError('Server bilan bog‘lanib bo‘lmadi. Ban holati o‘zgartirilmadi.');
+                            } finally {
+                              setSaving(false);
+                            }
                           }}
                         >
                           Banni Yechish
@@ -1013,12 +1056,13 @@ export const StudentsManager: React.FC = () => {
                 </span>
                 <span className="mt-1 flex items-center gap-1.5 font-display text-[14px] font-extrabold tabular-nums text-ink dark:text-white">
                   <Coins className="h-3.5 w-3.5 text-ember-500" />
-                  {awardStudent.coins ?? 120} coin
+                  {awardStudent.coins ?? 0} coin
                 </span>
               </div>
             </div>
 
             <form onSubmit={handleAwardPointsAndCoins} className="space-y-4">
+              {actionError && <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{actionError}</p>}
               {/* XP delta */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
@@ -1115,7 +1159,7 @@ export const StudentsManager: React.FC = () => {
                   disabled={saving}
                   iconLeft={<ArrowDownToLine className="h-3.5 w-3.5" />}
                 >
-                  {saving ? 'Berilmoqda...' : 'Tasdiqlash & Balansga Qo‘shish'}
+                  {saving ? 'Berilmoqda...' : 'XP va EduCoinni yangilash'}
                 </Button>
               </div>
             </form>

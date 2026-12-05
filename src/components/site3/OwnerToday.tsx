@@ -4,7 +4,7 @@ import { BellRing, Check, Copy, Receipt, Users, MessageSquare, Sparkles, Star } 
 import { useApp } from '../../context/AppContext';
 
 const som = (n: number) => `${Math.round(n).toLocaleString('en-US').replace(/,/g, ' ')} so‘m`;
-const day = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+const day = (now: number) => new Date(now + 5 * 3600_000).toISOString().slice(0, 10);
 
 const StatCard: React.FC<{ icon: React.ElementType; label: string; value: string; hint?: string; tone: string; tab?: string; go: (tab: string) => void }> = ({ icon: Icon, label, value, hint, tone, tab, go }) => (
   <button type="button" onClick={() => tab && go(tab)} className="liquid-glass group flex items-center gap-3.5 rounded-[22px] p-4 text-left transition-transform hover:-translate-y-0.5">
@@ -23,9 +23,10 @@ const StatCard: React.FC<{ icon: React.ElementType; label: string; value: string
  * reviews waiting), and the students whose plan ends within three days, each with a ready message to send.
  */
 export const OwnerToday: React.FC<{ onNavigateTab: (tab: string) => void }> = ({ onNavigateTab }) => {
+  const [mountedAt] = useState(Date.now);
   const { db } = useApp();
   const [copied, setCopied] = useState('');
-  const today = day();
+  const today = day(mountedAt);
   const students = db.users.filter((u) => u.role === 'student');
   const pending = (db.depositTransactions || []).filter((t) => t.status === 'pending');
   const newToday = students.filter((u) => (u.registeredAt || '').slice(0, 10) === today).length;
@@ -35,7 +36,7 @@ export const OwnerToday: React.FC<{ onNavigateTab: (tab: string) => void }> = ({
 
   const soon = students
     .filter((u) => u.vipTier && u.vipTier !== 'none' && u.vipTier !== 'free' && u.vipExpiresAt)
-    .map((u) => ({ u, days: Math.ceil((Date.parse(u.vipExpiresAt as string) - Date.now()) / 86400_000) }))
+    .map((u) => ({ u, days: Math.ceil((Date.parse(u.vipExpiresAt as string) - mountedAt) / 86400_000) }))
     .filter((x) => x.days >= 0 && x.days <= 3)
     .sort((a, b) => a.days - b.days);
 

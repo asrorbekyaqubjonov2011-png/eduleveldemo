@@ -58,9 +58,13 @@ export function createSpeechQueue(speak: (text: string, mood?: string) => Promis
   let queued = 0;
   let done = 0;
   let ended = false;
+  let drained = false;
   let chain: Promise<void> = Promise.resolve();
   const check = (g: number) => {
-    if (g === gen && ended && done >= queued) onDrained();
+    if (g === gen && ended && !drained && done >= queued) {
+      drained = true;
+      onDrained();
+    }
   };
   return {
     push(text, mood) {
@@ -87,6 +91,7 @@ export function createSpeechQueue(speak: (text: string, mood?: string) => Promis
       queued = 0;
       done = 0;
       ended = false;
+      drained = false;
       chain = Promise.resolve();
     },
     get pending() {

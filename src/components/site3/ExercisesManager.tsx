@@ -4,14 +4,22 @@ import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import type { Exercise, ExerciseLevel, ExerciseQuestion, ExerciseQuestionType, ExerciseSkill } from '../../types';
 
-const SKILLS: ExerciseSkill[] = ['reading', 'listening', 'speaking', 'writing'];
+const SKILLS: ExerciseSkill[] = ['reading', 'listening', 'speaking', 'writing', 'grammar', 'translation'];
 const LEVELS: ExerciseLevel[] = ['A2', 'B1', 'B2', 'C1'];
-const SKILL_LABEL: Record<ExerciseSkill, string> = { reading: 'Reading', listening: 'Listening', speaking: 'Speaking', writing: 'Writing' };
+const SKILL_LABEL: Record<ExerciseSkill, string> = {
+  reading: 'Reading',
+  listening: 'Listening',
+  speaking: 'Speaking',
+  writing: 'Writing',
+  grammar: 'Grammar',
+  translation: 'Tarjima'
+};
 
 type Draft = Omit<Exercise, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
 
 const emptyDraft = (): Draft => ({
   skill: 'reading',
+  track: 'all',
   level: 'B1',
   title: '',
   instructions: '',
@@ -86,7 +94,11 @@ export const ExercisesManager: React.FC = () => {
       }
       setDraft({ ...res.exercise });
       setMessage({ tone: 'ok', text: status === 'published' ? 'Mashq nashr qilindi. O‘quvchilarga ko‘rinadi.' : 'Qoralama saqlandi.' });
-      await refreshDb();
+      try {
+        await refreshDb();
+      } catch {
+        setMessage({ tone: 'error', text: 'Mashq saqlandi, lekin ro‘yxatni yangilab bo‘lmadi. Sahifani yangilang.' });
+      }
     } catch {
       setMessage({ tone: 'error', text: 'Server bilan bog‘lanib bo‘lmadi.' });
     } finally {
@@ -95,14 +107,26 @@ export const ExercisesManager: React.FC = () => {
   };
 
   const remove = async (e: Exercise) => {
-    if (!window.confirm(`“${e.title}” mashqini o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.`)) return;
-    const res = await api.deleteExercise(e.id);
-    if (!res.success) {
-      setMessage({ tone: 'error', text: res.message || 'O‘chirib bo‘lmadi.' });
-      return;
+    if (busy || !window.confirm(`“${e.title}” mashqini o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.`)) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api.deleteExercise(e.id);
+      if (!res.success) {
+        setMessage({ tone: 'error', text: res.message || 'O‘chirib bo‘lmadi.' });
+        return;
+      }
+      if (draft?.id === e.id) setDraft(null);
+      try {
+        await refreshDb();
+      } catch {
+        setMessage({ tone: 'error', text: 'Mashq o‘chirildi, lekin ro‘yxatni yangilab bo‘lmadi. Sahifani yangilang.' });
+      }
+    } catch {
+      setMessage({ tone: 'error', text: 'Server bilan bog‘lanib bo‘lmadi. Mashq o‘chirilgani tasdiqlanmadi.' });
+    } finally {
+      setBusy(false);
     }
-    if (draft?.id === e.id) setDraft(null);
-    await refreshDb();
   };
 
   const generate = async () => {
@@ -120,7 +144,7 @@ export const ExercisesManager: React.FC = () => {
         level: aiLevel,
         title: res.title || 'Mashq',
         instructions: res.instructions || '',
-        passage: aiSkill === 'reading' || aiSkill === 'listening' ? aiText.slice(0, 20000) : '',
+        passage: aiSkill === 'reading' || aiSkill === 'listening' || aiSkill === 'grammar' || aiSkill === 'translation' ? aiText.slice(0, 20000) : '',
         questions: res.questions,
         source: 'owner_ai'
       });
@@ -137,7 +161,7 @@ export const ExercisesManager: React.FC = () => {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-ink dark:text-white">Mashqlar</h2>
-          <p className="text-[13px] text-ink-muted dark:text-stone-400">Reading, Listening, Speaking va Writing mashqlari. Nashr qilingan mashqlar o‘quvchilar kabinetida chiqadi.</p>
+          <p className="text-[13px] text-ink-muted dark:text-stone-400">Reading, Listening, Speaking, Writing, Grammar va tarjima mashqlari. Nashr qilingan mashqlar o‘quvchilar kabinetida chiqadi.</p>
         </div>
         <button onClick={openNew} className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white dark:bg-white dark:text-ink">
           <Plus className="h-4 w-4" /> Yangi mashq
@@ -168,7 +192,7 @@ export const ExercisesManager: React.FC = () => {
               <button onClick={() => openExisting(e)} className="min-w-0 text-left">
                 <div className="truncate text-[14px] font-semibold text-ink dark:text-white">{e.title}</div>
                 <div className="text-[12px] text-ink-muted dark:text-stone-400">
-                  {SKILL_LABEL[e.skill]} · {e.level} · {e.questions.length} ta savol · {e.source === 'owner_ai' ? 'AI' : 'qo‘lda'}
+                  {SKILL_LABEL[e.skill]} · {(e.track || 'all') === 'all' ? 'Barcha yo‘nalishlar' : String(e.track).toUpperCase()} · {e.level} · {e.questions.length} ta savol · {e.source === 'owner_ai' ? 'AI' : 'qo‘lda'}
                 </div>
               </button>
               <div className="flex items-center gap-2">
@@ -178,7 +202,7 @@ export const ExercisesManager: React.FC = () => {
                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${e.status === 'published' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-ink/[0.06] text-ink-muted dark:bg-white/10 dark:text-stone-300'}`}>
                   {e.status === 'published' ? 'Nashr' : 'Qoralama'}
                 </span>
-                <button onClick={() => remove(e)} aria-label={`${e.title} mashqini o‘chirish`} className="rounded-full p-2 text-ink-muted hover:bg-rose-500/10 hover:text-rose-700 dark:text-stone-400">
+                <button onClick={() => remove(e)} disabled={busy} aria-label={`${e.title} mashqini o‘chirish`} className="rounded-full p-2 text-ink-muted hover:bg-rose-500/10 hover:text-rose-700 disabled:opacity-40 dark:text-stone-400">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
@@ -213,10 +237,18 @@ export const ExercisesManager: React.FC = () => {
             <p className="text-[13px] text-ink-muted dark:text-stone-400">Ro‘yxatdan mashq tanlang yoki “Yangi mashq” bosing.</p>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <label className="space-y-1 text-[12px] font-semibold text-ink-muted dark:text-stone-400">Ko‘nikma
                   <select value={draft.skill} onChange={(e) => update({ skill: e.target.value as ExerciseSkill })} className={field}>
                     {SKILLS.map((s) => <option key={s} value={s}>{SKILL_LABEL[s]}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-[12px] font-semibold text-ink-muted dark:text-stone-400">Yo‘nalish
+                  <select value={draft.track || 'all'} onChange={(e) => update({ track: e.target.value as Draft['track'] })} className={field}>
+                    <option value="all">Barcha yo‘nalishlar</option>
+                    <option value="ielts">IELTS</option>
+                    <option value="cefr">CEFR</option>
+                    <option value="general">General English</option>
                   </select>
                 </label>
                 <label className="space-y-1 text-[12px] font-semibold text-ink-muted dark:text-stone-400">Daraja
@@ -236,9 +268,9 @@ export const ExercisesManager: React.FC = () => {
                   <input value={draft.audioUrl} onChange={(e) => update({ audioUrl: e.target.value })} placeholder="https://..." className={field} />
                 </label>
               ) : null}
-              {draft.skill === 'reading' || draft.skill === 'listening' ? (
+              {draft.skill === 'reading' || draft.skill === 'listening' || draft.skill === 'grammar' || draft.skill === 'translation' ? (
                 <label className="block space-y-1 text-[12px] font-semibold text-ink-muted dark:text-stone-400">
-                  {draft.skill === 'listening' ? 'Transkript (natijadan keyin ko‘rsatiladi)' : 'Matn'}
+                  {draft.skill === 'listening' ? 'Transkript (natijadan keyin ko‘rsatiladi)' : draft.skill === 'grammar' ? 'Qoida yoki kontekst' : draft.skill === 'translation' ? 'Tarjima uchun manba matn' : 'Matn'}
                   <textarea value={draft.passage} onChange={(e) => update({ passage: e.target.value })} rows={6} maxLength={20000} className={field} />
                 </label>
               ) : null}

@@ -11,6 +11,7 @@ export const SupportTicketsManager: React.FC = () => {
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [replyError, setReplyError] = useState('');
 
   const tickets = db.supportTickets;
 
@@ -18,10 +19,17 @@ export const SupportTicketsManager: React.FC = () => {
     if (!replyText.trim()) return;
 
     setLoading(true);
+    setReplyError('');
     try {
-      await replySupportTicket(ticketId, replyText);
+      const result = await replySupportTicket(ticketId, replyText);
+      if (!result?.success) {
+        setReplyError(result?.message || 'Javob yuborilmadi.');
+        return;
+      }
       setReplyText('');
       setSelectedTicketId(null);
+    } catch {
+      setReplyError('Server bilan bog‘lanib bo‘lmadi. Javob matni saqlandi, qayta urinishingiz mumkin.');
     } finally {
       setLoading(false);
     }
@@ -31,6 +39,7 @@ export const SupportTicketsManager: React.FC = () => {
 
   return (
     <div className="space-y-7">
+      {replyError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{replyError}</p> : null}
       <Reveal>
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
