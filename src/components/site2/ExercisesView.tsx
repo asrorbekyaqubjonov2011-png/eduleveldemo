@@ -283,7 +283,10 @@ const ExercisePlayer: React.FC<{
       } catch {
         setDraftStatus('unavailable');
       }
-      await onSubmitted();
+      // The submit response already contains the durable attempt and grading result.
+      // Render that confirmation immediately; refreshing the full student snapshot is
+      // secondary work and must not keep the submit button spinning on a slow database.
+      void Promise.resolve(onSubmitted()).catch(() => undefined);
     } catch {
       setError('Server bilan bog‘lanib bo‘lmadi.');
     } finally {

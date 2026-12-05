@@ -926,7 +926,14 @@ async function writingPostSubmitReview(browser) {
     await page.getByRole('tab', { name: 'Writing', exact: true }).click();
     await page.getByRole('button').filter({ hasText: title }).click();
     await page.getByRole('textbox', { name: '1-savol javobi' }).fill('A daily learning routine makes progress predictable because students practise in small steps. It also reduces stress, strengthens memory, and makes difficult topics easier to revisit. Consistent study helps learners notice weaknesses early and improve them before an important exam.');
+    const submitted = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/exercises/submit'
+    );
     await page.getByRole('button', { name: 'Javoblarni yuborish', exact: true }).click();
+    const submitResponse = await submitted;
+    const submitBody = await submitResponse.json();
+    assert.equal(submitResponse.status(), 200, `Writing submit failed: ${JSON.stringify(submitBody)}`);
+    assert.equal(submitBody.success, true, `Writing submit was rejected: ${JSON.stringify(submitBody)}`);
     await page.getByText('Javobingiz qabul qilindi.', { exact: true }).waitFor();
     const aiReview = page.getByRole('button', { name: 'AI bilan tekshirish', exact: true });
     assert.equal(await aiReview.isVisible(), true, 'AI review remains available after an open answer is submitted');
