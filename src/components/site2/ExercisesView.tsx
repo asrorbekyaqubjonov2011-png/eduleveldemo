@@ -283,10 +283,6 @@ const ExercisePlayer: React.FC<{
       } catch {
         setDraftStatus('unavailable');
       }
-      // The submit response already contains the durable attempt and grading result.
-      // Render that confirmation immediately; refreshing the full student snapshot is
-      // secondary work and must not keep the submit button spinning on a slow database.
-      void Promise.resolve(onSubmitted()).catch(() => undefined);
     } catch {
       setError('Server bilan bog‘lanib bo‘lmadi.');
     } finally {
@@ -352,10 +348,20 @@ const ExercisePlayer: React.FC<{
   };
 
   const resultFor = (id: string) => result?.results.find((r) => r.questionId === id);
+  const visibleAttempts = result
+    ? [result.attempt, ...attempts.filter((attempt) => attempt.id !== result.attempt.id)]
+    : attempts;
+
+  const leaveExercise = () => {
+    // Refresh the wider dashboard only when leaving. Refreshing immediately after a
+    // successful submit can replace this screen before its confirmation is announced.
+    void Promise.resolve(onSubmitted()).catch(() => undefined);
+    onBack();
+  };
 
   return (
     <section className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-      <button onClick={onBack} className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-muted hover:text-ink dark:text-stone-300">
+      <button onClick={leaveExercise} className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink-muted hover:text-ink dark:text-stone-300">
         <ArrowLeft className="h-4 w-4" /> Mashqlar ro‘yxati
       </button>
 
@@ -537,11 +543,11 @@ const ExercisePlayer: React.FC<{
       )}
       {error ? <p role="alert" className="text-[13px] text-rose-700 dark:text-rose-300">{error}</p> : null}
 
-      {attempts.length > 0 ? (
+      {visibleAttempts.length > 0 ? (
         <div className="space-y-2">
           <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-ink-muted dark:text-stone-400">Mening urinishlarim</h2>
           <ul className="space-y-1 text-[13px] text-ink-muted dark:text-stone-400">
-            {attempts.slice(0, 10).map((a) => (
+            {visibleAttempts.slice(0, 10).map((a) => (
               <li key={a.id}>
                 {new Date(a.createdAt).toLocaleString('uz-UZ')} — {a.maxScore > 0 ? `${a.score}/${a.maxScore}` : 'ko‘rib chiqish kutilmoqda'}
               </li>
