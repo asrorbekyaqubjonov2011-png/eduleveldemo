@@ -1,5 +1,12 @@
 # Test natijalari
 
+## 2026-12-05 Writing/Speaking AI review va mashq yaxlitligi
+
+- `030b6b21bb60219e435c3ac8b6015482a44759b1` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47526392705) va [disposable-DB Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47526392601) yashil.
+- Verification frozen install, TypeScript, ESLint 0 xato/0 ogohlantirish, 243 unit/regression va 110 sahifali production buildni tasdiqladi.
+- Chromium Writing ssenariysi mobil 390 px’da AI so‘rovini haqiqiy `AbortSignal` bilan to‘xtatish, retry, ochiq javob submitidan keyin AI review tugmasi saqlanishi, band/dimension izohi va overflow yo‘qligini tekshirdi. Fixture natijasi real provayder benchmarki sifatida ko‘rsatilmaydi.
+- Mashq submit API ochiq javobning reference answer/izohini bermaydi, to‘liq bo‘lmagan urinishni `INCOMPLETE_EXERCISE` bilan rad etadi va `0/0` o‘rniga baholash kutilayotganini ko‘rsatadi. `smoke-exercises` disposable PostgreSQL’da yangi kontrakt bilan o‘tdi.
+
 ## 2026-12-05 Telegram reliability va Listening recovery
 
 - `5c42f5d38596a0e8271ed3b6e98c52991b7ba5f2` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47497799135) va [Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47497799122) yashil.

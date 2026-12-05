@@ -1,5 +1,7 @@
 # V13 o‘zgarishlari
 
+- Writing/Speaking mashqlaridagi AI review endi `AbortController` bilan haqiqiy bekor qilinadi; foydalanuvchi loading paytida “To‘xtatish” va keyin aniq retry holatini ko‘radi. Ochiq javob submitidan so‘ng AI review yo‘qolmaydi, baholanmagan urinish `0/0` deb ko‘rsatilmaydi va tarixga darhol qo‘shiladi.
+- Mashq serveri barcha savollar javobsiz qolmaganini tekshiradi; to‘liq bo‘lmagan urinish bazaga yozilmaydi. Ochiq Writing/Speaking/Tarjima javobining owner reference answer’i va explanation’i submit javobidan olib tashlandi.
 - Telegram owner direct-message va broadcast oqimlari Telegram rad javobini success deb ko‘rsatmaydi; partial delivery yuborilgan/yuborilmagan sonini alohida beradi. Fake transport bir martalik majburiy API failure’ni qo‘llaydi va regressiya shu holatni tekshiradi.
 - Telegram account-link kodi chat yozuvi bilan bitta DB tranzaksiyasida iste’mol qilinadi: link yozilmasa rollback kodni saqlaydi, ishlatilgan kod boshqa chatda qayta ishlamaydi. `update_id` idempotency claim yozilmasa webhook fail-closed 503 qaytarib, moliya/quiz/xabar side-effectini bajarmaydi.
 - Reminder va notification preference oqimlari yolg‘on tasdiqdan tozalandi. Telegramga yetmagan reminder `last_reminder` bilan yopilmaydi; opt-in/opt-out va kunlik reminder sozlamalari DB tasdig‘idan keyingina success ko‘rsatadi. Quiz poll, pending dialog va privacy delete xatolari tushunarli retry holatiga qaytadi.

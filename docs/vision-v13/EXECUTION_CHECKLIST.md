@@ -14,7 +14,7 @@
 | 10 | 8 AI provider benchmark | BLOCKED | Sakkiz adapter sintetik kontrakt sinovidan o‘tdi | Hisob va model bo‘yicha bepul limit dalili |
 | 11 | Free-only mode | IMPLEMENTED | Gemini katalogi va Jev OpenRouter fail-closed | Hisob eligibility va barcha entry point auditi |
 | 12 | Ovozli suhbat | IMPLEMENTED | Bekor qilish, barge-in, bosqichli timing, mikrofon cleanup, STT network va ishga tushish xatolaridan tiklanish Chromium fixture sinovi; delayed auto-listen stop/yopish/unmountda bekor qilinadi | Qurilma mikrofon va real TTS bilan sinov |
-| 13 | IELTS | INVENTORIED | IELTS Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | Jonli Writing/Speaking bahosi hamda audio ijrosi |
+| 13 | IELTS | IMPLEMENTED | IELTS Reading/Listening grading fixture; Mashqlar serverda track bo‘yicha ajratiladi; Writing AI review cancellation/retry va submitdan keyingi mobil oqim Chromium’da o‘tdi | Jonli tasdiqlangan bepul Writing/Speaking bahosi hamda real audio ijrosi |
 | 14 | CEFR | INVENTORIED | CEFR Reading/Listening grading fixture; barcha Mashqlar endi serverda IELTS/CEFR/General track bo‘yicha ajratiladi | A1–B2 haqiqiy kontent, audio va natijalar |
 | 15 | General English | IMPLEMENTED | Reading, Listening, Grammar, Tarjima, Mock va lug‘at: track ruxsati, transkript himoyasi, autosave/resume, server grading, 6-skill progress, server-tasdiqli flashcard va race-safe Blitz; ochiq tarjimaga soxta ball berilmaydi | Haqiqiy audio/kontent va jonli AI bahosi bilan yakuniy ssenariylar |
 | 16 | Placement Test | LOCAL_VERIFIED | 44 lokal API, 17 brauzer, XLSX/DOCX, autosave retry va oxirgi urinish expiry | Production smoke release bilan bog‘liq |
@@ -36,7 +36,7 @@
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
 | 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | `5c42f5d` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
+| 35 | GitHub source-code handoff | CI_VERIFIED | `030b6b2` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.
