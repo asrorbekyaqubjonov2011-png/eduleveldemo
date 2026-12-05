@@ -3759,7 +3759,9 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         if (ok) score++;
         return { questionId: q.id, graded: true, correct: ok, expected: q.correct, given: text, explanation: q.explanation || '' };
       }
-      return { questionId: q.id, graded: false, correct: null, expected: q.correct ?? null, given: text, explanation: q.explanation || '' };
+      // Open answers are reviewed by a teacher or AI. Do not leak an optional
+      // reference answer/explanation through the submit response before review.
+      return { questionId: q.id, graded: false, correct: null, expected: null, given: text, explanation: '' };
     });
 
     const attempt: ExerciseAttempt = {

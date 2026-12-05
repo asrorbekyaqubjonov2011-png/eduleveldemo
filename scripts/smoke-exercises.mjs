@@ -57,6 +57,7 @@ check('student copy has no answer keys or explanations', !!seen && !leaked);
 r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q1: 1, q2: 'goes', q3: 'I wake up at seven.' } }, sc);
 check('submission is graded on the server', r.status === 200 && r.json.attempt?.score === 2 && r.json.attempt?.maxScore === 2, `score ${r.json.attempt?.score}/${r.json.attempt?.maxScore}`);
 check('short answer is not auto-graded', r.json.results?.[2]?.graded === false);
+check('ungraded short answer does not expose an owner reference answer or explanation', r.json.results?.[2]?.expected === null && r.json.results?.[2]?.explanation === '');
 
 r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q1: 0, q2: 'went' } }, sc);
 check('wrong answers score 0 and reveal the expected answer', r.json.attempt?.score === 0 && r.json.results?.[0]?.expected === 1);
@@ -90,6 +91,7 @@ check('owner publishes a translation exercise', translation.status === 200 && tr
 const translationId = translation.json.exercise?.id;
 r = await call('POST', 'exercises/submit', { exerciseId: translationId, answers: { q1: 'study', q2: 'Til o‘rganish sabr talab qiladi.' } }, sc);
 check('translation keeps exact items server-graded and open text manual', r.status === 200 && r.json.attempt?.score === 1 && r.json.results?.[1]?.graded === false);
+check('open translation does not leak its reference text', r.json.results?.[1]?.expected === null && r.json.results?.[1]?.explanation === '');
 
 db = await call('GET', 'db/all', null, sc);
 const mine = (db.json.data.exerciseAttempts || []).filter((a) => a.exerciseId === exId);
