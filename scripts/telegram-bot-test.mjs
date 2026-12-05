@@ -60,6 +60,29 @@ check('same username but another account: refused', impostor.texts.some((t) => /
 const owner2 = await send(msg(7001, 'ownertg', '/reja'));
 check('real owner still accepted', !owner2.texts.some((t) => /faqat ustoz/i.test(t)));
 
+const directMessage = await send(msg(7001, 'ownertg', '/admin_xabar student_a Salom, darsingiz tayyor.'));
+check('owner direct message reports success only after Telegram accepts it',
+  directMessage.texts.some((t) => /Ustozdan/.test(t)) && directMessage.texts.some((t) => /student_a ga yuborildi/.test(t)));
+await fetch(FAKE + '/_fail-next', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ method: 'sendMessage' })
+});
+const failedDirectMessage = await send(msg(7001, 'ownertg', '/admin_xabar student_a Bu xabar yetib bormaydi.'));
+check('owner direct message never reports a rejected Telegram send as successful',
+  failedDirectMessage.texts.some((t) => /xabar yuborilmadi/i.test(t))
+  && !failedDirectMessage.texts.some((t) => /student_a ga yuborildi/.test(t)));
+
+await send({ callback_query: { id: 'cb-broadcast', from: { id: 7001, username: 'ownertg' }, data: 'admin:broadcast', message: { message_id: 4, chat: { id: 7001, type: 'private' } } } });
+await fetch(FAKE + '/_fail-next', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ method: 'sendMessage' })
+});
+const partialBroadcast = await send(msg(7001, 'ownertg', 'Bugungi yangi dars tayyor.'));
+check('owner broadcast reports partial Telegram delivery instead of hiding failures',
+  partialBroadcast.texts.some((t) => /yuborildi, 1 tasiga yuborilmadi/i.test(t)));
+
 const call = async (path, data, cookie) => fetch(BASE + '/api/' + path, {
   method: data === undefined ? 'GET' : 'POST',
   headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },

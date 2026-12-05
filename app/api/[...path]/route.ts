@@ -2118,11 +2118,17 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         } else {
           const ids = await subscriberBatch(0, 200).catch(() => [] as string[]);
           let sent = 0;
+          let failed = 0;
           for (const id of ids) {
-            await telegramApi('sendMessage', { chat_id: id, text }).then(() => sent++).catch(() => undefined);
+            await telegramApi('sendMessage', { chat_id: id, text }).then(() => sent++).catch(() => failed++);
             await new Promise((r) => setTimeout(r, 40));
           }
-          await reply(`✅ Xabar ${sent} ta obunachiga yuborildi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`, { reply_markup: ADMIN_MENU });
+          const result = ids.length === 0
+            ? '⚠️ Xabar yuboriladigan faol obunachi topilmadi.'
+            : failed === 0
+              ? `✅ Xabar ${sent} ta obunachiga yuborildi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`
+              : `${sent > 0 ? '⚠️' : '❌'} Xabar ${sent} ta obunachiga yuborildi, ${failed} tasiga yuborilmadi${ids.length === 200 ? ' (birinchi 200 tasi)' : ''}.`;
+          await reply(result, { reply_markup: ADMIN_MENU });
         }
         return NextResponse.json({ ok: true });
       }
