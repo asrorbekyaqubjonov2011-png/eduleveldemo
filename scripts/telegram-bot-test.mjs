@@ -96,6 +96,15 @@ const ownerCookie = sessionCookie(await call('auth/login', { loginInput: process
 if (!studentCookie || !ownerCookie) throw new Error('Finance fixture sessions are unavailable');
 const student = async () => (await (await call('auth/me', undefined, studentCookie)).json()).user;
 const before = await student();
+psql(`insert into public.telegram_link_codes(code,user_id,expires_at) values ('LINK01','${before.id}',now() + interval '30 minutes')`);
+const linkedAccount = await send(msg(5021, 'linked_student', '/start link_LINK01'));
+check('one-time account code atomically links the Telegram chat',
+  linkedAccount.texts.some((t) => /Hisob ulandi/.test(t))
+  && psql("select user_id from public.telegram_chats where chat_id='5021'") === before.id);
+const reusedLink = await send(msg(5022, 'link_reuse', '/start link_LINK01'));
+check('a consumed account code cannot be reused by another chat',
+  reusedLink.texts.some((t) => /noto‘g‘ri yoki muddati tugagan/i.test(t))
+  && psql("select coalesce(user_id,'') from public.telegram_chats where chat_id='5022'") === '');
 const deposit = async amount => {
   const response = await call('deposits/request', { userId: before.id, amount, method: 'manual' }, ownerCookie);
   if (!response.ok) throw new Error('Finance fixture deposit could not be created: ' + response.status);

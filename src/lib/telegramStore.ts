@@ -384,6 +384,40 @@ export async function consumeLinkCode(code: string): Promise<string | null> {
   return rows[0] ? String(rows[0].user_id) : null;
 }
 
+/**
+ * Consumes a one-time code and links the current chat in one transaction.
+ * If the chat row cannot be updated, rollback restores the code instead of
+ * losing it and falsely telling the student that their account was linked.
+ */
+export async function consumeAndLinkCode(code: string, chatId: string): Promise<string | null> {
+  await ensureTables();
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    const claimed = await client.query(
+      'delete from public.telegram_link_codes where code = $1 and expires_at > now() returning user_id',
+      [code.trim().toUpperCase()]
+    );
+    if (!claimed.rows[0]) {
+      await client.query('rollback');
+      return null;
+    }
+    const userId = String(claimed.rows[0].user_id);
+    const linked = await client.query(
+      'update public.telegram_chats set user_id = $2 where chat_id = $1 returning chat_id',
+      [chatId, userId]
+    );
+    if ((linked.rowCount || 0) !== 1) throw new Error('Telegram chat was not found while linking');
+    await client.query('commit');
+    return userId;
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function linkChatToUser(chatId: string, userId: string | null): Promise<void> {
   await ensureTables();
   await getPool().query('update public.telegram_chats set user_id = $2 where chat_id = $1', [chatId, userId]);

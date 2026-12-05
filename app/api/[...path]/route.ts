@@ -83,7 +83,7 @@ import { OWNER_NAV_ITEMS, OWNER_NAV_LOCKED } from '@/src/lib/ownerNav';
 import { AI_FOLLOWUP, BACK_MENU, CANCEL_MENU, IDEAS_MARKUP, NEED_LINK, POST_MARKUP, WORD_FOLLOWUP, card, dateUz, esc, money, num, tierLabel } from '@/src/lib/telegramFormat';
 import {
   advanceSession, countSubscribers, endSession, getPoll, getSession, groupLeaderboard, recordAnswer, referralCounts, referralTotals,
-  chatFlags, claimTelegramUpdate, completeTelegramUpdate, consumeLinkCode, createLinkCode, forgetChat, linkChatToUser, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
+  chatFlags, claimTelegramUpdate, completeTelegramUpdate, consumeAndLinkCode, createLinkCode, forgetChat, privateChatForUsername, setChatFlag, setPending, setSource, sourceCounts, startSession,
   subscriberBatch, topReferrers, touchChat
 } from '@/src/lib/telegramStore';
 import { EXTRA_NAMES, runOwnerExtra, runStudentExtra, unlinkChat } from '@/src/lib/telegramExtras';
@@ -2038,16 +2038,24 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       });
     };
     const linkFromCode = async (code: string) => {
-      const uid = code ? await consumeLinkCode(code).catch(() => null) : null;
-      const account = uid ? db.users.find((u) => u.id === uid) : undefined;
-      if (!account) {
+      let uid: string | null = null;
+      try {
+        uid = code ? await consumeAndLinkCode(code, chatId) : null;
+      } catch {
+        await reply('Hisobni ulashda vaqtinchalik xatolik yuz berdi. Kod saqlandi — bir ozdan so‘ng qayta urinib ko‘ring.', { reply_markup: BACK_MENU });
+        return;
+      }
+      if (!uid) {
         await reply('Kod noto‘g‘ri yoki muddati tugagan. Saytda profilingizdan yangi kod oling: “Telegram bot bilan ulash”.', { reply_markup: BACK_MENU });
         return;
       }
-      await linkChatToUser(chatId, account.id).catch(() => undefined);
-      if (tgName && !account.telegramUsername) account.telegramUsername = tgName;
+      // The DB snapshot is intentionally cached for a few seconds. A freshly
+      // registered account can therefore be absent here even though the
+      // server-issued code and atomic link above are valid.
+      const account = db.users.find((u) => u.id === uid);
+      if (account && tgName && !account.telegramUsername) account.telegramUsername = tgName;
       linked = account;
-      await reply(`✅ Hisob ulandi: ${account.name}. Endi /profil, /kunlik va boshqa buyruqlar sizning ma’lumotlaringiz bilan ishlaydi.`, { reply_markup: BOT_MENU });
+      await reply(`✅ Hisob ulandi${account ? `: ${account.name}` : ''}. Endi /profil, /kunlik va boshqa buyruqlar sizning ma’lumotlaringiz bilan ishlaydi.`, { reply_markup: BOT_MENU });
     };
     const aiAllowed = () => rateLimit(`tgai:${chatId}`, 20, 60 * 60 * 1000).allowed;
 
