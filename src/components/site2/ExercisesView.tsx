@@ -268,6 +268,10 @@ const ExercisePlayer: React.FC<{
   }, [answers, draftReady, result, storageKey]);
 
   const unanswered = exercise.questions.filter((q) => answers[q.id] === undefined || answers[q.id] === '').length;
+  const answered = exercise.questions.length - unanswered;
+  const progress = result ? 100 : Math.round((answered / Math.max(1, exercise.questions.length)) * 100);
+  const skillMeta = SKILLS.find((item) => item.id === exercise.skill) ?? SKILLS[0];
+  const SkillIcon = skillMeta.icon;
 
   const submit = async () => {
     if (unanswered > 0) {
@@ -385,20 +389,47 @@ const ExercisePlayer: React.FC<{
         <ArrowLeft className="h-4 w-4" /> Mashqlar ro‘yxati
       </button>
 
-      <header className="space-y-1">
-        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-ember-700 dark:text-ember-300">
-          {exercise.skill} · {exercise.level}
-        </span>
-        <h1 className="text-2xl font-extrabold text-ink dark:text-white">{exercise.title}</h1>
-        {exercise.instructions ? <p className="text-[14px] text-ink-muted dark:text-stone-400">{exercise.instructions}</p> : null}
-        <p aria-live="polite" className="text-[11.5px] text-ink-muted dark:text-stone-500">
-          {draftStatus === 'restored' ? 'Oldingi javoblaringiz tiklandi.' :
-            draftStatus === 'saving' ? 'Javoblar saqlanmoqda…' :
-            draftStatus === 'saved' ? 'Javoblar ushbu qurilmada avtomatik saqlandi.' :
-            draftStatus === 'unavailable' ? 'Brauzer xotirasi yopiq: javoblar faqat shu sahifa ochiq turganda saqlanadi.' :
-            draftStatus === 'submitted' ? 'Javoblar topshirildi, vaqtinchalik nusxa tozalandi.' :
-            'Javoblar yozganingiz sari avtomatik saqlanadi.'}
-        </p>
+      <header className="liquid-glass relative isolate overflow-hidden rounded-[2rem] border border-white/50 p-5 shadow-[0_24px_80px_-48px_rgba(18,32,66,0.7)] sm:p-7 dark:border-white/10">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 -z-10 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(242,101,15,0.24),transparent_68%)] blur-2xl" />
+        <div className="flex items-start gap-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[1.15rem] border border-white/70 bg-white/70 text-ember-700 shadow-[0_12px_35px_-18px_rgba(242,101,15,0.9)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.07] dark:text-ember-300">
+            <SkillIcon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-ember-700 dark:text-ember-300">
+              {skillMeta.label} · {exercise.level}
+            </span>
+            <h1 className="mt-1 text-balance font-display text-2xl font-extrabold tracking-[-0.025em] text-ink dark:text-white sm:text-[1.75rem]">{exercise.title}</h1>
+            {exercise.instructions ? <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-ink-muted dark:text-stone-400">{exercise.instructions}</p> : null}
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-3 rounded-2xl border border-white/60 bg-white/55 p-3.5 backdrop-blur-xl sm:grid-cols-[1fr_auto] sm:items-center dark:border-white/10 dark:bg-black/10">
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3 text-[11.5px] font-semibold text-ink-muted dark:text-stone-300">
+              <span>{result ? 'Mashq topshirildi' : `${answered}/${exercise.questions.length} javob tayyor`}</span>
+              <span className="tabular-nums text-ink dark:text-white">{progress}%</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Mashq bajarilishi"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              className="h-2 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10"
+            >
+              <div className="h-full rounded-full bg-gradient-to-r from-[#f2650f] via-[#ff9148] to-[#ffc46b] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+          <p aria-live="polite" className="max-w-sm text-[11.5px] leading-relaxed text-ink-muted dark:text-stone-400">
+            {draftStatus === 'restored' ? 'Oldingi javoblaringiz tiklandi.' :
+              draftStatus === 'saving' ? 'Javoblar saqlanmoqda…' :
+              draftStatus === 'saved' ? 'Javoblar ushbu qurilmada avtomatik saqlandi.' :
+              draftStatus === 'unavailable' ? 'Brauzer xotirasi yopiq: javoblar faqat shu sahifa ochiq turganda saqlanadi.' :
+              draftStatus === 'submitted' ? 'Topshirildi · vaqtinchalik nusxa tozalandi.' :
+              'Javoblar yozganingiz sari avtomatik saqlanadi.'}
+          </p>
+        </div>
       </header>
 
       {exercise.audioUrl ? <ExerciseAudio src={exercise.audioUrl} /> : exercise.skill === 'listening' ? (
@@ -423,7 +454,7 @@ const ExercisePlayer: React.FC<{
         {exercise.questions.map((q, index) => {
           const r = resultFor(q.id);
           return (
-            <li key={q.id} className="space-y-3 rounded-3xl border border-line/80 bg-white/80 p-5 dark:border-white/10 dark:bg-white/[0.03]">
+            <li key={q.id} className="liquid-glass group space-y-3 rounded-3xl border border-white/60 bg-white/70 p-5 shadow-[0_18px_55px_-42px_rgba(18,32,66,0.75)] transition-[border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-ember-500/30 motion-reduce:transform-none dark:border-white/10 dark:bg-white/[0.035]">
               <p className="text-[15px] font-semibold text-ink dark:text-white">
                 <span className="mr-2 text-ink-muted">{index + 1}.</span>
                 {q.prompt}

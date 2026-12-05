@@ -936,7 +936,11 @@ async function writingPostSubmitReview(browser) {
     await page.getByRole('button', { name: 'Mashqlar', exact: true }).click();
     await page.getByRole('tab', { name: 'Writing', exact: true }).click();
     await page.getByRole('button').filter({ hasText: title }).click();
+    const completion = page.getByRole('progressbar', { name: 'Mashq bajarilishi' });
+    assert.equal(await completion.getAttribute('aria-valuenow'), '0');
     await page.getByRole('textbox', { name: '1-savol javobi' }).fill('A daily learning routine makes progress predictable because students practise in small steps. It also reduces stress, strengthens memory, and makes difficult topics easier to revisit. Consistent study helps learners notice weaknesses early and improve them before an important exam.');
+    await page.waitForFunction(() => document.querySelector('[role="progressbar"][aria-label="Mashq bajarilishi"]')?.getAttribute('aria-valuenow') === '100');
+    assert.equal(await completion.getAttribute('aria-valuenow'), '100');
     await page.getByRole('button', { name: 'AI bilan tekshirish', exact: true }).click();
     const stopReview = page.getByRole('button', { name: 'AI tekshiruvini to‘xtatish', exact: true });
     await stopReview.waitFor();
