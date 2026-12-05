@@ -837,6 +837,48 @@ async function educationPages(browser) {
   }
 }
 
+async function listeningEmptyState(browser) {
+  const owner = await browser.newContext({ ignoreHTTPSErrors: true });
+  const student = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  let exerciseId;
+  try {
+    const ownerLogin = await owner.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(ownerLogin.status(), 200);
+    const title = 'Audio kutilmoqda ' + randomUUID();
+    const created = await owner.request.post(new URL('/api/exercises', base).href, {
+      data: {
+        skill: 'listening', track: 'general', level: 'B1', title, status: 'published',
+        instructions: 'Audioni tinglab savolga javob bering.',
+        questions: [{ type: 'mcq', prompt: 'What did you hear?', options: ['One', 'Two'], correct: 0 }],
+      },
+    });
+    const createdBody = await created.json();
+    assert.equal(created.status(), 200, createdBody.message);
+    exerciseId = createdBody.exercise.id;
+    const email = 'listening-state-' + randomUUID() + '@test.local';
+    const signup = await student.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Audio', surname: 'Fixture', email, identifier: email, track: 'general', password: 'AudioFixture-123!' },
+    });
+    assert.equal(signup.status(), 200);
+    const page = await student.newPage();
+    await page.goto(new URL('/#/student', base).href);
+    await page.locator('main > div.lg\\:hidden > button').click();
+    await page.getByRole('button', { name: 'Mashqlar', exact: true }).click();
+    await page.getByRole('tab', { name: 'Listening', exact: true }).click();
+    await page.getByRole('button').filter({ hasText: title }).click();
+    await page.getByRole('status').filter({ hasText: 'audio hali biriktirilmagan' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-listening-audio-empty-390');
+    console.log('PASS Listening exercise explains a missing audio source without mobile overflow');
+  } finally {
+    if (exerciseId) await owner.request.delete(new URL('/api/exercises/' + exerciseId, base).href);
+    await student.close();
+    await owner.close();
+  }
+}
+
 async function dailyWordSave(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
@@ -881,7 +923,8 @@ async function dailyWordSave(browser) {
 
 (async () => {
   await fs.mkdir(output, { recursive: true });
-  const browser = await chromium.launch();
+  const executablePath = process.env.QA_CHROMIUM_PATH || undefined;
+  const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
   try {
     if (process.env.VISION_CASE === 'mock') {
       await mockAutosave(browser);
@@ -919,12 +962,17 @@ async function dailyWordSave(browser) {
       await dailyWordSave(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'listening') {
+      await listeningEmptyState(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
     await vipTariffs(browser);
     await siteBuilder(browser);
     await educationPages(browser);
+    await listeningEmptyState(browser);
     await dailyWordSave(browser);
     await motion(browser);
     await miniApp(browser);
