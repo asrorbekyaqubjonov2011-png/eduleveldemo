@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Languages, Loader2, Mic, PenTool, Puzzle, XCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Languages, Loader2, Mic, PenTool, Puzzle, RotateCw, WifiOff, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import type { Exercise, ExerciseAttempt, ExerciseLevel, ExerciseQuestion, ExerciseSkill } from '../../types';
@@ -148,6 +148,69 @@ export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ init
   );
 };
 
+const ExerciseAudio: React.FC<{ src: string }> = ({ src }) => {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  useEffect(() => {
+    const recover = () => {
+      if (state !== 'error') return;
+      setAttempt((value) => value + 1);
+    };
+    window.addEventListener('online', recover);
+    return () => window.removeEventListener('online', recover);
+  }, [state]);
+
+  const retry = () => {
+    setState('loading');
+    setAttempt((value) => value + 1);
+  };
+
+  return (
+    <div className="liquid-glass rounded-3xl p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
+            <Headphones className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[13px] font-bold text-ink dark:text-white">Listening audio</div>
+            <div aria-live="polite" className="text-[11.5px] text-ink-muted dark:text-stone-400">
+              {state === 'loading' ? 'Audio tayyorlanmoqda…' : state === 'ready' ? 'Tinglashga tayyor' : offline ? 'Internet aloqasi uzilgan' : 'Audio yuklanmadi'}
+            </div>
+          </div>
+        </div>
+        {state === 'loading' ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-violet-600" /> : null}
+      </div>
+      <audio
+        key={`${src}:${attempt}`}
+        controls
+        controlsList="nodownload"
+        preload="metadata"
+        src={src}
+        onCanPlay={() => setState('ready')}
+        onError={() => setState('error')}
+        className="w-full"
+        aria-label="Listening mashqi audiosi"
+      >
+        Brauzeringiz audioni qo‘llamaydi.
+      </audio>
+      {state === 'error' ? (
+        <div role="alert" className="mt-3 flex flex-col gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/[0.06] p-3 text-[12.5px] text-rose-800 sm:flex-row sm:items-center sm:justify-between dark:text-rose-200">
+          <span className="flex items-center gap-2">
+            {offline ? <WifiOff className="h-4 w-4 shrink-0" /> : null}
+            {offline ? 'Internet qaytgach audio avtomatik qayta yuklanadi.' : 'Havola vaqtincha ishlamayapti. Qayta urinib ko‘ring.'}
+          </span>
+          <button type="button" onClick={retry} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-rose-500/30 px-4 font-semibold hover:bg-rose-500/10">
+            <RotateCw className="h-3.5 w-3.5" /> Qayta urinish
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 const ExercisePlayer: React.FC<{
   exercise: Exercise;
   draftOwnerId: string;
@@ -291,10 +354,11 @@ const ExercisePlayer: React.FC<{
         </p>
       </header>
 
-      {exercise.audioUrl ? (
-        <audio controls preload="none" src={exercise.audioUrl} className="w-full" aria-label="Audio">
-          Brauzeringiz audioni qo‘llamaydi.
-        </audio>
+      {exercise.audioUrl ? <ExerciseAudio src={exercise.audioUrl} /> : exercise.skill === 'listening' ? (
+        <div role="status" className="flex items-start gap-3 rounded-3xl border border-amber-500/25 bg-amber-500/[0.07] p-4 text-[13px] text-amber-900 dark:text-amber-200">
+          <Headphones className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Bu mashq uchun audio hali biriktirilmagan. Ustoz audio qo‘shgach tinglash mumkin bo‘ladi.</span>
+        </div>
       ) : null}
 
       {exercise.passage && (exercise.skill === 'reading' || exercise.skill === 'grammar' || exercise.skill === 'translation') ? (
