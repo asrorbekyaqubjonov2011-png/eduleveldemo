@@ -1782,9 +1782,19 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         const nextIdx = session.idx + 1;
         const total = session.questionIds.length;
         if (nextIdx < total) {
-          await advanceSession(userId, score);
           const nextQ = db.questions.find((q) => q.id === session.questionIds[nextIdx]);
-          if (nextQ) await sendTrackedQuizPoll(userId, nextQ, false).catch(() => undefined);
+          if (!nextQ) {
+            await endSession(userId);
+            await telegramApi('sendMessage', { chat_id: userId, text: 'Test savollaridan biri topilmadi. /test buyrug‘i bilan yangidan boshlang.', reply_markup: BOT_MENU }).catch(() => undefined);
+          } else {
+            await advanceSession(userId, score);
+            try {
+              await sendTrackedQuizPoll(userId, nextQ, false);
+            } catch {
+              await endSession(userId).catch(() => undefined);
+              await telegramApi('sendMessage', { chat_id: userId, text: 'Keyingi savolni yuborib bo‘lmadi. /test bilan yangidan boshlang.', reply_markup: BOT_MENU }).catch(() => undefined);
+            }
+          }
         } else {
           await endSession(userId);
           const pct = Math.round((score / total) * 100);
@@ -2300,7 +2310,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       }
       await startSession(chatId, picked.testId, picked.questions.map((q) => q.id));
       await reply(`🧠 ${picked.title}: ${picked.questions.length} ta savol. Javobni tanlang, natija oxirida chiqadi.`);
-      await sendTrackedQuizPoll(chatId, picked.questions[0], false).catch(() => undefined);
+      try {
+        await sendTrackedQuizPoll(chatId, picked.questions[0], false);
+      } catch {
+        await endSession(chatId).catch(() => undefined);
+        await reply('Test so‘rovnomasini yuborib bo‘lmadi. Internet yoki Telegram holatini tekshirib, /test bilan qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('test') || is('quiz')) {
@@ -2310,7 +2325,11 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         await reply('Hozircha savollar yo‘q.');
         return NextResponse.json({ ok: true });
       }
-      await sendTrackedQuizPoll(chatId, pool[Math.floor(Math.random() * pool.length)], false).catch(() => undefined);
+      try {
+        await sendTrackedQuizPoll(chatId, pool[Math.floor(Math.random() * pool.length)], false);
+      } catch {
+        await reply('So‘rovnomani yuborib bo‘lmadi. Bir ozdan so‘ng /quiz bilan qayta urinib ko‘ring.');
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('reyting')) {
