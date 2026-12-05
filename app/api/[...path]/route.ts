@@ -1750,7 +1750,15 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
 
     // Telegram retries the exact same update when our acknowledgement is delayed or lost. Claim it atomically before
     // any financial, quiz, referral or messaging side effect. A duplicate is already handled and must only be ACKed.
-    const claim = await claimTelegramUpdate(body.update_id).catch(() => 'untracked' as const);
+    const claim = await claimTelegramUpdate(body.update_id).catch(() => null);
+    if (!claim) {
+      // Never execute a financial, quiz or messaging side effect when the
+      // idempotency claim could not be persisted. Telegram will retry safely.
+      return NextResponse.json(
+        { ok: false, retry: true },
+        { status: 503, headers: { 'Retry-After': '2' } }
+      );
+    }
     if (claim === 'completed') return NextResponse.json({ ok: true, duplicate: true });
     if (claim === 'processing') {
       return NextResponse.json({ ok: false, retry: true }, { status: 503, headers: { 'Retry-After': '2' } });
