@@ -285,29 +285,39 @@ export async function runDailyReminders(db: AppDatabase, bot: string): Promise<{
     const soon = user?.vipExpiresAt ? Date.parse(String(user.vipExpiresAt)) : 0;
     if (user && soon > Date.now() && soon - Date.now() < 3 * DAY_MS) {
       // The subscription ends within 3 days: say so, once a day.
-      await telegramApi('sendMessage', {
-        chat_id: c.chatId,
-        text: `⭐ VIP obunangiz ${dateUz(user.vipExpiresAt)} kuni tugaydi.\nUzaytirish: 💳 Depozit (chek yuboring).`
-      }).catch(() => undefined);
-      await markReminded(c.chatId, today).catch(() => undefined);
-      sent++;
+      try {
+        await telegramApi('sendMessage', {
+          chat_id: c.chatId,
+          text: `⭐ VIP obunangiz ${dateUz(user.vipExpiresAt)} kuni tugaydi.\nUzaytirish: 💳 Depozit (chek yuboring).`
+        });
+        sent++;
+        await markReminded(c.chatId, today).catch(() => undefined);
+      } catch {
+        // Keep last_reminder unchanged so a transient Telegram/DB failure can
+        // be retried instead of being counted as a successful daily delivery.
+        skipped++;
+      }
       continue;
     }
     const done = new Set(user?.completedLessons || []);
     const next = user ? openLessonsFor(db, user).find((l) => !done.has(l.id)) : undefined;
     if (next) {
       const link = startLink(bot, `lesson_${lessonBotCode(next)}`);
-      await telegramApi('sendMessage', {
-        chat_id: c.chatId,
-        text: `⏰ Bugungi dars: ${esc(next.title)}\nKod: ${lessonBotCode(next)}`,
-        ...(link ? { reply_markup: { inline_keyboard: [[{ text: '▶️ Darsni ochish', url: link }]] } } : {})
-      })
-        .then(() => sent++)
-        .catch(() => skipped++);
+      try {
+        await telegramApi('sendMessage', {
+          chat_id: c.chatId,
+          text: `⏰ Bugungi dars: ${esc(next.title)}\nKod: ${lessonBotCode(next)}`,
+          ...(link ? { reply_markup: { inline_keyboard: [[{ text: '▶️ Darsni ochish', url: link }]] } } : {})
+        });
+        sent++;
+        await markReminded(c.chatId, today).catch(() => undefined);
+      } catch {
+        skipped++;
+      }
     } else {
       skipped++;
+      await markReminded(c.chatId, today).catch(() => undefined);
     }
-    await markReminded(c.chatId, today).catch(() => undefined);
   }
   return { sent, skipped, processed: candidates.length };
 }
