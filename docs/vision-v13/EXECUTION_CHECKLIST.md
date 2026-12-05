@@ -24,7 +24,7 @@
 | 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori, stale update; Owner tarif narxi/ID validatsiyasi, mobil create/reject sinovi | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
 | 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish; boshqa o‘quvchi proyeksiyasi reyting maydonlari bilan cheklangan | Google OAuth, Telegram account link va barcha profil amallari |
 | 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi/Site Builder; stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija va EduBek sozlamalari server reject holatini saqlaydi; Global analitika vaqt/track filtrlari real yozuvlarni qayta hisoblaydi | Qolgan boshqaruv amallari va real integratsiyalar |
-| 23 | Telegram bot | BLOCKED | 20 Telegram fake API tekshiruvi, jumladan sayt bilan parallel depozit tasdiqlash | BotFather, haqiqiy opt-in chat va webhook |
+| 23 | Telegram bot | BLOCKED | 33 Telegram fake API tekshiruvi: webhook secret/idempotency, atomik account link, owner identity, direct/broadcast failure truthfulness, preference persistence, sayt bilan parallel depozit tasdiqlash va privacy delete | BotFather, haqiqiy opt-in chat va webhook |
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
 | 25 | Supabase | IMPLEMENTED | 7 migration: barcha app jadvallarida RLS va server-only Data API grant lockdown; production read-only agregat | Yangi migration CI va production backup/restore gate |
 | 26 | Firebase | BLOCKED | Firebase token verifikatsiyasi kodda | Firebase Console va Google OAuth |
@@ -36,7 +36,7 @@
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
 | 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | `31af4ea` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
+| 35 | GitHub source-code handoff | CI_VERIFIED | `5c42f5d` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.

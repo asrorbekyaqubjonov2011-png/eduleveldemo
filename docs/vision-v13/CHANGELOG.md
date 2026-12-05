@@ -1,5 +1,9 @@
 # V13 o‘zgarishlari
 
+- Telegram owner direct-message va broadcast oqimlari Telegram rad javobini success deb ko‘rsatmaydi; partial delivery yuborilgan/yuborilmagan sonini alohida beradi. Fake transport bir martalik majburiy API failure’ni qo‘llaydi va regressiya shu holatni tekshiradi.
+- Telegram account-link kodi chat yozuvi bilan bitta DB tranzaksiyasida iste’mol qilinadi: link yozilmasa rollback kodni saqlaydi, ishlatilgan kod boshqa chatda qayta ishlamaydi. `update_id` idempotency claim yozilmasa webhook fail-closed 503 qaytarib, moliya/quiz/xabar side-effectini bajarmaydi.
+- Reminder va notification preference oqimlari yolg‘on tasdiqdan tozalandi. Telegramga yetmagan reminder `last_reminder` bilan yopilmaydi; opt-in/opt-out va kunlik reminder sozlamalari DB tasdig‘idan keyingina success ko‘rsatadi. Quiz poll, pending dialog va privacy delete xatolari tushunarli retry holatiga qaytadi.
+- Owner Telegram paneli status yuklash xatosi/retry, server snapshotiga mos draft, aniq dirty-state, 3500 belgi counteri, accessible label va `aria-live` batch progress bilan yangilandi.
 - EduBek Gemini TTS audio keshi umumiy hajmsiz 300 entry o‘rniga 24 MiB/48 entry/4 MiB per-entry limitli LRU bo‘ldi. Katta audio javob foydalanuvchiga beriladi, ammo server RAM’ida saqlanmaydi.
 - DB snapshot admission bepul Render xotirasiga mos 3 faol so‘rov, 32 kutuvchi va 2,5 soniya deadline bilan sozlandi. Pool/queue/connection/statement/query timeoutlar xavfsiz diapazonli environment sozlamalariga ega. Ikki 2 800-so‘rovli lokal rampda 503 = 0 va recovery = 200.
 - `ws` transitive dependency 8.23.0 ga pin qilindi; memory-exhaustion DoS `GHSA-37g9-w4hg-h9qr` yopildi. Production dependency audit 228 paketda 0 advisory qaytardi.

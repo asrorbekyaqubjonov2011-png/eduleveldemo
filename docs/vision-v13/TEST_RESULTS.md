@@ -1,5 +1,13 @@
 # Test natijalari
 
+## 2026-12-05 Telegram reliability va Listening recovery
+
+- `5c42f5d38596a0e8271ed3b6e98c52991b7ba5f2` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47497799135) va [Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47497799122) yashil.
+- Verification: frozen dependency install, TypeScript, ESLint 0 xato/0 ogohlantirish, 55 faylda 243 unit/regression test va 110 sahifali production build.
+- Integration: disposable PostgreSQL migration/build, browser/auth/burst, EduBek Dock, Placement, voice/Mini App/accessibility, education, 33 ta Telegram fake API tekshiruvi hamda Owner CRUD suite’lari o‘tdi. Haqiqiy Telegram chatiga xabar yuborilmadi.
+- Telegram yangi tekshiruvlari owner direct-message success/failure farqi, partial broadcast failure, account-link kodining bir martalik atomik ulanishi va eslatma/broadcast preference’larining DB’da saqlanishini qamraydi.
+- Production dependency audit Bun 1.4.5 bilan 228 paketda 0 vulnerability qaytardi.
+
 ## 2026-12-04 server xotirasi va Supabase health
 
 - TypeScript muvaffaqiyatli; ESLint 0 xato va 26 ta mavjud dinamik tashqi `<img>` ogohlantirishi.
