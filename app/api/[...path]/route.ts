@@ -1844,6 +1844,17 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       }
       return result;
     };
+    const rememberPending = async (pending: string, prompt: string, markup: Record<string, unknown> = CANCEL_MENU) => {
+      try {
+        await setPending(chatId, pending);
+        const delivered = await reply(prompt, { reply_markup: markup });
+        if (!delivered) await setPending(chatId, null).catch(() => undefined);
+        return !!delivered;
+      } catch {
+        await reply('Davom etish holatini saqlab bo‘lmadi. Hech narsa yuborilmagan deb hisoblang va qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+        return false;
+      }
+    };
     const tgName = String(from?.username || '').replace(/^@/, '').toLowerCase();
     let linked = tgName ? findUserByTelegram(db, tgName) : undefined;
     const minimum = Number(settings?.minDepositAmount) || 0;
@@ -1960,14 +1971,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       } else if (data === 'admin:tickets') {
         await reply(adminTickets(db), { reply_markup: ADMIN_MENU });
       } else if (data === 'admin:post') {
-        await setPending(chatId, 'admin_post').catch(() => undefined);
-        await reply('✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_post', '✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.');
       } else if (data === 'admin:broadcast') {
-        await setPending(chatId, 'admin_broadcast').catch(() => undefined);
-        await reply('📣 Obunachilarga yuboriladigan xabar matnini yozing. (Bir martada 200 tagacha; ko‘proq bo‘lsa, saytdagi owner panelidan yuboring.)', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_broadcast', '📣 Obunachilarga yuboriladigan xabar matnini yozing. (Bir martada 200 tagacha; ko‘proq bo‘lsa, saytdagi owner panelidan yuboring.)');
       } else if (data === 'admin:channel') {
-        await setPending(chatId, 'admin_channel').catch(() => undefined);
-        await reply(channel ? `📢 @${esc(channel)} kanaliga yuboriladigan matnni yozing.` : 'Avval bot sozlamalarida kanal username ni kiriting.', { reply_markup: channel ? CANCEL_MENU : ADMIN_MENU });
+        if (channel) await rememberPending('admin_channel', `📢 @${esc(channel)} kanaliga yuboriladigan matnni yozing.`);
+        else await reply('Avval bot sozlamalarida kanal username ni kiriting.', { reply_markup: ADMIN_MENU });
       } else if (['admin:reviews', 'admin:students', 'admin:courses', 'admin:tests', 'admin:hisobot', 'admin:holat'].includes(data)) {
         const map: Record<string, string> = { 'admin:reviews': 'admin_fikrlar', 'admin:students': 'admin_talabalar', 'admin:courses': 'admin_kurs', 'admin:tests': 'admin_testlar', 'admin:hisobot': 'admin_hisobot', 'admin:holat': 'admin_holat' };
         const out = await runOwnerExtra(map[data], '', db);
@@ -2200,8 +2209,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ ok: true });
       }
       if (startArg === 'ask') {
-        await setPending(chatId, 'support').catch(() => undefined);
-        await reply('Ustozga savolingizni yozing. Javob saytdagi “Yordam” bo‘limida chiqadi.', { reply_markup: CANCEL_MENU });
+        await rememberPending('support', 'Ustozga savolingizni yozing. Javob saytdagi “Yordam” bo‘limida chiqadi.');
         return NextResponse.json({ ok: true });
       }
       const thanks = touch.isNew && referrer ? 'Sizni taklif qilgan do‘stingizga rahmat! Birinchi darsingizni tugatsangiz, ikkalangiz ham bonus olasiz.\n\n' : '';
@@ -2234,16 +2242,19 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ ok: true });
     }
     if (is('ochirish_tasdiq')) {
-      await forgetChat(chatId).catch(() => undefined);
-      await reply('🗑 Bot ma’lumotlaringiz o‘chirildi: chat yozuvi va ulanish olib tashlandi. Qayta boshlash uchun /start yozing.');
+      try {
+        await forgetChat(chatId);
+        await reply('🗑 Bot ma’lumotlaringiz o‘chirildi: chat yozuvi va ulanish olib tashlandi. Qayta boshlash uchun /start yozing.');
+      } catch {
+        await reply('Ma’lumotlarni hozir o‘chirib bo‘lmadi. Hech narsa o‘chirilgan deb hisoblanmadi; qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     if (is('post')) {
       if (!isOwnerChat) {
         await reply('Bu buyruq faqat ustoz uchun.');
       } else if (!arg) {
-        await setPending(chatId, 'admin_post').catch(() => undefined);
-        await reply('✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.', { reply_markup: CANCEL_MENU });
+        await rememberPending('admin_post', '✍️ Kanal posti mavzusini yozing. Masalan: “IELTS Writing Task 2 uchun 3 ta maslahat”.');
       } else {
         const draft = await withTyping(chatId, () => draftChannelPost(arg)).catch((err: any) => `Post tayyorlanmadi: ${err?.message || 'xatolik'}`);
         await reply(`📝 Mavzu: ${esc(arg.slice(0, 300))}\n\n${esc(draft)}`, { reply_markup: POST_MARKUP });
@@ -2293,8 +2304,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       if (arg) {
         await reply(searchText(db, linked, arg), { reply_markup: BOT_MENU });
       } else {
-        await setPending(chatId, 'search').catch(() => undefined);
-        await reply('Qidirish uchun dars nomi yoki kodini yozing:', { reply_markup: CANCEL_MENU });
+        await rememberPending('search', 'Qidirish uchun dars nomi yoki kodini yozing:');
       }
       return NextResponse.json({ ok: true });
     }
@@ -2348,8 +2358,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ ok: true });
       }
       const topic = randomTopic();
-      await setPending(chatId, `speaking|${topic}`).catch(() => undefined);
-      await reply(`🎙 Mavzu: ${topic}\n\n1–2 daqiqa gapirib, ovozli xabar yuboring. Men IELTS bo‘yicha band bahosini beraman.`);
+      await rememberPending(`speaking|${topic}`, `🎙 Mavzu: ${topic}\n\n1–2 daqiqa gapirib, ovozli xabar yuboring. Men IELTS bo‘yicha band bahosini beraman.`);
       return NextResponse.json({ ok: true });
     }
     if (is('ai')) {
@@ -2360,8 +2369,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         }
         await reply(await withTyping(chatId, () => askTutor(arg, linked?.name || 'do‘st')).catch((err: any) => `AI javob bermadi: ${err?.message || 'xatolik'}.`), { reply_markup: AI_FOLLOWUP });
       } else {
-        await setPending(chatId, 'ai').catch(() => undefined);
-        await reply('Ustozga (AI) savolingizni yozing. Masalan: “Present perfect qachon ishlatiladi?”', { reply_markup: CANCEL_MENU });
+        await rememberPending('ai', 'Ustozga (AI) savolingizni yozing. Masalan: “Present perfect qachon ishlatiladi?”');
       }
       return NextResponse.json({ ok: true });
     }
@@ -2373,8 +2381,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         }
         await reply(await withTyping(chatId, () => wordCard(arg)).catch((err: any) => `So‘z topilmadi: ${err?.message || 'xatolik'}.`), { reply_markup: WORD_FOLLOWUP });
       } else {
-        await setPending(chatId, 'word').catch(() => undefined);
-        await reply('Tarjima qilinadigan so‘zni yozing, masalan: achieve', { reply_markup: CANCEL_MENU });
+        await rememberPending('word', 'Tarjima qilinadigan so‘zni yozing, masalan: achieve');
       }
       return NextResponse.json({ ok: true });
     }
@@ -2418,8 +2425,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         sendSupport(arg);
         await reply('Murojaatingiz ustozga yuborildi.', { reply_markup: BOT_MENU });
       } else {
-        await setPending(chatId, 'support').catch(() => undefined);
-        await reply('Ustozga yubormoqchi bo‘lgan savolingizni yozing:', { reply_markup: CANCEL_MENU });
+        await rememberPending('support', 'Ustozga yubormoqchi bo‘lgan savolingizni yozing:');
       }
       return NextResponse.json({ ok: true });
     }
