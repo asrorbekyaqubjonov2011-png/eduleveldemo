@@ -3345,7 +3345,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         if (essayText.trim().split(/\s+/).filter(Boolean).length < 30) {
           return NextResponse.json({ success: false, message: 'Baholash uchun kamida 30 so‘z yozing.' }, { status: 400 });
         }
-        const evaluation = await gradeWritingEssayWithAi({ essayText, taskPrompt: str(body.taskPrompt, 2000), taskType: str(body.taskType, 40), apiKey: key });
+        const evaluation = await gradeWritingEssayWithAi({ essayText, taskPrompt: str(body.taskPrompt, 2000), taskType: str(body.taskType, 40), apiKey: key, signal: req.signal });
         if (!evaluation || typeof evaluation.overallBand !== 'number') throw new Error('AI javobi noto‘g‘ri formatda');
         track('grade-writing');
         // Original text and evaluation are stored separately-named fields of one record.
@@ -3385,7 +3385,8 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
           topicPrompt: str(body.topicPrompt, 1000),
           part: body.part,
           durationSeconds: Math.max(5, Math.min(900, Number(body.durationSeconds) || 60)),
-          apiKey: key
+          apiKey: key,
+          signal: req.signal
         });
         if (!evaluation || typeof evaluation.overallBand !== 'number') throw new Error('AI javobi noto‘g‘ri formatda');
         // Pronunciation cannot be judged from a text transcript: never report it as measured.

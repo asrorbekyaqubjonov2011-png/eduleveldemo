@@ -398,8 +398,9 @@ export async function gradeWritingEssayWithAi(params: {
   taskType?: string;
   examSystem?: 'ielts' | 'multilevel' | 'cefr';
   apiKey?: string;
+  signal?: AbortSignal;
 }) {
-  const { essayText, taskPrompt, taskType = 'task2', examSystem = 'ielts', apiKey } = params;
+  const { essayText, taskPrompt, taskType = 'task2', examSystem = 'ielts', apiKey, signal } = params;
 
   const systemInstruction = `You are an official certified IELTS & Multilevel CEFR Master Examiner following the official 2026 Assessment Specification.
 EVALUATION PROTOCOL (Section 14.3 of Specification):
@@ -460,7 +461,8 @@ Evaluate this essay strictly following the official protocol. Return ONLY valid 
       systemInstruction,
       prompt,
       temperature: 0.1,
-      jsonMode: true
+      jsonMode: true,
+      signal
     });
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     return JSON.parse(cleaned);
@@ -481,8 +483,9 @@ export async function evaluateSpeakingWithAi(params: {
   durationSeconds?: number;
   examSystem?: 'ielts' | 'multilevel' | 'cefr';
   apiKey?: string;
+  signal?: AbortSignal;
 }) {
-  const { transcript, topicPrompt, part, durationSeconds = 60, examSystem = 'ielts', apiKey } = params;
+  const { transcript, topicPrompt, part, durationSeconds = 60, examSystem = 'ielts', apiKey, signal } = params;
 
   const systemInstruction = `You are a certified IELTS & Multilevel Speaking Examiner following Section 14.4 of the Official 2026 Examination Protocol.
 RULES:
@@ -540,7 +543,8 @@ Evaluate this speaking performance now. Return ONLY valid JSON.`;
       systemInstruction,
       prompt,
       temperature: 0.2,
-      jsonMode: true
+      jsonMode: true,
+      signal
     });
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     return JSON.parse(cleaned);
