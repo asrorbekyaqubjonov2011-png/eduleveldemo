@@ -25,28 +25,38 @@ type Status = {
  */
 export const TelegramSetup: React.FC = () => {
   const [st, setSt] = useState<Status | null>(null);
+  const [statusError, setStatusError] = useState('');
   const [busy, setBusy] = useState<'set' | 'info' | 'broadcast' | 'channel' | null>(null);
   const { db, updateBotSettings } = useApp();
-  const [autoAnnounce, setAutoAnnounce] = useState<boolean>(!!db.telegramBotSettings?.autoAnnounce);
-  const [bonusLesson, setBonusLesson] = useState<string>(db.telegramBotSettings?.channelLessonId || '');
+  const [autoAnnounceDraft, setAutoAnnounceDraft] = useState<boolean | null>(null);
+  const [bonusLessonDraft, setBonusLessonDraft] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [text, setText] = useState('');
   const [lessonPick, setLessonPick] = useState('');
   const [progress, setProgress] = useState<string | null>(null);
   const channel = (db.telegramBotSettings?.channelUsername || '').replace(/^@/, '');
+  const autoAnnounce = autoAnnounceDraft ?? !!db.telegramBotSettings?.autoAnnounce;
+  const bonusLesson = bonusLessonDraft ?? db.telegramBotSettings?.channelLessonId ?? '';
+  const channelDirty = autoAnnounceDraft !== null || bonusLessonDraft !== null;
   const publishedLessons = db.lessons.filter((l) => l.isPublished !== false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
+    setStatusError('');
     const r = await api.telegramStatus().catch(() => null);
     if (r?.success) setSt(r);
+    else setStatusError(r?.message || 'Bot holatini serverdan olib bo‘lmadi.');
   };
   useEffect(() => {
     let active = true;
     api.telegramStatus().then((result) => {
-      if (active && result?.success) setSt(result);
-    }).catch(() => undefined);
+      if (!active) return;
+      if (result?.success) setSt(result);
+      else setStatusError(result?.message || 'Bot holatini serverdan olib bo‘lmadi.');
+    }).catch(() => {
+      if (active) setStatusError('Bot holatini serverdan olib bo‘lmadi.');
+    });
     return () => { active = false; };
   }, []);
 
@@ -128,6 +138,8 @@ export const TelegramSetup: React.FC = () => {
       const result = await updateBotSettings({ autoAnnounce, channelLessonId: bonusLesson } as any);
       if (!result?.success) throw new Error(result?.message || 'Sozlamalar saqlanmadi.');
       setSavedNote('Saqlandi');
+      setAutoAnnounceDraft(null);
+      setBonusLessonDraft(null);
     } catch (cause) {
       setMsg({ ok: false, text: cause instanceof Error ? cause.message : 'Sozlamalar saqlanmadi.' });
     } finally {
@@ -159,6 +171,11 @@ export const TelegramSetup: React.FC = () => {
           {row(st.depositsOn, 'Depozit qabul qilish yoqilgan')}
           {row(st.lessonsReady > 0, `Botdan ochiladigan darslar: ${st.lessonsReady} ta (kodli: ${st.lessonsWithCode})`)}
         </ul>
+      ) : statusError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-[12px] font-semibold text-rose-700 dark:text-rose-300">
+          <span>{statusError}</span>
+          <button type="button" onClick={() => void load()} className="rounded-full border border-current/30 px-3 py-1">Qayta urinish</button>
+        </div>
       ) : (
         <p className="text-[12px] text-ink-muted">Holat yuklanmoqda…</p>
       )}
@@ -177,7 +194,9 @@ export const TelegramSetup: React.FC = () => {
         <p className="text-[12px] text-ink-muted dark:text-stone-400">
           Obunachilar: <b>{st?.subscribers ?? 0}</b> · Kanal: {channel ? <b>@{channel}</b> : 'ulanmagan (Depozitlar → bot sozlamalari)'}
         </p>
+        <label htmlFor="telegram-broadcast-text" className="sr-only">Telegram xabari matni</label>
         <textarea
+          id="telegram-broadcast-text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
@@ -185,6 +204,7 @@ export const TelegramSetup: React.FC = () => {
           placeholder="Xabar matni, masalan: Yangi test ochildi. Botda /darslar yozing."
           className="w-full rounded-2xl border border-line/80 bg-white/70 px-4 py-3 text-[13px] text-ink outline-none focus:border-ember-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
         />
+        <p className="text-right text-[11px] tabular-nums text-ink-muted dark:text-stone-400">{text.length} / 3500</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={!!busy || !text.trim()} onClick={sendToSubscribers} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
             {busy === 'broadcast' ? <Loader2 className="inline h-4 w-4 animate-spin" /> : 'Obunachilarga yuborish'}
@@ -193,7 +213,7 @@ export const TelegramSetup: React.FC = () => {
             Kanalga yuborish
           </button>
         </div>
-        {progress ? <p className="text-[12px] font-semibold text-ember-700 dark:text-ember-300">{progress}</p> : null}
+        {progress ? <p role="status" aria-live="polite" className="text-[12px] font-semibold text-ember-700 dark:text-ember-300">{progress}</p> : null}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <select value={lessonPick} onChange={(e) => setLessonPick(e.target.value)} className="h-9 max-w-full rounded-full border border-line/80 bg-white/70 px-3 text-[12.5px] text-ink dark:border-white/10 dark:bg-white/[0.04] dark:text-white">
             <option value="">Darsni tanlang</option>
@@ -214,17 +234,18 @@ export const TelegramSetup: React.FC = () => {
           </p>
         ) : null}
         <label className="flex items-center gap-2 text-[12.5px] text-ink dark:text-white">
-          <input type="checkbox" checked={autoAnnounce} onChange={(e) => setAutoAnnounce(e.target.checked)} />
+          <input type="checkbox" checked={autoAnnounce} onChange={(e) => { setAutoAnnounceDraft(e.target.checked); setSavedNote(null); }} />
           Yangi dars nashr qilinganda kanalga avtomatik e’lon qilinsin
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={bonusLesson} onChange={(e) => setBonusLesson(e.target.value)} className="h-9 max-w-full rounded-full border border-line/80 bg-white/70 px-3 text-[12.5px] text-ink dark:border-white/10 dark:bg-white/[0.04] dark:text-white">
+          <label htmlFor="telegram-bonus-lesson" className="sr-only">Kanal obunachilari uchun bepul dars</label>
+          <select id="telegram-bonus-lesson" value={bonusLesson} onChange={(e) => { setBonusLessonDraft(e.target.value); setSavedNote(null); }} className="h-9 max-w-full rounded-full border border-line/80 bg-white/70 px-3 text-[12.5px] text-ink dark:border-white/10 dark:bg-white/[0.04] dark:text-white">
             <option value="">Kanal obunachilari uchun bepul dars: yo‘q</option>
             {publishedLessons.map((l) => (
               <option key={l.id} value={l.id}>{lessonBotCode(l)} · {l.title}</option>
             ))}
           </select>
-          <button type="button" disabled={!!busy || savingSettings} onClick={saveChannelSettings} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">{savingSettings ? 'Saqlanmoqda…' : 'Sozlamalarni saqlash'}</button>
+          <button type="button" disabled={!!busy || savingSettings || !channelDirty} onClick={saveChannelSettings} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">{savingSettings ? 'Saqlanmoqda…' : channelDirty ? 'Sozlamalarni saqlash' : 'O‘zgarish yo‘q'}</button>
           {savedNote ? <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">{savedNote}</span> : null}
         </div>
         <div className="flex flex-wrap gap-2">
