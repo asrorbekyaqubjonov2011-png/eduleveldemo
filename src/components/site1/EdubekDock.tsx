@@ -46,7 +46,6 @@ export const EdubekDock: React.FC = () => {
     return () => {
       unsubscribe();
       if (timer) clearTimeout(timer);
-      if (timer) clearTimeout(timer);
     };
   }, []);
   const { db, currentUser, setActiveSite } = useApp();
@@ -101,7 +100,11 @@ export const EdubekDock: React.FC = () => {
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   const later = useCallback((fn: () => void, ms: number) => {
-    const id = window.setTimeout(fn, ms);
+    const id = window.setTimeout(() => {
+      const index = timers.current.indexOf(id);
+      if (index >= 0) timers.current.splice(index, 1);
+      fn();
+    }, ms);
     timers.current.push(id);
   }, []);
 
@@ -135,6 +138,7 @@ export const EdubekDock: React.FC = () => {
     }
     return () => {
       pendingTimers.forEach((t) => window.clearTimeout(t));
+      pendingTimers.length = 0;
       if (canSpeak) window.speechSynthesis.cancel();
     };
   }, [canSpeak, later]);
