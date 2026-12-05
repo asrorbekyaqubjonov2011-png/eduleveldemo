@@ -1899,8 +1899,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       const parts = String(cb.data).split(':');
       if (parts[0] === 'set') {
         const off = parts[2] === 'off';
-        if (parts[1] === 'reminders') await setChatFlag(chatId, 'reminders_off', off).catch(() => undefined);
-        if (parts[1] === 'broadcast') await setChatFlag(chatId, 'opted_out', off).catch(() => undefined);
+        try {
+          if (parts[1] === 'reminders') await setChatFlag(chatId, 'reminders_off', off);
+          if (parts[1] === 'broadcast') await setChatFlag(chatId, 'opted_out', off);
+        } catch {
+          await reply('Sozlama saqlanmadi. Internet yoki server holatini tekshirib, qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+          return NextResponse.json({ ok: true });
+        }
       }
       const flags = await chatFlags(chatId).catch(() => ({ optedOut: false, remindersOff: false }));
       await reply(settingsText(flags, !!linked), { reply_markup: settingsMarkup(flags), replace: true });
@@ -2460,8 +2465,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       const flags = await chatFlags(chatId).catch(() => ({ optedOut: false, remindersOff: false }));
       const v = arg.toLowerCase();
       if (v === 'on' || v === 'off') {
-        await setChatFlag(chatId, 'reminders_off', v === 'off').catch(() => undefined);
-        await reply(`Kunlik eslatma ${v === 'on' ? 'yoqildi' : 'o‘chirildi'}.`, { reply_markup: BOT_MENU });
+        try {
+          await setChatFlag(chatId, 'reminders_off', v === 'off');
+          await reply(`Kunlik eslatma ${v === 'on' ? 'yoqildi' : 'o‘chirildi'}.`, { reply_markup: BOT_MENU });
+        } catch {
+          await reply('Kunlik eslatma sozlamasi saqlanmadi. Qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+        }
       } else if (arg) {
         await reply('Faqat on yoki off yozing: /eslatma on yoki /eslatma off', { reply_markup: BOT_MENU });
       } else {
@@ -2485,8 +2494,12 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
     }
     if (is('obuna_bekor') || is('obuna_qayta')) {
       const off = is('obuna_bekor');
-      await setChatFlag(chatId, 'opted_out', off).catch(() => undefined);
-      await reply(off ? 'Ommaviy xabarlar endi kelmaydi. Qayta yoqish: /obuna_qayta' : 'Ommaviy xabarlar qayta yoqildi.', { reply_markup: BOT_MENU });
+      try {
+        await setChatFlag(chatId, 'opted_out', off);
+        await reply(off ? 'Ommaviy xabarlar endi kelmaydi. Qayta yoqish: /obuna_qayta' : 'Ommaviy xabarlar qayta yoqildi.', { reply_markup: BOT_MENU });
+      } catch {
+        await reply('Ommaviy xabar sozlamasi saqlanmadi. Qayta urinib ko‘ring.', { reply_markup: BOT_MENU });
+      }
       return NextResponse.json({ ok: true });
     }
     const extraName = (cmd.match(/^\/([\w]+)/) || [])[1]?.toLowerCase() || '';

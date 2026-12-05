@@ -51,6 +51,18 @@ const cb = await send({ callback_query: { id: 'cb1', from: { id: 5001, username:
 check('student: admin button refused', cb.texts.some((t) => /faqat ustoz/i.test(t)));
 const menuCallback = await send({ callback_query: { id: 'cb-menu', from: { id: 5001, username: 'student_a' }, data: 'menu:learn', message: { message_id: 3, chat: { id: 5001, type: 'private' }, text: 'Menyu' } } });
 check('inline menu reuses the existing message instead of cluttering chat', menuCallback.calls.some((c) => c.method === 'editMessageText'));
+const remindersOff = await send(msg(5001, 'student_a', '/eslatma off'));
+check('student can disable daily reminders and receives persisted state',
+  remindersOff.texts.some((t) => /eslatma o‘chirildi/i.test(t))
+  && psql("select reminders_off::text from public.telegram_chats where chat_id='5001'") === 'true');
+await send(msg(5001, 'student_a', '/eslatma on'));
+check('student can re-enable daily reminders', psql("select reminders_off::text from public.telegram_chats where chat_id='5001'") === 'false');
+const broadcastsOff = await send(msg(5001, 'student_a', '/obuna_bekor'));
+check('student can opt out of broadcasts and receives persisted state',
+  broadcastsOff.texts.some((t) => /endi kelmaydi/i.test(t))
+  && psql("select opted_out::text from public.telegram_chats where chat_id='5001'") === 'true');
+await send(msg(5001, 'student_a', '/obuna_qayta'));
+check('student can opt back into broadcasts', psql("select opted_out::text from public.telegram_chats where chat_id='5001'") === 'false');
 
 const ownerFirst = await send(msg(7001, 'ownertg', '/reja'));
 check('owner (right username, first use) is accepted', ownerFirst.s === 200 && !ownerFirst.texts.some((t) => /faqat ustoz/i.test(t)));
