@@ -27,7 +27,8 @@ async function inspect(page, route, width, screenshot) {
 }
 (async()=>{
   await fs.mkdir(output,{recursive:true});
-  const browser=await chromium.launch();
+  const executablePath = process.env.QA_CHROMIUM_PATH || undefined;
+  const browser=await chromium.launch({...(executablePath ? {executablePath} : {}),args:['--no-sandbox']});
   try {
     for(const width of [320,390,768,1440]) {
       const ctx=await browser.newContext({ignoreHTTPSErrors:base.protocol==='https:',viewport:{width,height:900},reducedMotion:'reduce',isMobile:width<600,hasTouch:width<600});

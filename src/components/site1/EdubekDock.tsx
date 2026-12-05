@@ -21,6 +21,8 @@ export const EdubekDock: React.FC = () => {
   // On phones the dock steps aside while the page is scrolled (so it never covers the text being read) and returns when the scroll stops.
   // The class goes on the element itself, from the scroll engine: no React state changes on each scroll frame.
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const openRef = useRef(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,6 +54,11 @@ export const EdubekDock: React.FC = () => {
   useEffect(() => {
     openRef.current = open;
     if (open) dockRef.current?.classList.remove('edubek-dock-away');
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
   }, [open]);
   const [mood, setMood] = useState<EdubekMood>('idle');
   const [hint, setHint] = useState(false);
@@ -166,12 +173,21 @@ export const EdubekDock: React.FC = () => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [msgs, open]);
 
+  const closeAndRestoreFocus = useCallback(() => {
+    setOpen(false);
+    window.requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
+  }, []);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      closeAndRestoreFocus();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [closeAndRestoreFocus, open]);
 
   const hasNews = (db.news || []).some((n) => n.published);
   if (db.features?.publicEdubek === false) return null;
@@ -285,16 +301,22 @@ export const EdubekDock: React.FC = () => {
   return (
     <div ref={dockRef} style={kb ? { bottom: `calc(1rem + ${kb}px)` } : undefined} className="edubek-dock fixed bottom-4 left-4 z-40 flex max-w-[calc(100vw-5.5rem)] flex-col items-start gap-3 sm:bottom-6 sm:left-6">
       {open ? (
-        <div role="dialog" aria-label="Edubek yordamchisi" className="edubek-panel w-[340px] max-w-[calc(100vw-1.5rem)] rounded-[26px] bg-white/95 p-4 shadow-[0_30px_80px_-30px_rgba(40,25,10,0.45)] ring-1 ring-black/5 backdrop-blur-xl animate-fadeIn dark:bg-[#17120e]/95 dark:ring-white/10">
+        <div role="dialog" aria-modal="false" aria-label="Edubek yordamchisi" aria-describedby="edubek-dock-description" className="edubek-panel w-[340px] max-w-[calc(100vw-1.5rem)] rounded-[26px] bg-white/95 p-4 shadow-[0_30px_80px_-30px_rgba(40,25,10,0.45)] ring-1 ring-black/5 backdrop-blur-xl animate-fadeIn dark:bg-[#17120e]/95 dark:ring-white/10">
           <div className="flex items-center justify-between">
-            <div className="text-[14px] font-extrabold text-ink dark:text-white">Edubek</div>
+            <div>
+              <div className="text-[14px] font-extrabold text-ink dark:text-white">Edubek</div>
+              <div id="edubek-dock-description" className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-muted dark:text-white/55">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" />
+                EduLevel yordamchisi
+              </div>
+            </div>
             <div className="flex items-center gap-1">
               {canSpeak ? (
                 <button type="button" onClick={toggleVoice} aria-pressed={voice} aria-label={voice ? 'Ovozni o‘chirish' : 'Ovozni yoqish'} className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 dark:text-white/70">
                   {voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                 </button>
               ) : null}
-              <button type="button" onClick={() => setOpen(false)} aria-label="Yopish" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 dark:text-white/70">
+              <button type="button" onClick={closeAndRestoreFocus} aria-label="Yopish" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 dark:text-white/70">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -314,7 +336,7 @@ export const EdubekDock: React.FC = () => {
             ))}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); askTyped(); }} className="mt-3 flex items-center gap-2">
-            <input value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 200))} placeholder="Savol yozing…" aria-label="Edubek ga savol" enterKeyHint="send"
+            <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 200))} placeholder="Savol yozing…" aria-label="Edubek ga savol" enterKeyHint="send"
               className="min-h-[44px] min-w-0 flex-1 rounded-full border border-black/10 bg-white px-4 text-[14px] text-ink outline-none focus:border-[#f2650f] dark:border-white/15 dark:bg-white/5 dark:text-white" />
             <button type="submit" disabled={!draft.trim()} aria-label="Yuborish" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white transition-opacity disabled:opacity-40">
               <Send className="h-4 w-4" />
@@ -325,6 +347,7 @@ export const EdubekDock: React.FC = () => {
         <div className="liquid-glass hidden max-w-[230px] rounded-2xl px-4 py-2.5 text-[13px] font-semibold text-ink animate-fadeIn sm:block dark:text-white">Salom! Men Edubek. Savolingiz bormi?</div>
       ) : null}
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => {
           setOpen((o) => !o);
