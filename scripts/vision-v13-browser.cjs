@@ -879,6 +879,70 @@ async function listeningEmptyState(browser) {
   }
 }
 
+async function writingPostSubmitReview(browser) {
+  const owner = await browser.newContext({ ignoreHTTPSErrors: true });
+  const student = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  let exerciseId;
+  try {
+    const ownerLogin = await owner.request.post(new URL('/api/auth/login', base).href, {
+      data: { loginInput: process.env.OWNER_USERNAME, password: process.env.OWNER_PASSWORD },
+    });
+    assert.equal(ownerLogin.status(), 200);
+    const title = 'Writing review ' + randomUUID();
+    const created = await owner.request.post(new URL('/api/exercises', base).href, {
+      data: {
+        skill: 'writing', track: 'general', level: 'B1', title, status: 'published',
+        instructions: 'Fikringizni dalillar bilan yozing.',
+        questions: [{ type: 'short', prompt: 'Why is a daily learning routine useful?' }],
+      },
+    });
+    const createdBody = await created.json();
+    assert.equal(created.status(), 200, createdBody.message);
+    exerciseId = createdBody.exercise.id;
+    const email = 'writing-review-' + randomUUID() + '@test.local';
+    const signup = await student.request.post(new URL('/api/auth/register', base).href, {
+      data: { name: 'Writing', surname: 'Fixture', email, identifier: email, track: 'general', password: 'WritingFixture-123!' },
+    });
+    assert.equal(signup.status(), 200);
+    const page = await student.newPage();
+    await page.route('**/api/ai/grade-writing', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        evaluation: {
+          overallBand: 6.5,
+          taskAchievementScore: 6.5,
+          coherenceScore: 6,
+          lexicalScore: 6.5,
+          grammarScore: 6,
+          feedback: 'Asosiy fikr aniq, misollarni yanada chuqurlashtiring.',
+        },
+      }),
+    }));
+    await page.goto(new URL('/#/student', base).href);
+    await page.locator('main > div.lg\\:hidden > button').click();
+    await page.getByRole('button', { name: 'Mashqlar', exact: true }).click();
+    await page.getByRole('tab', { name: 'Writing', exact: true }).click();
+    await page.getByRole('button').filter({ hasText: title }).click();
+    await page.getByRole('textbox', { name: '1-savol javobi' }).fill('A daily learning routine makes progress predictable because students practise in small steps. It also reduces stress, strengthens memory, and makes difficult topics easier to revisit. Consistent study helps learners notice weaknesses early and improve them before an important exam.');
+    await page.getByRole('button', { name: 'Javoblarni yuborish', exact: true }).click();
+    await page.getByText('Javobingiz qabul qilindi.', { exact: true }).waitFor();
+    const aiReview = page.getByRole('button', { name: 'AI bilan tekshirish', exact: true });
+    assert.equal(await aiReview.isVisible(), true, 'AI review remains available after an open answer is submitted');
+    await aiReview.click();
+    await page.getByText(/Taxminiy baho: 6\.5/).waitFor();
+    await page.getByText(/Vazifa: 6.5.*Mantiq: 6.*Lug‘at: 6.5.*Grammatika: 6/).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot(page, 'v13-writing-post-submit-ai-390');
+    console.log('PASS Writing open answer keeps post-submit AI review and avoids a misleading 0/0 score');
+  } finally {
+    if (exerciseId) await owner.request.delete(new URL('/api/exercises/' + exerciseId, base).href);
+    await student.close();
+    await owner.close();
+  }
+}
+
 async function dailyWordSave(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
@@ -966,6 +1030,10 @@ async function dailyWordSave(browser) {
       await listeningEmptyState(browser);
       return;
     }
+    if (process.env.VISION_CASE === 'writing') {
+      await writingPostSubmitReview(browser);
+      return;
+    }
     await navigation(browser);
     await teacherProfile(browser);
     await dailyWord(browser);
@@ -973,6 +1041,7 @@ async function dailyWordSave(browser) {
     await siteBuilder(browser);
     await educationPages(browser);
     await listeningEmptyState(browser);
+    await writingPostSubmitReview(browser);
     await dailyWordSave(browser);
     await motion(browser);
     await miniApp(browser);

@@ -136,7 +136,7 @@ export const ExercisesView: React.FC<{ initialSkill?: ExerciseSkill }> = ({ init
                   <span className="text-[16px] font-bold text-ink dark:text-white">{e.title}</span>
                   {e.instructions ? <span className="text-[13px] text-ink-muted dark:text-stone-400">{e.instructions}</span> : null}
                   <span className="mt-1 text-[12px] font-semibold text-ember-700 dark:text-ember-300">
-                    {best ? `Eng yaxshi natija: ${best.score}/${best.maxScore || '—'} · ${mine.length} marta` : 'Hali topshirilmagan'}
+                    {best ? (best.maxScore > 0 ? `Eng yaxshi natija: ${best.score}/${best.maxScore} · ${mine.length} marta` : `Topshirilgan · ${mine.length} marta`) : 'Hali topshirilmagan'}
                   </span>
                 </button>
               </li>
@@ -306,8 +306,9 @@ const ExercisePlayer: React.FC<{
 
   const checkWithAi = async (q: ExerciseQuestion) => {
     const text = String(answers[q.id] || '').trim();
-    if (text.split(/\s+/).filter(Boolean).length < 10) {
-      setAiState((s) => ({ ...s, [q.id]: { busy: false, error: 'AI tekshiruvi uchun kamida 10 so‘z yozing.' } }));
+    const minimumWords = exercise.skill === 'writing' ? 30 : 10;
+    if (text.split(/\s+/).filter(Boolean).length < minimumWords) {
+      setAiState((s) => ({ ...s, [q.id]: { busy: false, error: `AI tekshiruvi uchun kamida ${minimumWords} so‘z yozing.` } }));
       return;
     }
     setAiState((s) => ({ ...s, [q.id]: { busy: true } }));
@@ -321,7 +322,24 @@ const ExercisePlayer: React.FC<{
         return;
       }
       const ev = res.evaluation || {};
-      const summary = [ev.overallBand ? `Taxminiy baho: ${ev.overallBand}` : '', typeof ev.feedback === 'string' ? ev.feedback : '']
+      const dimensions = exercise.skill === 'writing'
+        ? [
+            ev.taskAchievementScore ? `Vazifa: ${ev.taskAchievementScore}` : '',
+            ev.coherenceScore ? `Mantiq: ${ev.coherenceScore}` : '',
+            ev.lexicalScore ? `Lug‘at: ${ev.lexicalScore}` : '',
+            ev.grammarScore ? `Grammatika: ${ev.grammarScore}` : ''
+          ]
+        : [
+            ev.fluencyScore ? `Ravonlik: ${ev.fluencyScore}` : '',
+            ev.lexicalScore ? `Lug‘at: ${ev.lexicalScore}` : '',
+            ev.grammarScore ? `Grammatika: ${ev.grammarScore}` : ''
+          ];
+      const summary = [
+        ev.overallBand ? `Taxminiy baho: ${ev.overallBand}` : '',
+        dimensions.filter(Boolean).join(' · '),
+        typeof ev.feedback === 'string' ? ev.feedback : '',
+        exercise.skill === 'speaking' && typeof ev.pronunciationNote === 'string' ? ev.pronunciationNote : ''
+      ]
         .filter(Boolean)
         .join('\n');
       setAiState((s) => ({ ...s, [q.id]: { busy: false, text: summary || 'Izoh olinmadi.' } }));
@@ -436,20 +454,22 @@ const ExercisePlayer: React.FC<{
                     placeholder={exercise.skill === 'speaking' ? 'Javobingizni yozing (nutqingizni matnga o‘giring)' : exercise.skill === 'translation' ? 'Tarjimangizni yozing' : 'Javobingizni yozing'}
                     className="w-full rounded-2xl border border-line/80 bg-white px-4 py-3 text-[14px] leading-relaxed text-ink outline-none focus:border-ember-500/60 dark:border-white/10 dark:bg-white/5 dark:text-white"
                   />
-                  {(exercise.skill === 'writing' || exercise.skill === 'speaking') && !result ? (
+                  {(exercise.skill === 'writing' || exercise.skill === 'speaking') && (!result || (r && !r.graded)) ? (
                     <button
+                      type="button"
                       onClick={() => checkWithAi(q)}
                       disabled={aiState[q.id]?.busy}
+                      aria-describedby={`ai-review-${q.id}`}
                       className="inline-flex items-center gap-2 rounded-full border border-ink/20 px-4 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] disabled:opacity-60 dark:border-white/20 dark:text-white"
                     >
                       {aiState[q.id]?.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      AI bilan tekshirish
+                      {aiState[q.id]?.error ? 'AI bilan qayta tekshirish' : 'AI bilan tekshirish'}
                     </button>
                   ) : null}
                   {aiState[q.id]?.text ? (
-                    <p className="whitespace-pre-line rounded-2xl bg-ink/[0.04] p-3 text-[13px] leading-relaxed text-ink dark:bg-white/[0.06] dark:text-stone-200">{aiState[q.id].text}</p>
+                    <p id={`ai-review-${q.id}`} role="status" className="whitespace-pre-line rounded-2xl bg-ink/[0.04] p-3 text-[13px] leading-relaxed text-ink dark:bg-white/[0.06] dark:text-stone-200">{aiState[q.id].text}</p>
                   ) : null}
-                  {aiState[q.id]?.error ? <p className="text-[13px] text-rose-700 dark:text-rose-300">{aiState[q.id].error}</p> : null}
+                  {aiState[q.id]?.error ? <p id={`ai-review-${q.id}`} role="alert" className="text-[13px] text-rose-700 dark:text-rose-300">{aiState[q.id].error}</p> : null}
                 </div>
               ) : null}
 
@@ -490,9 +510,11 @@ const ExercisePlayer: React.FC<{
 
       {result ? (
         <div className="rounded-3xl border border-ember-500/30 bg-ember-500/10 p-5 text-[15px] font-semibold text-ink dark:text-white">
-          Natija: {result.attempt.score} / {result.attempt.maxScore || 0} (avtomatik baholangan savollar)
+          {result.attempt.maxScore > 0
+            ? `Natija: ${result.attempt.score} / ${result.attempt.maxScore} (avtomatik baholangan savollar)`
+            : 'Javobingiz qabul qilindi.'}
           {result.results.some((r) => !r.graded) ? (
-            <span className="mt-1 block text-[13px] font-normal text-ink-muted dark:text-stone-400">Yozma javoblar ustoz tomonidan ko‘rib chiqiladi yoki AI bilan tekshirilishi mumkin.</span>
+            <span className="mt-1 block text-[13px] font-normal text-ink-muted dark:text-stone-400">Yozma javoblar ustoz tomonidan ko‘rib chiqiladi. Har bir javob ostidagi tugma bilan AI taxminiy izohini hozir ham olishingiz mumkin.</span>
           ) : null}
         </div>
       ) : (
@@ -518,7 +540,7 @@ const ExercisePlayer: React.FC<{
           <ul className="space-y-1 text-[13px] text-ink-muted dark:text-stone-400">
             {attempts.slice(0, 10).map((a) => (
               <li key={a.id}>
-                {new Date(a.createdAt).toLocaleString('uz-UZ')} — {a.score}/{a.maxScore || 0}
+                {new Date(a.createdAt).toLocaleString('uz-UZ')} — {a.maxScore > 0 ? `${a.score}/${a.maxScore}` : 'ko‘rib chiqish kutilmoqda'}
               </li>
             ))}
           </ul>
