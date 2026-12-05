@@ -904,28 +904,44 @@ async function writingPostSubmitReview(browser) {
       data: { name: 'Writing', surname: 'Fixture', email, identifier: email, track: 'general', password: 'WritingFixture-123!' },
     });
     assert.equal(signup.status(), 200);
+    await student.addInitScript(() => {
+      const request = window.fetch.bind(window);
+      let writingReviewCalls = 0;
+      window.fetch = (input, init = {}) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!url.endsWith('/api/ai/grade-writing')) return request(input, init);
+        writingReviewCalls++;
+        if (writingReviewCalls === 1) {
+          return new Promise((resolve, reject) => {
+            void resolve;
+            init.signal?.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
+          });
+        }
+        return Promise.resolve(new Response(JSON.stringify({
+          success: true,
+          evaluation: {
+            overallBand: 6.5,
+            taskAchievementScore: 6.5,
+            coherenceScore: 6,
+            lexicalScore: 6.5,
+            grammarScore: 6,
+            feedback: 'Asosiy fikr aniq, misollarni yanada chuqurlashtiring.',
+          },
+        }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      };
+    });
     const page = await student.newPage();
-    await page.route('**/api/ai/grade-writing', (route) => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        evaluation: {
-          overallBand: 6.5,
-          taskAchievementScore: 6.5,
-          coherenceScore: 6,
-          lexicalScore: 6.5,
-          grammarScore: 6,
-          feedback: 'Asosiy fikr aniq, misollarni yanada chuqurlashtiring.',
-        },
-      }),
-    }));
     await page.goto(new URL('/#/student', base).href);
     await page.locator('main > div.lg\\:hidden > button').click();
     await page.getByRole('button', { name: 'Mashqlar', exact: true }).click();
     await page.getByRole('tab', { name: 'Writing', exact: true }).click();
     await page.getByRole('button').filter({ hasText: title }).click();
     await page.getByRole('textbox', { name: '1-savol javobi' }).fill('A daily learning routine makes progress predictable because students practise in small steps. It also reduces stress, strengthens memory, and makes difficult topics easier to revisit. Consistent study helps learners notice weaknesses early and improve them before an important exam.');
+    await page.getByRole('button', { name: 'AI bilan tekshirish', exact: true }).click();
+    const stopReview = page.getByRole('button', { name: 'AI tekshiruvini to‘xtatish', exact: true });
+    await stopReview.waitFor();
+    await stopReview.click();
+    await page.getByRole('alert').filter({ hasText: 'AI tekshiruvi to‘xtatildi' }).waitFor();
     const submitted = page.waitForResponse((response) =>
       response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/exercises/submit'
     );
@@ -935,7 +951,7 @@ async function writingPostSubmitReview(browser) {
     assert.equal(submitResponse.status(), 200, `Writing submit failed: ${JSON.stringify(submitBody)}`);
     assert.equal(submitBody.success, true, `Writing submit was rejected: ${JSON.stringify(submitBody)}`);
     await page.getByText('Javobingiz qabul qilindi.', { exact: true }).waitFor();
-    const aiReview = page.getByRole('button', { name: 'AI bilan tekshirish', exact: true });
+    const aiReview = page.getByRole('button', { name: 'AI bilan qayta tekshirish', exact: true });
     assert.equal(await aiReview.isVisible(), true, 'AI review remains available after an open answer is submitted');
     await aiReview.click();
     await page.getByText(/Taxminiy baho: 6\.5/).waitFor();

@@ -396,20 +396,22 @@ class ApiService {
   }
 
   // AI Methods
-  async gradeWritingWithAI(essayText: string, taskPrompt: string, taskType: string = 'task2', taskId?: string) {
+  async gradeWritingWithAI(essayText: string, taskPrompt: string, taskType: string = 'task2', taskId?: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/grade-writing', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ essayText, taskPrompt, taskType, taskId })
+      body: JSON.stringify({ essayText, taskPrompt, taskType, taskId }),
+      signal
     });
     return res.json();
   }
 
-  async evaluateSpeakingWithAI(transcript: string, topicPrompt: string, part: number | string = 2, durationSeconds: number = 60, cardId?: string) {
+  async evaluateSpeakingWithAI(transcript: string, topicPrompt: string, part: number | string = 2, durationSeconds: number = 60, cardId?: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/evaluate-speaking', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript, topicPrompt, part, durationSeconds, cardId })
+      body: JSON.stringify({ transcript, topicPrompt, part, durationSeconds, cardId }),
+      signal
     });
     return res.json();
   }

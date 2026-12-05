@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CheckCircle2, Headphones, Languages, Loader2, Mic, PenTool, Puzzle, RotateCw, WifiOff, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
@@ -225,7 +225,13 @@ const ExercisePlayer: React.FC<{
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ attempt: ExerciseAttempt; results: any[] } | null>(null);
   const [aiState, setAiState] = useState<Record<string, { busy: boolean; text?: string; error?: string }>>({});
+  const aiRequests = useRef<Record<string, AbortController>>({});
   const storageKey = useMemo(() => exerciseDraftKey(draftOwnerId, exercise.id), [draftOwnerId, exercise.id]);
+
+  useEffect(() => () => {
+    Object.values(aiRequests.current).forEach((controller) => controller.abort());
+    aiRequests.current = {};
+  }, []);
 
   useEffect(() => {
     let restored: Record<string, string | number> = {};
@@ -310,12 +316,15 @@ const ExercisePlayer: React.FC<{
       setAiState((s) => ({ ...s, [q.id]: { busy: false, error: `AI tekshiruvi uchun kamida ${minimumWords} so‘z yozing.` } }));
       return;
     }
+    aiRequests.current[q.id]?.abort();
+    const controller = new AbortController();
+    aiRequests.current[q.id] = controller;
     setAiState((s) => ({ ...s, [q.id]: { busy: true } }));
     try {
       const res =
         exercise.skill === 'writing'
-          ? await api.gradeWritingWithAI(text, `${exercise.instructions}\n${q.prompt}`, 'task2')
-          : await api.evaluateSpeakingWithAI(text, q.prompt, 2, 60);
+          ? await api.gradeWritingWithAI(text, `${exercise.instructions}\n${q.prompt}`, 'task2', undefined, controller.signal)
+          : await api.evaluateSpeakingWithAI(text, q.prompt, 2, 60, undefined, controller.signal);
       if (!res.success) {
         setAiState((s) => ({ ...s, [q.id]: { busy: false, error: res.message || 'AI baholay olmadi.' } }));
         return;
@@ -343,8 +352,19 @@ const ExercisePlayer: React.FC<{
         .join('\n');
       setAiState((s) => ({ ...s, [q.id]: { busy: false, text: summary || 'Izoh olinmadi.' } }));
     } catch {
-      setAiState((s) => ({ ...s, [q.id]: { busy: false, error: 'Server bilan bog‘lanib bo‘lmadi.' } }));
+      setAiState((s) => ({
+        ...s,
+        [q.id]: controller.signal.aborted
+          ? { busy: false, error: 'AI tekshiruvi to‘xtatildi. Tayyor bo‘lganda qayta urinishingiz mumkin.' }
+          : { busy: false, error: 'Server bilan bog‘lanib bo‘lmadi.' }
+      }));
+    } finally {
+      if (aiRequests.current[q.id] === controller) delete aiRequests.current[q.id];
     }
+  };
+
+  const cancelAiReview = (questionId: string) => {
+    aiRequests.current[questionId]?.abort();
   };
 
   const resultFor = (id: string) => result?.results.find((r) => r.questionId === id);
@@ -464,16 +484,28 @@ const ExercisePlayer: React.FC<{
                     className="w-full rounded-2xl border border-line/80 bg-white px-4 py-3 text-[14px] leading-relaxed text-ink outline-none focus:border-ember-500/60 dark:border-white/10 dark:bg-white/5 dark:text-white"
                   />
                   {(exercise.skill === 'writing' || exercise.skill === 'speaking') && (!result || (r && !r.graded)) ? (
-                    <button
-                      type="button"
-                      onClick={() => checkWithAi(q)}
-                      disabled={aiState[q.id]?.busy}
-                      aria-describedby={`ai-review-${q.id}`}
-                      className="inline-flex items-center gap-2 rounded-full border border-ink/20 px-4 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] disabled:opacity-60 dark:border-white/20 dark:text-white"
-                    >
-                      {aiState[q.id]?.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      {aiState[q.id]?.error ? 'AI bilan qayta tekshirish' : 'AI bilan tekshirish'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => checkWithAi(q)}
+                        disabled={aiState[q.id]?.busy}
+                        aria-describedby={`ai-review-${q.id}`}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-full border border-ink/20 px-4 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] disabled:opacity-60 dark:border-white/20 dark:text-white"
+                      >
+                        {aiState[q.id]?.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                        {aiState[q.id]?.busy ? 'AI tekshirmoqda…' : aiState[q.id]?.error ? 'AI bilan qayta tekshirish' : 'AI bilan tekshirish'}
+                      </button>
+                      {aiState[q.id]?.busy ? (
+                        <button
+                          type="button"
+                          onClick={() => cancelAiReview(q.id)}
+                          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-rose-500/30 px-4 py-2 text-[13px] font-semibold text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                          aria-label="AI tekshiruvini to‘xtatish"
+                        >
+                          <XCircle className="h-4 w-4" /> To‘xtatish
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {aiState[q.id]?.text ? (
                     <p id={`ai-review-${q.id}`} role="status" className="whitespace-pre-line rounded-2xl bg-ink/[0.04] p-3 text-[13px] leading-relaxed text-ink dark:bg-white/[0.06] dark:text-stone-200">{aiState[q.id].text}</p>
