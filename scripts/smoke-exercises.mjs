@@ -60,9 +60,12 @@ check('short answer is not auto-graded', r.json.results?.[2]?.graded === false);
 check('ungraded short answer does not expose an owner reference answer or explanation', r.json.results?.[2]?.expected === null && r.json.results?.[2]?.explanation === '');
 
 r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q1: 0, q2: 'went' } }, sc);
+check('server rejects an incomplete exercise instead of storing a misleading attempt', r.status === 400 && r.json.code === 'INCOMPLETE_EXERCISE');
+
+r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q1: 0, q2: 'went', q3: 'I usually study after school.' } }, sc);
 check('wrong answers score 0 and reveal the expected answer', r.json.attempt?.score === 0 && r.json.results?.[0]?.expected === 1);
 
-r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q2: '  GOES. ' } }, sc);
+r = await call('POST', 'exercises/submit', { exerciseId: exId, answers: { q1: 0, q2: '  GOES. ', q3: 'I practise English every day.' } }, sc);
 check('gap answer ignores case, spaces and final punctuation', r.json.results?.[1]?.correct === true);
 
 const grammar = await call('POST', 'exercises', {

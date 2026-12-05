@@ -3737,6 +3737,16 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
       return NextResponse.json({ success: false, message: 'Bu mashq boshqa ta’lim yo‘nalishiga tegishli.' }, { status: 403 });
     }
     const given: Record<string, unknown> = body.answers && typeof body.answers === 'object' ? body.answers : {};
+    const unanswered = exercise.questions.filter((question) => {
+      const value = given[question.id];
+      return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+    });
+    if (unanswered.length > 0) {
+      return NextResponse.json(
+        { success: false, code: 'INCOMPLETE_EXERCISE', message: `Barcha savollarga javob bering (${unanswered.length} ta javob qolgan).` },
+        { status: 400 }
+      );
+    }
 
     let score = 0;
     let maxScore = 0;
