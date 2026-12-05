@@ -950,7 +950,11 @@ async function writingPostSubmitReview(browser) {
     const submitBody = await submitResponse.json();
     assert.equal(submitResponse.status(), 200, `Writing submit failed: ${JSON.stringify(submitBody)}`);
     assert.equal(submitBody.success, true, `Writing submit was rejected: ${JSON.stringify(submitBody)}`);
-    await page.getByText('Javobingiz qabul qilindi.', { exact: true }).waitFor();
+    assert.equal(submitBody.attempt?.maxScore, 0, `Open writing response was unexpectedly auto-graded: ${JSON.stringify(submitBody)}`);
+    assert.equal(Array.isArray(submitBody.results), true, `Writing submit omitted grading results: ${JSON.stringify(submitBody)}`);
+    await page.waitForTimeout(500);
+    const submittedUi = await page.locator('main').innerText();
+    assert.match(submittedUi, /Javobingiz qabul qilindi\./, `Writing success was not rendered. Current UI:\n${submittedUi.slice(-3000)}`);
     const aiReview = page.getByRole('button', { name: 'AI bilan qayta tekshirish', exact: true });
     assert.equal(await aiReview.isVisible(), true, 'AI review remains available after an open answer is submitted');
     await aiReview.click();
