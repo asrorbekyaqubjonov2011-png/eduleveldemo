@@ -2826,7 +2826,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
   // 12. POST /api/deposits/request (2-Step Deposit)
   if (fullPath === 'deposits/request') {
     const { userPhone, telegramUsername, method = 'card', receiptUrl, note } = body;
-    const receipt = typeof receiptUrl === 'string' ? receiptUrl.trim() : '';
+    // New receipts must be either HTTPS or an unambiguous same-origin path.
+    // In particular, reject protocol-relative `//host` links and mixed-content HTTP.
+    const cleanReceipt = cleanLibraryUrl(receiptUrl);
+    if (cleanReceipt === null) {
+      return NextResponse.json({ success: false, message: 'Chek havolasi noto‘g‘ri.' }, { status: 400 });
+    }
+    const receipt = cleanReceipt;
     const amount = Number(body.amount);
     const userId = auth!.role === 'owner' ? body.userId : auth!.userId;
     // Amounts are stored in bigint columns: whole sums only, within a sane ceiling (a decimal or 1e20 would fail the write).
@@ -2847,18 +2853,13 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
         return NextResponse.json({ success: false, message: `Minimal depozit: ${min.toLocaleString()} so‘m` }, { status: 400 });
       }
       // The receipt (chek) is what the owner checks the payment against: it must be there, and must be one of our uploads or a web link.
-      if (!/^(https?:\/\/|\/)/i.test(receipt) || receipt.length > 800) {
+      if (!receipt) {
         return NextResponse.json({ success: false, message: 'To‘lov chekini (skrinshot yoki rasm) yuklang.' }, { status: 400 });
       }
       if (amount > 50_000_000) {
         return NextResponse.json({ success: false, message: 'Summa juda katta.' }, { status: 400 });
       }
     }
-    // Whatever role asks, a receipt link must be a plain web or site-relative link (it is shown to the owner as an image/link).
-    if (receiptUrl && !/^(https?:\/\/|\/)/i.test(receipt)) {
-      return NextResponse.json({ success: false, message: 'Chek havolasi noto‘g‘ri.' }, { status: 400 });
-    }
-
     // One receipt pays for one deposit, and a student cannot pile up unreviewed requests (duplicate-transaction guard).
     if (auth!.role !== 'owner') {
       if (receipt && (db.depositTransactions || []).some((t) => t.receiptUrl?.trim() === receipt && t.status !== 'rejected')) {
