@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { NewsItem } from '../../types';
 import { field, label } from '../ui/styles';
 import { useCountdown } from '../../lib/useCountdown';
+import { downloadCsv } from '../../lib/csvDownload';
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null;
 
@@ -126,14 +127,10 @@ export const NewsManager: React.FC = () => {
 
   const subs = db.newsSubscribers || [];
   const copySubs = () => navigator.clipboard?.writeText(subs.map((s) => s.contact).join('\n')).then(() => setNotice({ tone: 'ok', text: `${subs.length} ta kontakt nusxalandi.` })).catch(() => {});
-  const csvSubs = () => {
-    const url = URL.createObjectURL(new Blob(['kontakt,turi,sana\n' + subs.map((s) => `${s.contact},${s.kind},${s.createdAt.slice(0, 10)}`).join('\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'obunachilar.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const csvSubs = () => downloadCsv('obunachilar.csv', [
+    ['Kontakt', 'Turi', 'Sana'],
+    ...subs.map((s) => [s.contact, s.kind, s.createdAt.slice(0, 10)])
+  ]);
   const items = [...(db.news || [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   return (
