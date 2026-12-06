@@ -451,6 +451,14 @@ async function navigation(browser) {
     });
     assert.equal(login.status(), 200);
     const ownerPage = await context.newPage();
+    let indexNowReads = 0;
+    await ownerPage.route('**/api/owner/indexnow', async (route) => {
+      if (route.request().method() === 'GET' && indexNowReads++ === 0) {
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'IndexNow fixture vaqtincha band.' }) });
+        return;
+      }
+      await route.continue();
+    });
     await ownerPage.setViewportSize({ width: 1440, height: 900 });
     await ownerPage.goto(new URL('/#/admin', base).href);
     const cache = await ownerPage.evaluate(() => localStorage.getItem('edulevel_db_cache'));
@@ -458,6 +466,10 @@ async function navigation(browser) {
     const filter = ownerPage.getByRole('searchbox', { name: 'Owner bo‘limlarini qidirish' });
     await filter.fill('SEO');
     await ownerPage.getByRole('button', { name: 'SEO sahifalar', exact: true }).click();
+    await ownerPage.getByRole('alert').filter({ hasText: 'IndexNow fixture vaqtincha band.' }).waitFor();
+    await ownerPage.getByRole('button', { name: 'Qayta yuklash', exact: true }).click();
+    await ownerPage.getByRole('heading', { name: 'IndexNow (Bing, Yandex)', exact: true }).waitFor();
+    assert.equal(await ownerPage.getByRole('region', { name: 'IndexNow holati' }).getAttribute('aria-busy'), 'false');
     await shot(ownerPage, 'v13-owner-seo-1440');
     await filter.fill('Levelni aniqlash');
     await ownerPage.getByRole('button', { name: 'Levelni aniqlash', exact: true }).click();
