@@ -8,7 +8,7 @@
 | 04 | Mobil va desktop | IMPLEMENTED | Chromium, WebKit, Firefox va Linux Microsoft Edge public holatlari; yangi o‘quv shabloni 390/1440 px light/dark’da overflow’siz | Haqiqiy Android va qolgan interaktiv holatlar |
 | 05 | EduBek avatar | LOCAL_VERIFIED | SVG visor, tana va EduLevel identifikatsiyasi. Voice PNG | — |
 | 06 | EduBek mimika/lip-sync | IMPLEMENTED | Bosh, blink, playback va browser word-boundary | Haqiqiy mikrofon va fonema bo‘yicha sinov |
-| 07 | AI real streaming | IMPLEMENTED | Stream unit testlari va brauzer bekor qilish tekshiruvi | Jonli tasdiqlangan bepul provayderda matn oqimi |
+| 07 | AI real streaming | IMPLEMENTED | Stream unit testlari, brauzer bekor qilish va Writing/Speaking request→provider `AbortSignal` kontrakti | Jonli tasdiqlangan bepul provayderda matn oqimi |
 | 08 | AI bo‘sh/error javob | IMPLEMENTED | Empty/reasoning-only unit va no-key 503 regression | Jonli limit xatti-harakati va barcha retry holatlari |
 | 09 | AI tezligi | BLOCKED | Gemini model katalogiga qisqa cold discovery budjeti | Tasdiqlangan bepul hisoblar va jonli TTFT p50/p95 |
 | 10 | 8 AI provider benchmark | BLOCKED | Sakkiz adapter sintetik kontrakt sinovidan o‘tdi | Hisob va model bo‘yicha bepul limit dalili |
@@ -31,12 +31,12 @@
 | 27 | Server optimizatsiyasi | LOCAL_VERIFIED | `db/all` snapshot proyeksiyasi, 24 MiB byte-limitli TTS LRU, lokal RSS/CPU/latency o‘lchovi | Renderda uzluksiz ishlash profili |
 | 28 | DB pooling | LOCAL_VERIFIED | 8 connection pool, 3 faol snapshot, 32 FIFO queue, bounded connection/statement/query timeout; Supabase health read-only wait 0 | Production Render pool telemetriyasi |
 | 29 | Load test | LOCAL_VERIFIED | Ketma-ket 2×2800 so‘rov, 0 HTTP 503, recovery 200; 24 parallel p95 222/241 ms, RSS 453864/408320 KiB | Uzoq soak, Render profil va production sig‘imi |
-| 30 | SEO | IMPLEMENTED | Canonical sitemap, robots va lokal preview IndexNow cheklovi unit testi | CI SEO manager, Search Console va production indeks dalili |
+| 30 | SEO | IMPLEMENTED | Canonical, sitemap, robots, preview cheklovi; Owner IndexNow 503/retry va SEO mutation recovery Chromium’da o‘tdi | Search Console va production indeks dalili |
 | 31 | Har bir tugma/funksiya | INVENTORIED | 100 public route va 40 role/tab ssenariysi | Har bir tugma, role va mutatsiya |
 | 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
 | 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | `030b6b2` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
+| 35 | GitHub source-code handoff | CI_VERIFIED | `fc4ff62` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.

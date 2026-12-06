@@ -1,5 +1,12 @@
 # Test natijalari
 
+## 2026-12-06 AI cancellation, premium Mashqlar va Owner SEO recovery
+
+- `fc4ff62be3792060213e39b78b09fa921accc2bd` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47604172223) va [disposable-DB Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47604172193) yashil.
+- Verification frozen install, TypeScript, ESLint 0 xato/0 ogohlantirish, 56 faylda 245 unit/regression test va 110 sahifali production buildni tasdiqladi. Ikki yangi unit test Writing/Speaking grader caller `AbortSignal`ini provider executor’iga aynan uzatishini tekshiradi.
+- Integration mobil Writing’da 0→100 progress, cancellation, retry, submitdan keyingi AI review va overflow’ni; Owner SEO’da majburiy IndexNow 503, ochiq xato, retry va tiklangan real statusni tekshirdi. Yangilangan haqiqiy ilova PNGlari artifact’da saqlandi.
+- IndexNow GET/POST va SEO save/generate/delete network xatolari endi yashirin/yolg‘on success bo‘lmaydi; draft yoki ro‘yxat server tasdig‘isiz o‘zgarmaydi.
+
 ## 2026-12-05 Writing/Speaking AI review va mashq yaxlitligi
 
 - `030b6b21bb60219e435c3ac8b6015482a44759b1` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47526392705) va [disposable-DB Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47526392601) yashil.

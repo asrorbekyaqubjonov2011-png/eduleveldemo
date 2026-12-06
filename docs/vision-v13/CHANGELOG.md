@@ -1,5 +1,8 @@
 # V13 o‘zgarishlari
 
+- Mashqlar player’i ko‘nikma ikonasi, Liquid Glass bento header, jonli 0–100 progress, responsive autosave status va yengil motionli savol kartalari bilan yangilandi; reduced-motion saqlanadi.
+- Writing/Speaking bekor qilish signali brauzer fetchidan Next request va universal AI provider executorigacha uzatiladi, shuning uchun yopilgan so‘rov serverda kvota sarflashda davom etmaydi. Signal propagation unit kontrakt bilan qoplandi.
+- Owner IndexNow status xatosida panel yo‘qolmaydi: alert va retry ko‘rinadi. Status/action faqat `ok/success` tasdig‘ida yashil bo‘ladi; SEO save, AI draft va delete network xatosida formani/ro‘yxatni saqlaydi.
 - Writing/Speaking mashqlaridagi AI review endi `AbortController` bilan haqiqiy bekor qilinadi; foydalanuvchi loading paytida “To‘xtatish” va keyin aniq retry holatini ko‘radi. Ochiq javob submitidan so‘ng AI review yo‘qolmaydi, baholanmagan urinish `0/0` deb ko‘rsatilmaydi va tarixga darhol qo‘shiladi.
 - Mashq serveri barcha savollar javobsiz qolmaganini tekshiradi; to‘liq bo‘lmagan urinish bazaga yozilmaydi. Ochiq Writing/Speaking/Tarjima javobining owner reference answer’i va explanation’i submit javobidan olib tashlandi.
 - Telegram owner direct-message va broadcast oqimlari Telegram rad javobini success deb ko‘rsatmaydi; partial delivery yuborilgan/yuborilmagan sonini alohida beradi. Fake transport bir martalik majburiy API failure’ni qo‘llaydi va regressiya shu holatni tekshiradi.
