@@ -81,7 +81,7 @@ export const OwnerAiProviders: React.FC = () => {
       </div>
       {error ? <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-[14px] text-rose-700">{error}</p> : null}
       <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-[13px] text-emerald-800 dark:text-emerald-200">
-        <span className="font-semibold">Free Only rejimi (doim yoqilgan):</span> faqat bepul modellar chaqiriladi. OpenRouter uchun faqat «:free» modellar; Groq va Mistral uchun provayder o‘zi ko‘rsatgan modellar. Pullik yoki narxi noma’lum modelga o‘tilmaydi. Provayder 402 (to‘lov kerak) qaytarsa, u marshrutdan chiqariladi va siz o‘zingiz qayta yoqmaguningizcha hech qanday so‘rov yuborilmaydi; integratsiya kodi saqlanadi.
+        <span className="font-semibold">Free Only rejimi (doim yoqilgan):</span> model ro‘yxatda ko‘rinishi uning bepul ekanini isbotlamaydi. Gemini faqat bepul tarif tasdiqlanganda; OpenRouter faqat jonli katalogdagi narxi 0 bo‘lgan «:free» modelda; qolgan provayderlar esa aynan shu hisob/model owner tomonidan <span className="font-mono">AI_CONFIRMED_FREE</span> bilan tasdiqlangandagina chaqiriladi. DeepSeek odatda pullik, shuning uchun bepul dalilsiz bloklangan. 402 qaytargan provayder qo‘lda qayta yoqilmaguncha marshrutdan chiqariladi.
       </div>
       {order.length ? (
         <div className="rounded-2xl bg-black/[0.03] px-4 py-3 text-[13px] dark:bg-white/[0.04]">
