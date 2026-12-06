@@ -468,8 +468,8 @@ async function navigation(browser) {
     await ownerPage.getByRole('button', { name: 'SEO sahifalar', exact: true }).click();
     await ownerPage.getByRole('alert').filter({ hasText: 'IndexNow fixture vaqtincha band.' }).waitFor();
     await ownerPage.getByRole('button', { name: 'Qayta yuklash', exact: true }).click();
-    await ownerPage.getByRole('heading', { name: 'IndexNow (Bing, Yandex)', exact: true }).waitFor();
-    assert.equal(await ownerPage.getByRole('region', { name: 'IndexNow holati' }).getAttribute('aria-busy'), 'false');
+    await ownerPage.waitForFunction(() => document.querySelector('[aria-label="IndexNow holati"]')?.getAttribute('aria-busy') === 'false');
+    await ownerPage.getByText('Sitemap URL', { exact: true }).waitFor();
     await shot(ownerPage, 'v13-owner-seo-1440');
     await filter.fill('Levelni aniqlash');
     await ownerPage.getByRole('button', { name: 'Levelni aniqlash', exact: true }).click();
