@@ -452,9 +452,17 @@ async function navigation(browser) {
     assert.equal(login.status(), 200);
     const ownerPage = await context.newPage();
     let indexNowReads = 0;
+    let telegramStatusReads = 0;
     await ownerPage.route('**/api/owner/indexnow', async (route) => {
       if (route.request().method() === 'GET' && indexNowReads++ === 0) {
         await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'IndexNow fixture vaqtincha band.' }) });
+        return;
+      }
+      await route.continue();
+    });
+    await ownerPage.route('**/api/owner/telegram-status', async (route) => {
+      if (route.request().method() === 'POST' && telegramStatusReads++ === 0) {
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Telegram status fixture vaqtincha band.' }) });
         return;
       }
       await route.continue();
@@ -471,6 +479,15 @@ async function navigation(browser) {
     await ownerPage.waitForFunction(() => document.querySelector('[aria-label="IndexNow holati"]')?.getAttribute('aria-busy') === 'false');
     await ownerPage.getByText('Sitemap URL', { exact: true }).waitFor();
     await shot(ownerPage, 'v13-owner-seo-1440');
+    await filter.fill('Telegram bot');
+    await ownerPage.getByRole('button', { name: 'Telegram bot', exact: true }).click();
+    const telegramStatusAlert = ownerPage.getByRole('alert').filter({ hasText: 'Telegram status fixture vaqtincha band.' });
+    await telegramStatusAlert.waitFor();
+    await telegramStatusAlert.getByRole('button', { name: 'Qayta tekshirish', exact: true }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('[aria-label="Telegram bot ko‘rsatkichlari"]')?.getAttribute('aria-busy') === 'false');
+    await telegramStatusAlert.waitFor({ state: 'detached' });
+    await shot(ownerPage, 'v13-owner-telegram-recovered-1440');
+    console.log('PASS Owner Telegram status failure is visible and retryable');
     await filter.fill('Levelni aniqlash');
     await ownerPage.getByRole('button', { name: 'Levelni aniqlash', exact: true }).click();
     const tests = await (await context.request.get(new URL('/api/levels/owner', base).href)).json();
