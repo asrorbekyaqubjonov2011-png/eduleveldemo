@@ -399,7 +399,7 @@ export async function gradeWritingEssayWithAi(params: {
   examSystem?: 'ielts' | 'multilevel' | 'cefr';
   apiKey?: string;
   signal?: AbortSignal;
-}) {
+}, execute: (options: UniversalAiCallOptions) => Promise<string> = executeUniversalAi) {
   const { essayText, taskPrompt, taskType = 'task2', examSystem = 'ielts', apiKey, signal } = params;
 
   const systemInstruction = `You are an official certified IELTS & Multilevel CEFR Master Examiner following the official 2026 Assessment Specification.
@@ -456,7 +456,7 @@ ${essayText}
 Evaluate this essay strictly following the official protocol. Return ONLY valid JSON.`;
 
   try {
-    const raw = await executeUniversalAi({ task: 'writing_grade',
+    const raw = await execute({ task: 'writing_grade',
       apiKey,
       systemInstruction,
       prompt,
@@ -484,7 +484,7 @@ export async function evaluateSpeakingWithAi(params: {
   examSystem?: 'ielts' | 'multilevel' | 'cefr';
   apiKey?: string;
   signal?: AbortSignal;
-}) {
+}, execute: (options: UniversalAiCallOptions) => Promise<string> = executeUniversalAi) {
   const { transcript, topicPrompt, part, durationSeconds = 60, examSystem = 'ielts', apiKey, signal } = params;
 
   const systemInstruction = `You are a certified IELTS & Multilevel Speaking Examiner following Section 14.4 of the Official 2026 Examination Protocol.
@@ -538,7 +538,7 @@ ${transcript}
 Evaluate this speaking performance now. Return ONLY valid JSON.`;
 
   try {
-    const raw = await executeUniversalAi({ task: 'speaking_grade',
+    const raw = await execute({ task: 'speaking_grade',
       apiKey,
       systemInstruction,
       prompt,
