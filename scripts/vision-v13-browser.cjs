@@ -488,6 +488,21 @@ async function navigation(browser) {
     await ownerPage.getByText('Webhook manzili:', { exact: false }).waitFor();
     await shot(ownerPage, 'v13-owner-telegram-recovered-1440');
     console.log('PASS Owner Telegram status failure is visible and retryable');
+    await filter.fill('Kutubxona');
+    await ownerPage.getByRole('button', { name: 'Kutubxona', exact: true }).click();
+    await ownerPage.getByRole('button', { name: 'Yangi Kitob Yuklash', exact: true }).click();
+    const bookTitle = ownerPage.getByLabel('Kitob Nomi', { exact: true });
+    await bookTitle.fill('Qayta urinish fixture kitobi');
+    await ownerPage.route('**/api/books', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture library outage' }),
+    }), { times: 1 });
+    await ownerPage.getByRole('button', { name: 'Kitobni Saqlash', exact: true }).click();
+    await ownerPage.getByRole('alert').filter({ hasText: 'Fixture library outage' }).waitFor();
+    assert.equal(await bookTitle.inputValue(), 'Qayta urinish fixture kitobi');
+    await ownerPage.getByRole('button', { name: 'Yangi kitob oynasini yopish', exact: true }).click();
+    console.log('PASS Owner library keeps a rejected create form retryable');
     await filter.fill('Levelni aniqlash');
     await ownerPage.getByRole('button', { name: 'Levelni aniqlash', exact: true }).click();
     const tests = await (await context.request.get(new URL('/api/levels/owner', base).href)).json();

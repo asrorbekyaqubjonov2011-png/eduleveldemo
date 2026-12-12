@@ -28,6 +28,8 @@ export const DigitalBooksManager: React.FC = () => {
   const [editingBook, setEditingBook] = useState<DigitalBook | null>(null);
   const [isAddingBook, setIsAddingBook] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [mutationBusy, setMutationBusy] = useState<string | null>(null);
 
   const [bookForm, setBookForm] = useState<Partial<DigitalBook>>({
     title: '',
@@ -130,13 +132,20 @@ export const DigitalBooksManager: React.FC = () => {
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mutationBusy) return;
+    setActionError('');
     if (!bookForm.title?.trim()) {
-      alert("Iltimos, kitob nomini kiriting");
+      setActionError('Iltimos, kitob nomini kiriting.');
       return;
     }
 
+    setMutationBusy('create');
     const result = await createBook(bookForm).catch(() => null);
-    if (!result?.success) { alert(result?.message || 'Kitob saqlanmadi.'); return; }
+    setMutationBusy(null);
+    if (!result?.success) {
+      setActionError(result?.message || 'Kitob saqlanmadi. Kiritilgan ma’lumotlar saqlandi, qayta urinishingiz mumkin.');
+      return;
+    }
 
     setSuccessMsg(`"${bookForm.title}" kitobi muvaffaqiyatli qo‘shildi!`);
     setIsAddingBook(false);
@@ -165,19 +174,33 @@ export const DigitalBooksManager: React.FC = () => {
   };
 
   const handleUpdateVipRequirement = async (bookId: string, newVipTier: VIPTier) => {
+    if (mutationBusy) return;
     const target = books.find(b => b.id === bookId);
     if (!target) return;
+    setActionError('');
+    setMutationBusy(`tier:${bookId}`);
     const result = await api.updateBookTier(bookId, newVipTier).catch(() => null);
-    if (!result?.success) { alert(result?.message || 'Tarif saqlanmadi.'); return; }
-    await refreshDb();
+    if (!result?.success) {
+      setActionError(result?.message || 'Tarif saqlanmadi. Oldingi tarif o‘zgarmadi.');
+      setMutationBusy(null);
+      return;
+    }
+    await refreshDb().catch(() => undefined);
+    setMutationBusy(null);
     setSuccessMsg(`"${target.title}" uchun VIP ruxsat darajasi [${newVipTier.toUpperCase()}] ga o‘zgartirildi!`);
     setTimeout(() => setSuccessMsg(''), 3000);
   };
 
   const handleDeleteBook = async (bookId: string, title: string) => {
-    if (confirm(`"${title}" kitobini butunlay o‘chirmoqchimisiz?`)) {
+    if (!mutationBusy && confirm(`"${title}" kitobini butunlay o‘chirmoqchimisiz?`)) {
+      setActionError('');
+      setMutationBusy(`delete:${bookId}`);
       const result = await deleteBook(bookId).catch(() => null);
-      if (!result?.success) { alert(result?.message || 'Kitob o‘chirilmadi.'); return; }
+      setMutationBusy(null);
+      if (!result?.success) {
+        setActionError(result?.message || 'Kitob o‘chirilmadi. Ro‘yxat o‘zgarmadi, qayta urinishingiz mumkin.');
+        return;
+      }
       setSuccessMsg(`"${title}" muvaffaqiyatli o‘chirildi!`);
       setTimeout(() => setSuccessMsg(''), 3000);
     }
@@ -239,6 +262,11 @@ export const DigitalBooksManager: React.FC = () => {
           </div>
         </Reveal>
       )}
+      {actionError ? (
+        <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">
+          {actionError}
+        </p>
+      ) : null}
 
       {/* Filters */}
       <Reveal delay={70}>
@@ -386,6 +414,8 @@ export const DigitalBooksManager: React.FC = () => {
                             <select
                               value={currentVip}
                               onChange={e => handleUpdateVipRequirement(book.id, e.target.value as VIPTier)}
+                              disabled={mutationBusy !== null}
+                              aria-label={`${book.title} VIP talabi`}
                               className={cn(field, 'w-auto cursor-pointer py-1.5 text-[11px] font-bold')}
                             >
                               <option value="free">Barchaga Ochiq (Tekin)</option>
@@ -402,7 +432,10 @@ export const DigitalBooksManager: React.FC = () => {
 
                         <td className="whitespace-nowrap px-5 py-4 text-right">
                           <button
+                            type="button"
                             onClick={() => handleDeleteBook(book.id, book.title)}
+                            disabled={mutationBusy !== null}
+                            aria-label={`${book.title} kitobini o‘chirish`}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line/70 text-ink-muted transition-all hover:border-red-500/40 hover:bg-red-500/[0.06] hover:text-red-600 dark:border-white/10 dark:text-stone-400 dark:hover:text-red-400"
                             title="O‘chirish"
                           >
@@ -438,7 +471,10 @@ export const DigitalBooksManager: React.FC = () => {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddingBook(false)}
+                disabled={mutationBusy === 'create'}
+                aria-label="Yangi kitob oynasini yopish"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink dark:text-stone-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -447,8 +483,9 @@ export const DigitalBooksManager: React.FC = () => {
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div>
-                <label className={label}>Kitob Nomi</label>
+                <label className={label} htmlFor="book-title">Kitob Nomi</label>
                 <input
+                  id="book-title"
                   type="text"
                   required
                   placeholder="Masalan: Cambridge IELTS 19 Academic with Answers"
@@ -460,8 +497,9 @@ export const DigitalBooksManager: React.FC = () => {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className={label}>Muallif / Nashriyot</label>
+                  <label className={label} htmlFor="book-author">Muallif / Nashriyot</label>
                   <input
+                    id="book-author"
                     type="text"
                     required
                     value={bookForm.author}
@@ -471,8 +509,9 @@ export const DigitalBooksManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={label}>Kategoriya</label>
+                  <label className={label} htmlFor="book-category">Kategoriya</label>
                   <select
+                    id="book-category"
                     value={bookForm.category}
                     onChange={e => setBookForm({ ...bookForm, category: e.target.value as any })}
                     className={cn(field, 'cursor-pointer')}
@@ -488,8 +527,9 @@ export const DigitalBooksManager: React.FC = () => {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className={label}>Daraja</label>
+                  <label className={label} htmlFor="book-level">Daraja</label>
                   <select
+                    id="book-level"
                     value={bookForm.level}
                     onChange={e => setBookForm({ ...bookForm, level: e.target.value as any })}
                     className={cn(field, 'cursor-pointer font-bold')}
@@ -504,8 +544,9 @@ export const DigitalBooksManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={label}>Sahifalar</label>
+                  <label className={label} htmlFor="book-pages">Sahifalar</label>
                   <input
+                    id="book-pages"
                     type="number"
                     value={bookForm.pageCount}
                     onChange={e => setBookForm({ ...bookForm, pageCount: Number(e.target.value) })}
@@ -514,8 +555,9 @@ export const DigitalBooksManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={label}>VIP Talab</label>
+                  <label className={label} htmlFor="book-vip">VIP Talab</label>
                   <select
+                    id="book-vip"
                     value={bookForm.requiredVIP}
                     onChange={e => setBookForm({ ...bookForm, requiredVIP: e.target.value as VIPTier })}
                     className={cn(field, 'cursor-pointer font-bold')}
@@ -532,8 +574,9 @@ export const DigitalBooksManager: React.FC = () => {
               </div>
 
               <div>
-                <label className={label}>Muqova Rasmi URL</label>
+                <label className={label} htmlFor="book-cover-url">Muqova Rasmi URL</label>
                 <input
+                  id="book-cover-url"
                   type="text"
                   value={bookForm.coverUrl}
                   onChange={e => setBookForm({ ...bookForm, coverUrl: e.target.value })}
@@ -542,8 +585,8 @@ export const DigitalBooksManager: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className={label}>PDF fayl (o‘qish uchun)</label>
-                <input type="file" accept="application/pdf" onChange={handlePdfPick} disabled={uploadState.busy} className="block w-full text-[12.5px] text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-4 file:py-2 file:text-[12.5px] file:font-semibold file:text-white dark:text-stone-300 dark:file:bg-white dark:file:text-ink" />
+                <label className={label} htmlFor="book-pdf-file">PDF fayl (o‘qish uchun)</label>
+                <input id="book-pdf-file" type="file" accept="application/pdf" onChange={handlePdfPick} disabled={uploadState.busy} className="block w-full text-[12.5px] text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-4 file:py-2 file:text-[12.5px] file:font-semibold file:text-white dark:text-stone-300 dark:file:bg-white dark:file:text-ink" />
                 {bookForm.pdfUrl ? (
                   <p className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">PDF yuklandi: kitob o‘quvchi kutubxonasida o‘qiladi.</p>
                 ) : (
@@ -563,13 +606,14 @@ export const DigitalBooksManager: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className={label}>Muqova rasmini fayldan yuklash</label>
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleCoverPick} disabled={uploadState.busy} className="block w-full text-[12.5px] text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-ink/10 file:px-4 file:py-2 file:text-[12.5px] file:font-semibold file:text-ink dark:text-stone-300 dark:file:bg-white/10 dark:file:text-white" />
+                <label className={label} htmlFor="book-cover-file">Muqova rasmini fayldan yuklash</label>
+                <input id="book-cover-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleCoverPick} disabled={uploadState.busy} className="block w-full text-[12.5px] text-ink-muted file:mr-3 file:rounded-full file:border-0 file:bg-ink/10 file:px-4 file:py-2 file:text-[12.5px] file:font-semibold file:text-ink dark:text-stone-300 dark:file:bg-white/10 dark:file:text-white" />
               </div>
 
               <div>
-                <label className={label}>Tavsif</label>
+                <label className={label} htmlFor="book-description">Tavsif</label>
                 <textarea
+                  id="book-description"
                   rows={2}
                   value={bookForm.description}
                   onChange={e => setBookForm({ ...bookForm, description: e.target.value })}
@@ -578,11 +622,11 @@ export const DigitalBooksManager: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-end gap-2 border-t border-line/70 pt-4 dark:border-white/[0.07]">
-                <Button variant="ghost" size="sm" type="button" onClick={() => setIsAddingBook(false)}>
+                <Button variant="ghost" size="sm" type="button" disabled={mutationBusy === 'create'} onClick={() => setIsAddingBook(false)}>
                   Bekor qilish
                 </Button>
-                <Button variant="ember" size="sm" type="submit" iconLeft={<Save className="h-3.5 w-3.5" />}>
-                  Kitobni Saqlash
+                <Button variant="ember" size="sm" type="submit" disabled={mutationBusy !== null || uploadState.busy} iconLeft={<Save className="h-3.5 w-3.5" />}>
+                  {mutationBusy === 'create' ? 'Saqlanmoqda…' : 'Kitobni Saqlash'}
                 </Button>
               </div>
             </form>
