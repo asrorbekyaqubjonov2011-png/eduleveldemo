@@ -25,6 +25,7 @@ const emptyDraft = (planIds: string[]): Draft => ({
 
 /** Owner: discount codes for VIP purchases. Each plan has its own percent; uses and expiry are optional. */
 export const PromoCodesManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db, refreshDb } = useApp();
   const plans = db.vipPlans || [];
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(plans.map((p) => p.id)));
@@ -167,7 +168,7 @@ export const PromoCodesManager: React.FC = () => {
       ) : (
         <ul className="divide-y divide-line/70 rounded-2xl border border-line/80 dark:divide-white/10 dark:border-white/10">
           {promos.map((p) => {
-            const expired = p.expiresAt ? new Date(p.expiresAt).getTime() <= Date.now() : false;
+            const expired = p.expiresAt ? new Date(p.expiresAt).getTime() <= mountedAt : false;
             const exhausted = p.maxUses > 0 && p.usedCount >= p.maxUses;
             const status = !p.active ? 'O‘chirilgan' : expired ? 'Muddati tugagan' : exhausted ? 'Limit tugagan' : 'Faol';
             return (

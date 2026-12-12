@@ -1,6 +1,8 @@
 import React from 'react';
 import { cn } from './styles';
 
+export { AppAtmosphere } from './AppAtmosphere';
+
 /* =========================================================================
    GLASS SURFACES
    Four calibrated levels of "liquid glass". Level 1 is the lightest ink,

@@ -39,8 +39,9 @@ class ApiService {
 
   async logout() {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {}
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      return response.ok;
+    } catch { return false; }
   }
 
   async googleLogin(data: { email: string; name?: string; avatar?: string; uid?: string; idToken?: string; track?: string }) {
@@ -395,20 +396,22 @@ class ApiService {
   }
 
   // AI Methods
-  async gradeWritingWithAI(essayText: string, taskPrompt: string, taskType: string = 'task2', taskId?: string) {
+  async gradeWritingWithAI(essayText: string, taskPrompt: string, taskType: string = 'task2', taskId?: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/grade-writing', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ essayText, taskPrompt, taskType, taskId })
+      body: JSON.stringify({ essayText, taskPrompt, taskType, taskId }),
+      signal
     });
     return res.json();
   }
 
-  async evaluateSpeakingWithAI(transcript: string, topicPrompt: string, part: number | string = 2, durationSeconds: number = 60, cardId?: string) {
+  async evaluateSpeakingWithAI(transcript: string, topicPrompt: string, part: number | string = 2, durationSeconds: number = 60, cardId?: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/evaluate-speaking', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript, topicPrompt, part, durationSeconds, cardId })
+      body: JSON.stringify({ transcript, topicPrompt, part, durationSeconds, cardId }),
+      signal
     });
     return res.json();
   }
@@ -686,11 +689,12 @@ class ApiService {
     return res.json();
   }
 
-  async askOwnerAssistant(question: string) {
+  async askOwnerAssistant(question: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/owner-assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question })
+      body: JSON.stringify({ question }),
+      signal
     });
     return res.json();
   }
@@ -757,6 +761,14 @@ class ApiService {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(studentData)
+    });
+    return res.json();
+  }
+
+  async awardStudent(id: string, xpDelta: number, coinsDelta: number, expectedXp: number, expectedPoints: number, expectedCoins: number, reason?: string) {
+    const res = await fetch('/api/owner/students/award', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, xpDelta, coinsDelta, expectedXp, expectedPoints, expectedCoins, reason })
     });
     return res.json();
   }
@@ -857,6 +869,13 @@ class ApiService {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(book)
+    });
+    return res.json();
+  }
+
+  async updateBookTier(id: string, requiredVIP: string) {
+    const res = await fetch('/api/books/' + encodeURIComponent(id), {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requiredVIP })
     });
     return res.json();
   }

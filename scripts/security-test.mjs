@@ -229,6 +229,10 @@ const SIGNED_IN_ROUTES = [
       check('deposit without a receipt is refused', noReceipt.status === 400, `got ${noReceipt.status}`);
       const badReceipt = await call('POST', 'deposits/request', { body: { amount: 50000, receiptUrl: 'javascript:alert(1)' }, cookie: depCookie });
       check('deposit receipt must be a web or site link', badReceipt.status === 400, `got ${badReceipt.status}`);
+      const insecureReceipt = await call('POST', 'deposits/request', { body: { amount: 50000, receiptUrl: 'http://example.test/receipt.png' }, cookie: depCookie });
+      check('deposit receipt rejects mixed-content HTTP', insecureReceipt.status === 400, `got ${insecureReceipt.status}`);
+      const protocolRelativeReceipt = await call('POST', 'deposits/request', { body: { amount: 50000, receiptUrl: '//example.test/receipt.png' }, cookie: depCookie });
+      check('deposit receipt rejects protocol-relative hosts', protocolRelativeReceipt.status === 400, `got ${protocolRelativeReceipt.status}`);
       // A test the owner has not published is a draft: students must not receive it.
       const draft = await call('POST', 'tests', { body: { title: 'QA qoralama test', type: 'quiz', published: false, track: 'general', durationMinutes: 5, maxScore: 1 }, cookie: ownerCookie });
       const draftId = draft.json?.test?.id;

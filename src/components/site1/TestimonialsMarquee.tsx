@@ -1,5 +1,6 @@
 'use client';
 import React, { useMemo, useRef } from 'react';
+import Image from 'next/image';
 import { Star, Quote } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ensureGsap, gsap, prefersReducedMotion, subscribeScroll, useGSAP, type ScrollFrame } from '../../lib/motion';
@@ -143,7 +144,7 @@ export const TestimonialsMarquee: React.FC = () => {
                   <Quote className="absolute right-5 top-5 h-8 w-8 text-ember-500/15" />
                   <div className="flex items-center gap-3">
                     {c.photoUrl ? (
-                      <img src={c.photoUrl} alt="" loading="lazy" className="h-11 w-11 rounded-full object-cover ring-2 ring-white/60 dark:ring-white/10" />
+                      <Image unoptimized src={c.photoUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-full object-cover ring-2 ring-white/60 dark:ring-white/10" />
                     ) : (
                       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-[15px] font-bold text-white">
                         {c.name.charAt(0)}

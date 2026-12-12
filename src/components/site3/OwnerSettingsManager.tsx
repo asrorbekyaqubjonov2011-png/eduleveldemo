@@ -255,10 +255,28 @@ const EdubekSettingsCard: React.FC = () => {
   const [files, setFiles] = useState(current.files !== false);
   const [stickers, setStickers] = useState(current.stickers !== false);
   const [status, setStatus] = useState<string | null>(null);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const save = async () => {
-    const res = await api.setEdubekSettings({ greeting: greeting.trim() === EDUBEK_DEFAULT_GREETING ? '' : greeting, animations, voiceNotes, files, stickers });
-    setStatus(res?.success ? 'Saqlandi' : res?.message || 'Saqlab bo‘lmadi');
-    if (res?.success) await refreshDb();
+    if (saveBusy) return;
+    setSaveBusy(true);
+    setSaveFailed(false);
+    setStatus(null);
+    try {
+      const res = await api.setEdubekSettings({ greeting: greeting.trim() === EDUBEK_DEFAULT_GREETING ? '' : greeting, animations, voiceNotes, files, stickers });
+      if (!res?.success) {
+        setSaveFailed(true);
+        setStatus(res?.message || 'Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+        return;
+      }
+      await refreshDb();
+      setStatus('Saqlandi');
+    } catch {
+      setSaveFailed(true);
+      setStatus('Server bilan bog‘lanib bo‘lmadi. Sozlamalar o‘zgarmadi.');
+    } finally {
+      setSaveBusy(false);
+    }
   };
   const sw = (label: string, on: boolean, set: (v: boolean) => void) => (
     <label className="flex items-center justify-between gap-4 text-[13.5px] text-ink dark:text-white">
@@ -280,8 +298,8 @@ const EdubekSettingsCard: React.FC = () => {
         {sw('Fayl biriktirish (rasm, .txt, .docx)', files, setFiles)}
         {sw('Stikerlar', stickers, setStickers)}
         <div className="flex items-center gap-3">
-          <button type="button" onClick={save} className="h-10 rounded-full bg-ink px-5 text-[13px] font-semibold text-white dark:bg-white dark:text-ink">Saqlash</button>
-          {status ? <span role="status" className="text-[12.5px] font-semibold text-ink-muted dark:text-stone-300">{status}</span> : null}
+          <button type="button" onClick={save} disabled={saveBusy} className="h-10 rounded-full bg-ink px-5 text-[13px] font-semibold text-white disabled:cursor-wait disabled:opacity-55 dark:bg-white dark:text-ink">{saveBusy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+          {status ? <span role={saveFailed ? 'alert' : 'status'} className={`text-[12.5px] font-semibold ${saveFailed ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{status}</span> : null}
         </div>
       </div>
     </Card>

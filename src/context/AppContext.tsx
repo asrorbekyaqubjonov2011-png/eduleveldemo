@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from 'react';
 import {
   AppDatabase,
   User,
@@ -13,7 +13,6 @@ import {
   VIPPlan,
   TeacherProfile,
   BackgroundThemeId,
-  DepositTransaction,
   TelegramBotSettings,
   DigitalBook,
   LiveStreamBroadcast,
@@ -47,8 +46,8 @@ interface AppContextType {
   refreshDb: () => Promise<void>;
 
   // Mute & 2-Tier Ban Actions
-  banStudentLevel1: (userId: string, days: number, reason: string) => Promise<void>;
-  unbanStudent: (userId: string) => Promise<void>;
+  banStudentLevel1: (userId: string, days: number, reason: string) => Promise<any>;
+  unbanStudent: (userId: string) => Promise<any>;
 
   // Unified Auth Actions
   unifiedLogin: (loginInput: string, password?: string) => Promise<{ success: boolean; message?: string; role?: 'student' | 'owner' }>;
@@ -201,7 +200,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const saved = localStorage.getItem('edulevel_db_cache');
         const parsed = saved ? JSON.parse(saved) : null;
-        if (parsed && parsed.courses && parsed.teacherProfile && parsed.siteSections) return parsed as AppDatabase;
+        if (parsed?.kind === 'public-db-v1' && parsed.data?.courses && parsed.data?.teacherProfile && parsed.data?.siteSections) {
+          return parsed.data as AppDatabase;
+        }
+        if (saved) localStorage.removeItem('edulevel_db_cache');
       } catch {}
     }
     return EMPTY_DB;
@@ -235,40 +237,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const [currentUser, setCurrentUserState] = useState<User | null>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('edulevel_current_user');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return null;
-  });
+  const [currentUser, setCurrentUserState] = useState<User | null>(null);
 
-  const setCurrentUser = (user: User | null) => {
-    setCurrentUserState(user);
-    if (typeof window !== 'undefined') {
-      if (user) {
-        localStorage.setItem('edulevel_current_user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('edulevel_current_user');
-      }
-    }
-  };
+  const setCurrentUser = useCallback((user: React.SetStateAction<User | null>) => setCurrentUserState(user), []);
+  useEffect(() => {
+    // The httpOnly cookie and /auth/me restore identity. Do not retain personal
+    // profile data or balances in browser storage after the page closes.
+    try { localStorage.removeItem('edulevel_current_user'); } catch {}
+  }, []);
 
-  const [isOwnerAuth, setIsOwnerAuthState] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('edulevel_is_owner_auth') === 'true';
-    }
-    return false;
-  });
+  // Only the server session can grant owner access; localStorage is never proof of it.
+  const [isOwnerAuth, setIsOwnerAuthState] = useState(false);
+  const [publicSessionConfirmed, setPublicSessionConfirmed] = useState(false);
 
   const setIsOwnerAuth = (val: boolean) => {
     setIsOwnerAuthState(val);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('edulevel_is_owner_auth', val ? 'true' : 'false');
+      try { localStorage.removeItem('edulevel_is_owner_auth'); } catch { /* server session remains authoritative */ }
     }
   };
 
@@ -289,8 +274,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       params.delete('lesson');
       const query = params.toString();
       window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
-      setActiveSite('site2_lms');
-      setActiveCourseId(lesson.courseId);
+      const timer = window.setTimeout(() => {
+        setActiveSite('site2_lms');
+        setActiveCourseId(lesson.courseId);
+      }, 0);
+      return () => window.clearTimeout(timer);
     } catch {
       /* storage or history unavailable: the normal start page stays */
     }
@@ -300,9 +288,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync theme
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('theme_preference') as 'light' | 'dark' | null;
+      let saved: 'light' | 'dark' | null = null;
+      try { saved = localStorage.getItem('theme_preference') as 'light' | 'dark' | null; } catch {}
       if (saved) {
-        setTheme(saved);
+        const selected = saved;
+        queueMicrotask(() => setTheme(selected));
         if (saved === 'dark') document.documentElement.classList.add('dark');
         else document.documentElement.classList.remove('dark');
       } else {
@@ -319,36 +309,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         document.documentElement.classList.remove('dark');
       }
-      localStorage.setItem('theme_preference', next);
+      try { localStorage.setItem('theme_preference', next); } catch {}
       return next;
     });
   };
 
-  // Cache changes to localStorage
+  // Persist only guest projections. Owner snapshots contain unpublished answer
+  // keys and student profiles contain personal data; old unscoped caches are ignored.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('edulevel_db_cache', JSON.stringify(db));
-    }
-  }, [db]);
+    if (!publicSessionConfirmed || !dbReady || currentUser || isOwnerAuth || db.ownerUsername ||
+        db.users?.some((user) => user.email || user.phone || user.balance)) return;
+    try { localStorage.setItem('edulevel_db_cache', JSON.stringify({ kind: 'public-db-v1', data: db })); } catch {}
+  }, [db, dbReady, currentUser, isOwnerAuth, publicSessionConfirmed]);
 
-  const refreshDb = async () => {
-    try {
-      const data = await api.fetchAllDb();
-      if (data && data.courses) {
-        setDb((prev) => ({ ...prev, ...data }));
-        setDbReady(true);
-        setDbError(null);
-        if (currentUser && currentUser.role === 'student') {
-          const fresh = data.users.find((u) => u.id === currentUser.id);
-          if (fresh) setCurrentUser(fresh);
-        }
-      }
-    } catch (e) {
-      setDbError((e as Error)?.message || 'Server bilan aloqa yo‘q');
-    } finally {
-      setLoading(false);
+  const refreshGeneration = useRef(0);
+  const refreshRun = useRef<{ generation: number; requested: boolean; promise: Promise<void> } | null>(null);
+  const refreshDb = useCallback((): Promise<void> => {
+    const generation = refreshGeneration.current;
+    const existing = refreshRun.current;
+    if (existing?.generation === generation) {
+      // A mutation may finish while a poll is in flight. Queue one fresh snapshot instead of
+      // overlapping requests or returning the potentially stale first response.
+      existing.requested = true;
+      return existing.promise;
     }
-  };
+
+    const run = { generation, requested: false, promise: Promise.resolve() };
+    run.promise = (async () => {
+      do {
+        run.requested = false;
+        try {
+          const data = await api.fetchAllDb();
+          if (refreshGeneration.current !== generation) return;
+          if (data && data.courses) {
+            setDb((prev) => ({ ...prev, ...data }));
+            setDbReady(true);
+            setDbError(null);
+            setCurrentUser((previous) => previous?.role === 'student'
+              ? data.users.find((user) => user.id === previous.id) || previous
+              : previous);
+          }
+        } catch (e) {
+          if (refreshGeneration.current === generation) setDbError((e as Error)?.message || 'Server bilan aloqa yo‘q');
+        } finally {
+          if (refreshGeneration.current === generation) setLoading(false);
+        }
+      } while (run.requested && refreshGeneration.current === generation);
+    })().finally(() => {
+      if (refreshRun.current === run) refreshRun.current = null;
+    });
+    refreshRun.current = run;
+    return run.promise;
+  }, [setCurrentUser]);
 
   useEffect(() => {
     // Sync client auth state with the server session (httpOnly cookie).
@@ -356,42 +368,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .getSession()
       .then((res: any) => {
         if (res?.authenticated && res.role === 'owner') {
+          setPublicSessionConfirmed(false);
           setIsOwnerAuth(true);
         } else if (res?.authenticated && res.role === 'student' && res.user) {
+          setPublicSessionConfirmed(false);
           setIsOwnerAuth(false);
           setCurrentUser(res.user);
         } else {
           setIsOwnerAuth(false);
           setCurrentUser(null);
+          setPublicSessionConfirmed(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setPublicSessionConfirmed(false);
+        setIsOwnerAuth(false);
+        setCurrentUser(null);
+      });
     // The database request does not depend on the session answer (the server reads the cookie
     // itself), so both run at once instead of one after the other.
-    refreshDb();
-  }, []);
+    Promise.resolve().then(refreshDb);
+  }, [refreshDb, setCurrentUser]);
 
 
 
 
   const banStudentLevel1 = async (userId: string, days: number, reason: string) => {
     const bannedUntil = days > 0 ? new Date(Date.now() + days * 86400 * 1000).toISOString() : 'forever';
-    setDb(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true } : u)
-    }));
-    await api.updateStudentFull({ id: userId, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true });
-    await refreshDb();
+    const result = await api.updateStudentFull({ id: userId, banLevel: 1, bannedUntil, banReason: reason, isBlocked: true });
+    if (result.success) await refreshDb();
+    return result;
   };
 
 
   const unbanStudent = async (userId: string) => {
-    setDb(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined } : u)
-    }));
-    await api.updateStudentFull({ id: userId, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined });
-    await refreshDb();
+    const result = await api.updateStudentFull({ id: userId, banLevel: 0, isBlocked: false, bannedUntil: undefined, banReason: undefined });
+    if (result.success) await refreshDb();
+    return result;
   };
 
   // Unified login
@@ -399,6 +412,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.unifiedLogin(loginInput, password);
       if (res.success) {
+        refreshGeneration.current += 1;
         if (res.role === 'owner') {
           setIsOwnerAuth(true);
           setActiveSite('site3_owner');
@@ -420,6 +434,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.googleLogin(googleData);
       if (res.success && res.user) {
+        refreshGeneration.current += 1;
         setCurrentUser(res.user);
         setActiveSite('site2_lms');
         void refreshDb();
@@ -435,6 +450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.registerStudent(data);
       if (res.success && res.user) {
+        refreshGeneration.current += 1;
         setCurrentUser(res.user);
         setActiveSite('site2_lms');
         void refreshDb();
@@ -452,13 +468,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return res;
   };
 
-  const logout = () => {
-    api.logout();
+  const logout = async () => {
+    if (!await api.logout()) {
+      window.alert('Chiqib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.');
+      return;
+    }
+    refreshGeneration.current += 1;
     setCurrentUser(null);
     setIsOwnerAuth(false);
+    setPublicSessionConfirmed(false);
+    setDb(EMPTY_DB);
+    setDbReady(false);
     setActiveSite('site1_open');
     setActiveCourseId(null);
     setActiveTestId(null);
+    void refreshDb().finally(() => setPublicSessionConfirmed(true));
   };
 
   const toggleLessonCompletion = async (lessonId: string) => {
@@ -466,9 +490,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await api.toggleLessonComplete(currentUser.id, lessonId);
       if (res.success) {
-        setCurrentUser({ ...currentUser, completedLessons: res.completedLessons, xp: res.xp });
+        setCurrentUser((previous) => previous ? { ...previous, completedLessons: res.completedLessons, xp: res.xp } : previous);
+        await refreshDb();
       }
-      await refreshDb();
     } catch (e) {
       console.error(e);
     }
@@ -495,76 +519,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       timeSpentSeconds: timeSpent,
       ...extra
     });
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   // Owner actions
   const createCourse = async (course: Partial<Course>) => {
     const res = await api.createCourse(course);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateCourse = async (id: string, course: Partial<Course>) => {
     const res = await api.updateCourse(id, course);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteCourse = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      courses: prev.courses.filter((c) => c.id !== id),
-      lessons: prev.lessons.filter((l) => l.courseId !== id)
-    }));
     const res = await api.deleteCourse(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createLesson = async (lesson: Partial<Lesson>) => {
     const res = await api.createLesson(lesson);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateLesson = async (id: string, lesson: Partial<Lesson>) => {
     const res = await api.updateLesson(id, lesson);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteLesson = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      lessons: prev.lessons.filter((l) => l.id !== id)
-    }));
     const res = await api.deleteLesson(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createTest = async (test: Partial<Test>) => {
     const res = await api.createTest(test);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateTest = async (id: string, test: Partial<Test>) => {
     const res = await api.updateTest(id, test);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteTest = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      tests: prev.tests.filter((t) => t.id !== id),
-      questions: prev.questions.filter((q) => q.testId !== id)
-    }));
     const res = await api.deleteTest(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -576,74 +586,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       durationMinutes: readingTest.durationMinutes || 60,
       passages: readingTest.passages || []
     };
-    setDb((prev) => ({
-      ...prev,
-      readingTests: [newTest, ...(prev.readingTests || [])]
-    }));
     const res = await api.createReadingTest(newTest);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteReadingTest = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      readingTests: (prev.readingTests || []).filter((t) => t.id !== id)
-    }));
     const res = await api.deleteReadingTest(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createQuestion = async (q: Partial<Question>) => {
     const res = await api.createQuestion(q);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteQuestion = async (id: string) => {
-    setDb((prev) => ({
-      ...prev,
-      questions: prev.questions.filter((q) => q.id !== id)
-    }));
     const res = await api.deleteQuestion(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createStudentResult = async (result: Partial<StudentResult>) => {
     const res = await api.createStudentResult(result);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateStudentResult = async (id: string, result: Partial<StudentResult>) => {
     const res = await api.updateStudentResult(id, result);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteStudentResult = async (id: string) => {
     const res = await api.deleteStudentResult(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateSiteSections = async (sections: SiteSection[]) => {
     const res = await api.updateSiteSections(sections);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateVIPPlans = async (plans: VIPPlan[]) => {
     const res = await api.updateVIPPlans(plans);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateStudentVIP = async (userId: string, vipTier: string, days: number) => {
     const res = await api.updateStudentVIP(userId, vipTier, days);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -674,9 +672,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const claimDailyQuest = async () => economy({ action: 'daily_quest' });
 
   const updateShopItems = async (items: any[]) => {
-    setDb((prev) => ({ ...prev, shopItems: items }));
     const res = await api.updateShopItems(items);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -688,67 +685,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const ownerReviews = async (body: Record<string, unknown>) => {
     const res = await api.ownerReviews(body);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateFaqs = async (faqs: any[]) => {
-    setDb((prev) => ({ ...prev, faqs }));
     const res = await api.updateFaqs(faqs);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const toggleStudentBlock = async (userId: string) => {
     const res = await api.toggleStudentBlock(userId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const createSupportTicket = async (ticket: any) => {
     const res = await api.createSupportTicket(ticket);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const replySupportTicket = async (ticketId: string, reply: string) => {
     const res = await api.replySupportTicket(ticketId, reply);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateTeacherProfile = async (profile: Partial<TeacherProfile>) => {
-    setDb((prev) => ({
-      ...prev,
-      teacherProfile: { ...prev.teacherProfile, ...profile }
-    }));
-    return await api.updateTeacherProfile(profile);
+    const result = await api.updateTeacherProfile(profile);
+    if (result?.success && result.teacherProfile) {
+      setDb((prev) => ({ ...prev, teacherProfile: result.teacherProfile }));
+    }
+    return result;
   };
 
   const updateSiteTheme = async (themeConfig: { activeBackground: BackgroundThemeId; allowUserThemeOverride?: boolean }) => {
-    setDb((prev) => ({
-      ...prev,
-      siteTheme: { ...prev.siteTheme, ...themeConfig }
-    }));
-    return await api.updateSiteTheme(themeConfig);
+    const result = await api.updateSiteTheme(themeConfig);
+    if (result?.success && result.siteTheme) {
+      setDb((prev) => ({ ...prev, siteTheme: result.siteTheme }));
+    }
+    return result;
   };
 
 
 
   const updateStudentFull = async (studentData: any) => {
+    const result = await api.updateStudentFull(studentData);
+    if (!result?.success) return result;
     setDb((prev) => ({
       ...prev,
-      users: prev.users.map((u) => (u.id === studentData.id ? { ...u, ...studentData } : u))
+      users: prev.users.map((u) => (u.id === studentData.id ? { ...u, ...result.user } : u))
     }));
-    return await api.updateStudentFull(studentData);
+    return result;
   };
 
   const deleteStudent = async (studentId: string) => {
-    setDb((prev) => ({
-      ...prev,
-      users: prev.users.filter((u) => u.id !== studentId)
-    }));
-    return await api.deleteStudent(studentId);
+    const result = await api.deleteStudent(studentId);
+    if (result?.success) await refreshDb();
+    return result;
   };
 
   const adjustStudentPointsAndCoins = async (
@@ -757,47 +753,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     coinsDelta: number,
     reason?: string
   ) => {
-    let updatedTargetUser: User | null = null;
-
-    setDb((prev) => {
-      const updatedUsers = prev.users.map((u) => {
-        if (u.id === userId) {
-          const newXp = Math.max(0, (u.xp || 0) + xpDelta);
-          const newPoints = Math.max(0, (u.points || 0) + xpDelta);
-          const newCoins = Math.max(0, (u.coins || 0) + coinsDelta);
-          const updated = { ...u, xp: newXp, points: newPoints, coins: newCoins };
-          updatedTargetUser = updated;
-          return updated;
-        }
-        return u;
-      });
-      return { ...prev, users: updatedUsers };
-    });
-
-    if (currentUser && currentUser.id === userId) {
-      setCurrentUser({
-        ...currentUser,
-        xp: Math.max(0, (currentUser.xp || 0) + xpDelta),
-        points: Math.max(0, (currentUser.points || 0) + xpDelta),
-        coins: Math.max(0, (currentUser.coins || 0) + coinsDelta)
-      });
+    const target = db.users.find((user) => user.id === userId);
+    if (!target) return { success: false, message: 'O‘quvchi topilmadi.' };
+    const result = await api.awardStudent(userId, xpDelta, coinsDelta, target.xp || 0, target.points || 0, target.coins || 0, reason);
+    if (result?.success && result.user) {
+      setDb((prev) => ({ ...prev, users: prev.users.map((user) => user.id === userId ? { ...user, ...result.user } : user) }));
+      if (currentUser?.id === userId) setCurrentUser((previous) => previous ? { ...previous, ...result.user } : previous);
     }
-
-    if (updatedTargetUser) {
-      await api.updateStudentFull(updatedTargetUser);
-    }
-    return { success: true };
+    return result;
   };
 
   const updateStudentProfile = async (profileData: Partial<User>) => {
     if (!currentUser) return;
-    const updated = { ...currentUser, ...profileData };
-    setCurrentUser(updated);
-    setDb((prev) => ({
-      ...prev,
-      users: prev.users.map((u) => (u.id === currentUser.id ? updated : u))
-    }));
-    return await api.updateStudentProfile({ id: currentUser.id, ...profileData });
+    const result = await api.updateStudentProfile({ id: currentUser.id, ...profileData });
+    if (result?.success && result.user) {
+      setCurrentUser((previous) => previous ? { ...previous, ...result.user } : previous);
+      setDb((prev) => ({ ...prev, users: prev.users.map((user) => user.id === currentUser.id ? { ...user, ...result.user } : user) }));
+    }
+    return result;
   };
 
 
@@ -812,29 +785,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     if (!currentUser) return;
     const cleanTg = (telegramUsername || currentUser.telegramUsername || '').replace(/^@/, '');
-    const code = `DEP-${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const newTx: DepositTransaction = {
-      id: `dep-${Date.now()}`,
-      userId: currentUser.id,
-      userName: `${currentUser.name} ${currentUser.surname || ''}`.trim(),
-      userPhone: currentUser.phone,
-      telegramUsername: cleanTg,
-      amount: Number(amount),
-      status: 'pending',
-      method: method as any,
-      paymentCode: code,
-      receiptUrl: receiptUrl || '',
-      cardNumber: db.telegramBotSettings?.cardNumber || '',
-      note: note || `Depozit kodi: ${code}`,
-      createdAt: new Date().toISOString()
-    };
-
-    setDb((prev) => ({
-      ...prev,
-      depositTransactions: [newTx, ...(prev.depositTransactions || [])]
-    }));
-
     const res = await api.requestDeposit({
       userId: currentUser.id,
       userName: `${currentUser.name} ${currentUser.surname || ''}`.trim(),
@@ -847,28 +797,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       note
     });
 
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const approveDeposit = async (depositId: string) => {
     const res = await api.approveDeposit(depositId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const rejectDeposit = async (depositId: string) => {
     const res = await api.rejectDeposit(depositId);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const updateBotSettings = async (settings: Partial<TelegramBotSettings>) => {
-    setDb((prev) => ({
-      ...prev,
-      telegramBotSettings: { ...prev.telegramBotSettings, ...settings }
-    }));
-    return await api.updateBotSettings(settings);
+    const result = await api.updateBotSettings(settings);
+    if (result?.success && result.botSettings) {
+      setDb((prev) => ({ ...prev, telegramBotSettings: result.botSettings }));
+    }
+    return result;
   };
 
   // AI & New Features
@@ -904,13 +854,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createBook = async (book: Partial<DigitalBook>) => {
     const res = await api.createBook(book);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
   const deleteBook = async (id: string) => {
     const res = await api.deleteBook(id);
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 
@@ -926,7 +876,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const broadcastLiveStream = async (isLive: boolean, title: string, telegramChannel: string, streamUrl: string) => {
     const res = await api.broadcastLiveStream({ isLive, title, telegramChannel, streamUrl });
-    await refreshDb();
+    if (res.success) await refreshDb();
     return res;
   };
 

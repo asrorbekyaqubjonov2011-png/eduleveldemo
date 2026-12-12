@@ -73,6 +73,8 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
   const [chosenId, setChosenId] = useState<string | null>(() => takePendingLesson(lessons));
   const botUsername = (db.telegramBotSettings?.botUsername || '').replace(/^@/, '');
   const [tab, setTab] = useState<Tab>('konspekt');
+  const [progressBusy, setProgressBusy] = useState(false);
+  const [progressError, setProgressError] = useState('');
   const activeIndex = Math.max(0, lessons.findIndex((l) => l.id === chosenId));
   const active: Lesson | undefined = lessons[chosenId ? activeIndex : firstOpen >= 0 ? firstOpen : 0];
 
@@ -106,18 +108,37 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <button onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink dark:text-stone-300">
-            <ChevronLeft className="h-4 w-4" /> Kurslar
-          </button>
-          <h1 className="truncate text-2xl font-extrabold text-ink dark:text-white">{course.title}</h1>
-          <p className="text-[13px] text-ink-muted dark:text-stone-400">
-            {doneCount} / {lessons.length} dars tugatildi
-          </p>
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-ink/[0.08] sm:w-56 dark:bg-white/10" aria-hidden="true">
-          <div className="h-full rounded-full bg-gradient-to-r from-[#ffa149] to-[#f2650f] transition-[width] duration-500" style={{ width: `${lessons.length ? (doneCount / lessons.length) * 100 : 0}%` }} />
+      <header className="liquid-glass relative isolate overflow-hidden rounded-[30px] p-5 sm:p-7">
+        <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 -z-10 h-56 w-56 rounded-full bg-ember-400/20 blur-3xl dark:bg-ember-500/10" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-28 left-1/4 -z-10 h-52 w-52 rounded-full bg-sky-400/10 blur-3xl dark:bg-sky-400/[0.06]" />
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <button onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink dark:text-stone-300">
+              <ChevronLeft className="h-4 w-4" /> Kurslar
+            </button>
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-ember-700 dark:text-ember-300">O‘quv yo‘li · {course.level || course.track || 'Kurs'}</div>
+            <h1 className="mt-1 truncate font-display text-[clamp(1.55rem,3vw,2.2rem)] font-extrabold tracking-[-0.035em] text-ink dark:text-white">{course.title}</h1>
+            <p className="mt-1 text-[13px] text-ink-muted dark:text-stone-400">
+              {doneCount} / {lessons.length} dars tugatildi
+            </p>
+          </div>
+          <div className="w-full sm:w-64">
+            <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted dark:text-stone-400">
+              <span>Umumiy progress</span>
+              <span className="tabular-nums text-ink dark:text-white">{Math.round((doneCount / lessons.length) * 100)}%</span>
+            </div>
+            <div
+              className="h-2.5 w-full overflow-hidden rounded-full bg-ink/[0.08] ring-1 ring-black/[0.03] dark:bg-white/10 dark:ring-white/10"
+              role="progressbar"
+              aria-label={`${course.title} kursi bajarilishi`}
+              aria-valuemin={0}
+              aria-valuemax={lessons.length}
+              aria-valuenow={doneCount}
+              aria-valuetext={`${doneCount} / ${lessons.length} dars tugatildi`}
+            >
+              <div className="h-full rounded-full bg-gradient-to-r from-[#ffa149] via-[#f2650f] to-[#e8457a] shadow-[0_0_18px_rgba(242,101,15,0.35)] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${(doneCount / lessons.length) * 100}%` }} />
+            </div>
+          </div>
         </div>
       </header>
 
@@ -131,7 +152,7 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
             </div>
           ) : (
             <>
-              <div className="aspect-video overflow-hidden rounded-3xl bg-black shadow-lg">
+              <div className="aspect-video overflow-hidden rounded-[28px] bg-black shadow-[0_28px_70px_-38px_rgba(15,23,42,0.75)] ring-1 ring-black/10 dark:ring-white/10">
                 <LessonVideo
                   key={active.id}
                   url={active.videoUrl}
@@ -143,7 +164,7 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
                 />
               </div>
 
-              <div className="flex flex-col gap-4 rounded-3xl border border-line/80 bg-white/80 p-5 sm:flex-row sm:items-start sm:justify-between dark:border-white/10 dark:bg-white/[0.03]">
+              <div className="liquid-glass flex flex-col gap-4 rounded-[26px] p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-ember-700 dark:text-ember-300">
                     {index + 1}-dars · {lessonBotCode(active)}
@@ -169,22 +190,37 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
                   ) : (
                     <button
                       onClick={async () => {
-                        await api.markLessonWatched(active.id, progress?.position || 0);
-                        await refreshDb();
-                        setTab('test');
+                        if (progressBusy) return;
+                        setProgressBusy(true);
+                        setProgressError('');
+                        try {
+                          const result = await api.markLessonWatched(active.id, progress?.position || 0);
+                          if (!result?.success) {
+                            setProgressError(result?.message || 'Dars holati saqlanmadi. Qayta urinib ko‘ring.');
+                            return;
+                          }
+                          await refreshDb();
+                          setTab('test');
+                        } catch {
+                          setProgressError('Server bilan bog‘lanib bo‘lmadi. Dars holati o‘zgartirilmadi.');
+                        } finally {
+                          setProgressBusy(false);
+                        }
                       }}
+                      disabled={progressBusy}
                       className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] px-5 text-[14px] font-semibold text-white shadow-[0_14px_30px_-14px_rgba(242,101,15,0.8)]"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Darsni ko‘rib bo‘ldim
+                      <CheckCircle2 className="h-4 w-4" /> {progressBusy ? 'Saqlanmoqda…' : 'Darsni ko‘rib bo‘ldim'}
                     </button>
                   )}
+                  {progressError ? <span role="alert" className="max-w-xs text-[12px] font-semibold text-rose-700 dark:text-rose-300">{progressError}</span> : null}
                   <span className="text-[12px] text-ink-muted dark:text-stone-400">
                     Testdan kamida {active.requiredPassingPercent || 70}% to‘plang
                   </span>
                 </div>
               </div>
 
-              <nav className="flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/70 p-1.5 dark:border-white/10 dark:bg-white/[0.03]" aria-label="Dars bo‘limlari">
+              <nav className="liquid-glass flex gap-1.5 overflow-x-auto rounded-[20px] p-1.5" aria-label="Dars bo‘limlari">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
@@ -200,7 +236,7 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
                 ))}
               </nav>
 
-              <section className="rounded-3xl border border-line/80 bg-white/80 p-6 dark:border-white/10 dark:bg-white/[0.03]">
+              <section className="liquid-glass min-h-40 rounded-[26px] p-6">
                 {tab === 'konspekt' ? <KonspektPanel lesson={active} /> : null}
                 {tab === 'materiallar' ? <MaterialsPanel lesson={active} /> : null}
                 {tab === 'vazifa' ? <HomeworkPanel lesson={active} /> : null}
@@ -225,7 +261,7 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
           )}
         </main>
 
-        <aside className="space-y-2" aria-label="Darslar ro‘yxati">
+        <aside className="space-y-2 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1" aria-label="Darslar ro‘yxati">
           {lessons.map((l, i) => {
             const isDone = completed.has(l.id);
             const open = isUnlocked(i);
@@ -236,8 +272,8 @@ const LessonPlayer: React.FC<{ course: Course; onBack: () => void }> = ({ course
                 onClick={() => selectLesson(l, i)}
                 disabled={!open}
                 aria-current={current ? 'step' : undefined}
-                className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                  current ? 'border-ember-500/50 bg-ember-500/10' : 'border-line/80 bg-white/70 hover:border-ink/25 dark:border-white/10 dark:bg-white/[0.03]'
+                className={`group flex min-h-[58px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-[border-color,background-color,transform,box-shadow] duration-300 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                  current ? 'border-ember-500/50 bg-ember-500/10 shadow-[0_14px_35px_-24px_rgba(242,101,15,0.85)]' : 'border-line/80 bg-white/70 hover:-translate-y-0.5 hover:border-ink/25 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.03]'
                 }`}
               >
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${isDone ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-ink/[0.07] text-ink dark:bg-white/10 dark:text-white'}`}>

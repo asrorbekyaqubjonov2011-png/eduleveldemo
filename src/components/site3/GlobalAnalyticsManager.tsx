@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -35,6 +35,7 @@ import {
 import { Glass, Button, Pill } from '../ui';
 import { Reveal, Counter } from '../ui/motion-primitives';
 import { field, label, cn } from '../ui/styles';
+import { buildOwnerActivitySeries, type OwnerActivityRecord } from '../../lib/ownerAnalytics';
 
 const TOOLTIP_STYLE: React.CSSProperties = {
   backgroundColor: 'rgba(253,251,248,0.96)',
@@ -47,6 +48,7 @@ const TOOLTIP_STYLE: React.CSSProperties = {
 };
 
 export const GlobalAnalyticsManager: React.FC = () => {
+  const [mountedAt] = useState(Date.now);
   const { db } = useApp();
 
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
@@ -57,7 +59,14 @@ export const GlobalAnalyticsManager: React.FC = () => {
   const [reportFocus, setReportFocus] = useState<string>('comprehensive');
   const [isGeneratingAiReport, setIsGeneratingAiReport] = useState<boolean>(false);
   const [generatedReport, setGeneratedReport] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
 
   // Platform KPIs
   const totalStudents = db.users.filter(u => u.role === 'student' || (u as any).role !== 'owner').length;
@@ -67,19 +76,19 @@ export const GlobalAnalyticsManager: React.FC = () => {
   const totalLessons = db.lessons.length;
 
   // KPI trends from stored records only (no estimates).
-  const nowMs = Date.now();
+  const nowMs = mountedAt;
   const inWindow = (iso: string | undefined, fromDays: number, toDays: number) => {
     if (!iso) return false;
     const t = new Date(iso).getTime();
     return t <= nowMs - toDays * 86400000 && t > nowMs - fromDays * 86400000;
   };
-  const activityRecords = [
+  const trendRecords = [
     ...(db.testAttempts || []).map((a) => ({ userId: a.userId, at: a.createdAt })),
     ...(db.exerciseAttempts || []).map((a) => ({ userId: a.userId, at: a.createdAt })),
     ...(db.lessonProgress || []).map((p) => ({ userId: p.userId, at: p.updatedAt }))
   ];
-  const activeLast30 = new Set(activityRecords.filter((r) => inWindow(r.at, 30, 0)).map((r) => r.userId)).size;
-  const activePrev30 = new Set(activityRecords.filter((r) => inWindow(r.at, 60, 30)).map((r) => r.userId)).size;
+  const activeLast30 = new Set(trendRecords.filter((r) => inWindow(r.at, 30, 0)).map((r) => r.userId)).size;
+  const activePrev30 = new Set(trendRecords.filter((r) => inWindow(r.at, 60, 30)).map((r) => r.userId)).size;
   const activeTrend = activePrev30 > 0 ? Math.round(((activeLast30 - activePrev30) / activePrev30) * 100) : null;
   const scoredAttempts = (db.testAttempts || []).filter((a) => a.maxScore > 0);
   const averageScorePct = scoredAttempts.length
@@ -99,8 +108,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
     });
   });
 
-  // Blend with realistic base volume so chart is rich even before thousands of transactions
-  const topProducts = baseItems.map((item, idx) => {
+  const topProducts = baseItems.map((item) => {
     const recordedSales = salesMap[item.id] || 0;
     const unitsSold = recordedSales;
     const totalCoins = unitsSold * item.pricePoints;
@@ -116,24 +124,19 @@ export const GlobalAnalyticsManager: React.FC = () => {
     };
   }).sort((a, b) => b.unitsSold - a.unitsSold);
 
-  const top5BarData = topProducts.slice(0, 5).map(p => ({
-    name: p.title.length > 18 ? p.title.slice(0, 16) + '..' : p.title,
-    dona: p.unitsSold,
-    ballar: Math.round(p.totalCoins / 100)
-  }));
-
-  // Daily activity for the last 14 days (Tashkent days), computed from stored records only.
-  const TASHKENT_OFFSET = 5 * 3600 * 1000;
-  const dayOf = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + TASHKENT_OFFSET).toISOString().slice(0, 10) : '');
-  const today = new Date(Date.now() + TASHKENT_OFFSET);
-  const lastDays = Array.from({ length: 14 }, (_, i) => new Date(today.getTime() - (13 - i) * 86400000).toISOString().slice(0, 10));
-  const activityData = lastDays.map((day) => {
-    const attempts = (db.testAttempts || []).filter((a) => dayOf(a.createdAt) === day);
-    const watched = (db.lessonProgress || []).filter((p) => dayOf(p.updatedAt) === day);
-    const exercises = (db.exerciseAttempts || []).filter((a) => dayOf(a.createdAt) === day);
-    const active = new Set([...attempts, ...watched, ...exercises].map((r) => r.userId));
-    return { date: day.slice(5), activeUsers: active.size, testsSolved: attempts.length + exercises.length, lessonsWatched: watched.length };
-  });
+  // Daily activity comes only from stored attempts/progress. Track is resolved
+  // from the event's content first and the learner profile only as a legacy fallback.
+  const userTracks = new Map(db.users.map((user) => [user.id, user.track]));
+  const testTracks = new Map(db.tests.map((test) => [test.id, test.track]));
+  const exerciseTracks = new Map((db.exercises || []).map((exercise) => [exercise.id, exercise.track === 'all' ? undefined : exercise.track]));
+  const lessonTracks = new Map(db.lessons.map((lesson) => [lesson.id, lesson.track || db.courses.find((course) => course.id === lesson.courseId)?.track]));
+  const activityRecords: OwnerActivityRecord[] = [
+    ...(db.testAttempts || []).map((attempt) => ({ userId: attempt.userId, at: attempt.createdAt, kind: 'test' as const, track: attempt.track || testTracks.get(attempt.testId) || userTracks.get(attempt.userId) })),
+    ...(db.exerciseAttempts || []).map((attempt) => ({ userId: attempt.userId, at: attempt.createdAt, kind: 'exercise' as const, track: exerciseTracks.get(attempt.exerciseId) || userTracks.get(attempt.userId) })),
+    ...(db.lessonProgress || []).map((progress) => ({ userId: progress.userId, at: progress.updatedAt, kind: 'lesson' as const, track: lessonTracks.get(progress.lessonId) || userTracks.get(progress.userId) }))
+  ];
+  const rangeDays = Number.parseInt(timeRange, 10) as 7 | 30 | 90;
+  const activityData = buildOwnerActivitySeries(activityRecords, rangeDays, mountedAt, selectedTrack);
 
   // Category distribution for the pie chart, from real sales.
   const CATEGORY_LABEL: Record<string, string> = { book: 'PDF kitoblar', frame: 'Ramkalar', color: 'Ism ranglari & titullar', badge: 'Ism ranglari & titullar', booster: 'Booster & himoya' };
@@ -143,13 +146,18 @@ export const GlobalAnalyticsManager: React.FC = () => {
     const label = CATEGORY_LABEL[p.category] || 'Boshqa';
     byCategory.set(label, (byCategory.get(label) || 0) + p.unitsSold);
   });
-  const categoryDistribution = Array.from(byCategory.entries()).map(([name, value], i) => ({ name, value, color: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }));
+  const totalCategorySales = Array.from(byCategory.values()).reduce((sum, count) => sum + count, 0);
+  const categoryDistribution = Array.from(byCategory.entries())
+    .filter(([, value]) => value > 0)
+    .map(([name, value], i) => ({ name, value, percent: totalCategorySales ? Math.round((value / totalCategorySales) * 100) : 0, color: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }));
 
   // AI report: the server builds the answer from real platform data (owner assistant).
   // No numbers are invented here; on failure the owner is told so.
   const handleGenerateAiReport = async () => {
     setIsGeneratingAiReport(true);
     setGeneratedReport(null);
+    setReportError(null);
+    setCopyError(null);
 
     const cohortInfo =
       reportCohort === 'all'
@@ -164,24 +172,40 @@ export const GlobalAnalyticsManager: React.FC = () => {
       .slice(0, 3)
       .map((p) => `${p.title} (${p.unitsSold} dona)`)
       .join(', ');
-    const question = `Quyidagi haqiqiy platforma ma'lumotlari asosida o'zbek tilida o'quvchilar hisobotini tuz. Faqat ma'lumotda berilgan raqamlardan foydalan, yangi raqam o'ylab topma. Kohorta: ${cohortInfo}. Ro'yxatdan o'tganlar: ${totalStudents}. Faol streak: ${activeStreakStudents}. Topshirilgan testlar: ${totalAttempts}. Eng ko'p sotilganlar: ${topList || "hali sotuv yo'q"}. Bo'limlar: 1) qisqa xulosa, 2) ko'nikmalar, 3) faollik, 4) ustoz uchun tavsiyalar. Ma'lumot yetarli bo'lmasa, shuni aniq yoz.`;
+    const cohortUsers = db.users.filter((user) => user.role !== 'owner' && (reportCohort === 'all' || user.track === reportCohort));
+    const cohortIds = new Set(cohortUsers.map((user) => user.id));
+    const cohortAttempts = (db.testAttempts || []).filter((attempt) => cohortIds.has(attempt.userId));
+    const cohortStreaks = cohortUsers.filter((user) => (user.streakDays || 0) >= 3).length;
+    const focusLabel: Record<string, string> = {
+      comprehensive: "to'liq akademik tahlil va dars rejasi",
+      bottlenecks: "zaif tomonlar va ko'p uchraydigan xatolar",
+      top_performers: "yuqori natijali o'quvchilar va rivojlanish imkoniyatlari",
+      motivation: 'muntazamlik va motivatsiya'
+    };
+    const question = `Quyidagi haqiqiy platforma ma'lumotlari asosida o'zbek tilida o'quvchilar hisobotini tuz. Faqat ma'lumotda berilgan raqamlardan foydalan, yangi raqam o'ylab topma. Kohorta: ${cohortInfo}. Urg'u: ${focusLabel[reportFocus] || focusLabel.comprehensive}. Ro'yxatdan o'tganlar: ${cohortUsers.length}. Faol streak: ${cohortStreaks}. Topshirilgan testlar: ${cohortAttempts.length}. Eng ko'p sotilganlar: ${topList || "hali sotuv yo'q"}. Bo'limlar: 1) qisqa xulosa, 2) ko'nikmalar, 3) faollik, 4) ustoz uchun tavsiyalar. Ma'lumot yetarli bo'lmasa, shuni aniq yoz.`;
 
     try {
       const res = await api.askOwnerAssistant(question);
-      if (res?.success && res.reply) setGeneratedReport(res.reply);
-      else setGeneratedReport(`AI hisobot yaratilmadi: ${res?.message || 'javob kelmadi'}. Yuqoridagi haqiqiy ko'rsatkichlardan foydalaning.`);
+      if (res?.success && typeof res.reply === 'string' && res.reply.trim()) setGeneratedReport(res.reply.trim());
+      else setReportError(`AI hisobot yaratilmadi: ${res?.message || 'javob kelmadi'}. Yuqoridagi haqiqiy ko'rsatkichlar o'zgarmadi.`);
     } catch {
-      setGeneratedReport("Server bilan bog'lanib bo'lmadi. Keyinroq qayta urinib ko'ring.");
+      setReportError("Server bilan bog'lanib bo'lmadi. Keyinroq qayta urinib ko'ring.");
     } finally {
       setIsGeneratingAiReport(false);
     }
   };
 
-  const handleCopyReport = () => {
+  const handleCopyReport = async () => {
     if (!generatedReport) return;
-    navigator.clipboard.writeText(generatedReport);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      setCopyError(null);
+      await navigator.clipboard.writeText(generatedReport);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopyError("Hisobotni clipboard'ga nusxalab bo'lmadi. Matnni qo'lda belgilang.");
+    }
   };
 
   const handleDownloadReport = () => {
@@ -226,7 +250,9 @@ export const GlobalAnalyticsManager: React.FC = () => {
               {(['7d', '30d', '90d'] as const).map(tr => (
                 <button
                   key={tr}
+                  type="button"
                   onClick={() => setTimeRange(tr)}
+                  aria-pressed={timeRange === tr}
                   className={cn(
                     'rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all duration-200',
                     timeRange === tr
@@ -333,21 +359,37 @@ export const GlobalAnalyticsManager: React.FC = () => {
                   O'quvchilar Faollik Dinamikasi
                 </h2>
               </div>
-              <p className="mt-1 text-[12px] text-ink-muted dark:text-stone-400">
-                Kunlik faol o'quvchilar, ishlangan mock testlar va ko'rilgan video darslar dinamikasi
+              <p data-testid="owner-activity-range" className="mt-1 text-[12px] text-ink-muted dark:text-stone-400">
+                Tanlangan {rangeDays} kun · {selectedTrack === 'all' ? "barcha yo'nalishlar" : selectedTrack.toUpperCase()} · faqat saqlangan test, mashq va video faolligi
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-ink-muted dark:text-stone-400">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#c9540a]" /> Faol O'quvchilar
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#ff8a2b]" /> Ishlangan Testlar
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#6b655c]" /> Ko'rilgan Darslar
-              </span>
+            <div className="flex flex-col items-start gap-3 sm:items-end">
+              <label className="flex items-center gap-2 text-[11px] font-bold text-ink-muted dark:text-stone-400">
+                Yo'nalish
+                <select
+                  value={selectedTrack}
+                  onChange={(event) => setSelectedTrack(event.target.value as typeof selectedTrack)}
+                  aria-label="Faollik yo'nalishi"
+                  className="h-9 rounded-full border border-line/80 bg-white/75 px-3 text-[12px] font-semibold text-ink outline-none focus:border-ember-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
+                >
+                  <option value="all">Barchasi</option>
+                  <option value="ielts">IELTS</option>
+                  <option value="cefr">CEFR</option>
+                  <option value="general">General English</option>
+                </select>
+              </label>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-ink-muted dark:text-stone-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#c9540a]" /> Faol O'quvchilar
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#ff8a2b]" /> Ishlangan Testlar
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#6b655c]" /> Ko'rilgan Darslar
+                </span>
+              </div>
             </div>
           </div>
 
@@ -369,7 +411,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="4 6" stroke="#e5dfd5" vertical={false} />
-                <XAxis dataKey="date" stroke="#9b948a" fontSize={11} tickLine={false} axisLine={false} dy={6} />
+                <XAxis dataKey="label" stroke="#9b948a" fontSize={11} tickLine={false} axisLine={false} dy={6} minTickGap={18} />
                 <YAxis stroke="#9b948a" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ stroke: '#e5dfd5', strokeWidth: 1 }} />
                 <Area type="monotone" dataKey="activeUsers" name="Faol O'quvchilar" stroke="#c9540a" strokeWidth={2.5} fillOpacity={1} fill="url(#colorUsers)" />
@@ -466,26 +508,32 @@ export const GlobalAnalyticsManager: React.FC = () => {
               </p>
 
               <div className="mt-4 h-52 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={categoryDistribution}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={54}
-                      outerRadius={82}
-                      paddingAngle={3}
-                      stroke="none"
-                    >
-                      {categoryDistribution.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  </PieChart>
-                </ResponsiveContainer>
+                {categoryDistribution.length ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={categoryDistribution}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={54}
+                        outerRadius={82}
+                        paddingAngle={3}
+                        stroke="none"
+                      >
+                        {categoryDistribution.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => [`${value} dona`, 'Sotilgan']} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div role="status" className="flex h-full items-center justify-center rounded-2xl border border-dashed border-line/80 bg-white/30 px-6 text-center text-[12px] leading-relaxed text-ink-muted dark:border-white/10 dark:bg-white/[0.02] dark:text-stone-400">
+                    Hozircha tasdiqlangan xarid yo'q. Birinchi xariddan so'ng taqsimot shu yerda ko'rinadi.
+                  </div>
+                )}
               </div>
             </div>
 
@@ -497,7 +545,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
                     <span className="truncate">{cat.name}</span>
                   </span>
                   <span className="shrink-0 font-mono text-[11.5px] font-bold tabular-nums text-ink dark:text-white">
-                    {cat.value}%
+                    {cat.value} dona · {cat.percent}%
                   </span>
                 </div>
               ))}
@@ -568,7 +616,14 @@ export const GlobalAnalyticsManager: React.FC = () => {
             </div>
           </div>
 
-          {generatedReport ? (
+          {reportError ? (
+            <div role="alert" className="mt-5 flex flex-col gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] p-4 text-[12.5px] text-rose-800 sm:flex-row sm:items-center sm:justify-between dark:text-rose-200">
+              <span>{reportError}</span>
+              <Button variant="glass" size="sm" onClick={handleGenerateAiReport} disabled={isGeneratingAiReport} className="shrink-0">
+                Qayta urinish
+              </Button>
+            </div>
+          ) : generatedReport ? (
             <div className="mt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-2.5">
                 <span className="inline-flex items-center gap-2 text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
@@ -599,6 +654,7 @@ export const GlobalAnalyticsManager: React.FC = () => {
               <div className="max-h-[520px] overflow-y-auto rounded-2xl border border-line/70 bg-[#fdfbf8]/80 p-5 font-mono text-[12px] leading-relaxed text-ink-soft whitespace-pre-line shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] sm:text-[12.5px] dark:border-white/[0.06] dark:bg-black/25 dark:text-stone-300 dark:shadow-none">
                 {generatedReport}
               </div>
+              {copyError ? <p role="alert" className="text-[12px] font-semibold text-rose-700 dark:text-rose-300">{copyError}</p> : null}
             </div>
           ) : (
             <div className="mt-5 flex flex-col items-center justify-center rounded-[1.5rem] border border-dashed border-line bg-white/30 px-6 py-12 text-center dark:border-white/10 dark:bg-white/[0.02]">

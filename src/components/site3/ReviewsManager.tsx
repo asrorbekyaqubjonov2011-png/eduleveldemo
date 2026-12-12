@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
+import NextImage from 'next/image';
 import { MessageSquareQuote, Plus, Star, Check, EyeOff, Trash2, Pencil, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Review } from '../../types';
@@ -16,8 +17,10 @@ export const ReviewsManager: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'hidden'>('all');
   const [editing, setEditing] = useState<Partial<Review> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mutationBusyId, setMutationBusyId] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  const list = useMemo(() => reviews.filter((r) => filter === 'all' || r.status === filter), [reviews, filter]);
+  const list = reviews.filter((review) => filter === 'all' || review.status === filter);
   const counts = {
     all: reviews.length,
     pending: reviews.filter((r) => r.status === 'pending').length,
@@ -27,12 +30,32 @@ export const ReviewsManager: React.FC = () => {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || busy) return;
     setBusy(true);
-    const res = await ownerReviews({ action: 'save', review: editing });
-    setBusy(false);
-    if (res?.success) setEditing(null);
-    else alert(res?.message || 'Saqlab bo‘lmadi');
+    setError('');
+    try {
+      const res = await ownerReviews({ action: 'save', review: editing });
+      if (res?.success) setEditing(null);
+      else setError(res?.message || 'Saqlab bo‘lmadi. Kiritilgan fikr saqlandi.');
+    } catch {
+      setError('Server bilan bog‘lanib bo‘lmadi. Kiritilgan fikr saqlandi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mutateReview = async (id: string, action: 'status' | 'delete', status?: Review['status']) => {
+    if (mutationBusyId) return;
+    setMutationBusyId(id);
+    setError('');
+    try {
+      const res = await ownerReviews({ action, id, ...(status ? { status } : {}) });
+      if (!res?.success) setError(res?.message || 'Fikr holatini o‘zgartirib bo‘lmadi.');
+    } catch {
+      setError('Server bilan bog‘lanib bo‘lmadi. Fikr holati o‘zgartirilmadi.');
+    } finally {
+      setMutationBusyId(null);
+    }
   };
 
   return (
@@ -50,11 +73,13 @@ export const ReviewsManager: React.FC = () => {
               Tasdiqlangan fikrlar bosh sahifadagi aylanib turuvchi lentada ko‘rinadi. O‘quvchilar kabinetdan yuborgan fikrlar avval shu yerda tekshiriladi.
             </p>
           </div>
-          <Button variant="ember" size="md" iconLeft={<Plus className="h-4 w-4" />} onClick={() => setEditing({ ...EMPTY })}>
+          <Button variant="ember" size="md" iconLeft={<Plus className="h-4 w-4" />} onClick={() => { setError(''); setEditing({ ...EMPTY }); }}>
             Fikr qo‘shish
           </Button>
         </header>
       </Reveal>
+
+      {error && !editing ? <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{error}</p> : null}
 
       <div className="glass-subtle inline-flex flex-wrap rounded-full p-1">
         {(['all', 'pending', 'approved', 'hidden'] as const).map((f) => (
@@ -85,7 +110,7 @@ export const ReviewsManager: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 {r.photoUrl ? (
-                  <img src={r.photoUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
+                  <NextImage unoptimized src={r.photoUrl} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
                 ) : (
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] font-bold text-white">
                     {r.name.charAt(0)}
@@ -108,22 +133,23 @@ export const ReviewsManager: React.FC = () => {
             <p className="mt-2 flex-1 text-[13.5px] leading-relaxed text-ink/80 dark:text-stone-300">“{r.text}”</p>
             <div className="mt-4 flex flex-wrap gap-2">
               {r.status !== 'approved' ? (
-                <Button size="sm" variant="ember" iconLeft={<Check className="h-3.5 w-3.5" />} onClick={() => ownerReviews({ action: 'status', id: r.id, status: 'approved' })}>
+                <Button size="sm" variant="ember" iconLeft={<Check className="h-3.5 w-3.5" />} disabled={mutationBusyId !== null} onClick={() => void mutateReview(r.id, 'status', 'approved')}>
                   Tasdiqlash
                 </Button>
               ) : (
-                <Button size="sm" variant="outline" iconLeft={<EyeOff className="h-3.5 w-3.5" />} onClick={() => ownerReviews({ action: 'status', id: r.id, status: 'hidden' })}>
+                <Button size="sm" variant="outline" iconLeft={<EyeOff className="h-3.5 w-3.5" />} disabled={mutationBusyId !== null} onClick={() => void mutateReview(r.id, 'status', 'hidden')}>
                   Yashirish
                 </Button>
               )}
-              <Button size="sm" variant="ghost" iconLeft={<Pencil className="h-3.5 w-3.5" />} onClick={() => setEditing({ ...r })}>
+              <Button size="sm" variant="ghost" iconLeft={<Pencil className="h-3.5 w-3.5" />} disabled={mutationBusyId !== null} onClick={() => { setError(''); setEditing({ ...r }); }}>
                 Tahrirlash
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 iconLeft={<Trash2 className="h-3.5 w-3.5" />}
-                onClick={() => confirm('Fikr o‘chirilsinmi?') && ownerReviews({ action: 'delete', id: r.id })}
+                disabled={mutationBusyId !== null}
+                onClick={() => { if (confirm('Fikr o‘chirilsinmi?')) void mutateReview(r.id, 'delete'); }}
               >
                 O‘chirish
               </Button>
@@ -146,11 +172,12 @@ export const ReviewsManager: React.FC = () => {
           <form onSubmit={save} className="glass-focused my-10 w-full max-w-lg rounded-[28px] p-6 sm:p-7">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="font-display text-[18px] font-extrabold text-ink dark:text-white">{editing.id ? 'Fikrni tahrirlash' : 'Yangi fikr'}</h3>
-              <button type="button" onClick={() => setEditing(null)} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-ink/[0.06] dark:hover:bg-white/10">
+              <button type="button" onClick={() => setEditing(null)} disabled={busy} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-ink/[0.06] disabled:opacity-50 dark:hover:bg-white/10">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-4">
+              {error ? <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">{error}</p> : null}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={label}>Ism *</label>

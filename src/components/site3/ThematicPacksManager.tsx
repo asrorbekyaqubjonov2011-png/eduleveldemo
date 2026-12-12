@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
@@ -51,15 +51,20 @@ export const ThematicPacksManager: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
   const [count, setCount] = useState(10);
   const [busy, setBusy] = useState<string | null>(null);
+  const operationRef = useRef(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // AI questions wait here for the owner's review: nothing reaches students until the owner presses "Qo‘shish".
   const [review, setReview] = useState<{ questions: Question[]; rejected: number } | null>(null);
 
   const selected = packs.find((p) => p.id === selectedId) || null;
-  // A review belongs to the pack it was written for: switching packs drops it.
-  useEffect(() => setReview(null), [selectedId]);
+  const selectPack = (id: string | null) => {
+    setReview(null);
+    setSelectedId(id);
+  };
 
   const savePack = async (pack: Partial<ThematicQuizPack>) => {
+    if (operationRef.current) return null;
+    operationRef.current = true;
     setBusy('Saqlanmoqda…');
     setMsg(null);
     try {
@@ -69,12 +74,13 @@ export const ThematicPacksManager: React.FC = () => {
         return null;
       }
       await refreshDb();
-      setSelectedId(res.pack.id);
+      selectPack(res.pack.id);
       return res.pack as ThematicQuizPack;
     } catch {
       setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi' });
       return null;
     } finally {
+      operationRef.current = false;
       setBusy(null);
     }
   };
@@ -94,12 +100,13 @@ export const ThematicPacksManager: React.FC = () => {
   };
 
   const generate = async () => {
-    if (!selected) return;
+    if (!selected || operationRef.current) return;
     const text = source.trim();
     if (!file && text.length < 80) {
       setMsg({ ok: false, text: 'Matn yozing (kamida 80 belgi) yoki .docx / .txt fayl yuklang.' });
       return;
     }
+    operationRef.current = true;
     setBusy('AI savollar yozmoqda…');
     setMsg(null);
     try {
@@ -133,24 +140,33 @@ export const ThematicPacksManager: React.FC = () => {
     } catch {
       setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi' });
     } finally {
+      operationRef.current = false;
       setBusy(null);
     }
   };
 
   const removeQuestion = async (qid: string) => {
-    if (!selected) return;
+    if (!selected || operationRef.current) return;
     await savePack({ ...selected, questions: selected.questions.filter((q) => q.id !== qid) });
   };
 
   const removePack = async () => {
-    if (!selected || !window.confirm(`“${selected.title}” paketini o‘chirasizmi?`)) return;
+    if (!selected || operationRef.current || !window.confirm(`“${selected.title}” paketini o‘chirasizmi?`)) return;
+    operationRef.current = true;
     setBusy('O‘chirilmoqda…');
-    const res = await api.deleteThematicPack(selected.id);
-    setBusy(null);
-    if (res?.success) {
-      setSelectedId(null);
-      await refreshDb();
-    } else setMsg({ ok: false, text: res?.message || 'O‘chirib bo‘lmadi' });
+    setMsg(null);
+    try {
+      const res = await api.deleteThematicPack(selected.id);
+      if (res?.success) {
+        selectPack(null);
+        await refreshDb();
+      } else setMsg({ ok: false, text: res?.message || 'O‘chirib bo‘lmadi' });
+    } catch {
+      setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi. Paket o‘chirilgani tasdiqlanmadi.' });
+    } finally {
+      operationRef.current = false;
+      setBusy(null);
+    }
   };
 
   return (
@@ -160,12 +176,12 @@ export const ThematicPacksManager: React.FC = () => {
           <h2 className="text-[18px] font-extrabold text-ink dark:text-white">Test paketlari</h2>
           <p className="text-[12.5px] text-ink-muted dark:text-stone-400">O‘quvchilar kabinetidagi mavzuli testlar. Savollarni AI matndan yoki Word faylidan yozadi.</p>
         </div>
-        <button type="button" onClick={() => setEditing(blankPack())} className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-white dark:bg-white dark:text-ink">
+        <button type="button" onClick={() => setEditing(blankPack())} disabled={!!busy} className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
           <Plus className="h-4 w-4" /> Yangi paket
         </button>
       </div>
 
-      {msg ? <div role="status" className={`rounded-xl px-4 py-2.5 text-[13px] font-semibold ${msg.ok ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>{msg.text}</div> : null}
+      {msg ? <div role={msg.ok ? 'status' : 'alert'} className={`rounded-xl px-4 py-2.5 text-[13px] font-semibold ${msg.ok ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>{msg.text}</div> : null}
       {review ? (
         <section aria-label="AI savollarini ko‘rib chiqish" className="space-y-3 rounded-2xl border border-ember-500/40 p-4">
           <p className="text-[13px] font-semibold">Ko‘rib chiqish: {review.questions.length} ta savol{review.rejected ? ` (${review.rejected} tasi sifat tekshiruvidan o‘tmadi: takror yoki noto‘g‘ri variantlar)` : ''}</p>
@@ -179,7 +195,7 @@ export const ThematicPacksManager: React.FC = () => {
                   ))}
                 </ul>
                 {q.explanation ? <p className="mt-1 text-[12px] text-ink-muted">{q.explanation}</p> : null}
-                <button type="button" onClick={() => setReview((rv) => (rv ? { ...rv, questions: rv.questions.filter((x) => x.id !== q.id) } : rv))} className="mt-2 min-h-[40px] rounded-lg border border-rose-500/40 px-3 text-[12.5px] font-semibold text-rose-600">Olib tashlash</button>
+                <button type="button" disabled={!!busy} onClick={() => setReview((rv) => (rv ? { ...rv, questions: rv.questions.filter((x) => x.id !== q.id) } : rv))} className="mt-2 min-h-[40px] rounded-lg border border-rose-500/40 px-3 text-[12.5px] font-semibold text-rose-600 disabled:opacity-50">Olib tashlash</button>
               </li>
             ))}
           </ol>
@@ -201,7 +217,7 @@ export const ThematicPacksManager: React.FC = () => {
             >
               Tasdiqlash va qo‘shish
             </button>
-            <button type="button" onClick={() => { setReview(null); setMsg(null); }} className="min-h-[44px] rounded-xl border border-black/10 px-5 text-[14px] font-semibold dark:border-white/15">Bekor qilish</button>
+            <button type="button" disabled={!!busy} onClick={() => { setReview(null); setMsg(null); }} className="min-h-[44px] rounded-xl border border-black/10 px-5 text-[14px] font-semibold disabled:opacity-50 dark:border-white/15">Bekor qilish</button>
           </div>
         </section>
       ) : null}
@@ -238,7 +254,7 @@ export const ThematicPacksManager: React.FC = () => {
           </div>
           <div className="flex gap-3 md:col-span-2">
             <button type="submit" disabled={!!busy} className="h-11 rounded-full bg-ink px-6 text-[13.5px] font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-ink">Paketni yaratish</button>
-            <button type="button" onClick={() => setEditing(null)} className="h-11 rounded-full border border-line px-6 text-[13.5px] font-semibold text-ink dark:border-white/10 dark:text-white">Bekor qilish</button>
+            <button type="button" disabled={!!busy} onClick={() => setEditing(null)} className="h-11 rounded-full border border-line px-6 text-[13.5px] font-semibold text-ink disabled:opacity-50 dark:border-white/10 dark:text-white">Bekor qilish</button>
           </div>
         </form>
       ) : null}
@@ -248,7 +264,7 @@ export const ThematicPacksManager: React.FC = () => {
           {packs.length === 0 ? <li className="rounded-2xl border border-dashed border-line p-4 text-[13px] text-ink-muted dark:border-white/10 dark:text-stone-400">Hali paket yo‘q. “Yangi paket” tugmasini bosing.</li> : null}
           {packs.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => setSelectedId(p.id)} className={`w-full rounded-2xl border p-4 text-left transition-colors ${selectedId === p.id ? 'border-[#f2650f] bg-[#f2650f]/[0.06]' : 'border-line/80 bg-white/70 hover:border-[#f2650f]/40 dark:border-white/10 dark:bg-white/[0.03]'}`}>
+              <button type="button" onClick={() => selectPack(p.id)} className={`w-full rounded-2xl border p-4 text-left transition-colors ${selectedId === p.id ? 'border-[#f2650f] bg-[#f2650f]/[0.06]' : 'border-line/80 bg-white/70 hover:border-[#f2650f]/40 dark:border-white/10 dark:bg-white/[0.03]'}`}>
                 <div className="text-[14px] font-bold text-ink dark:text-white">{p.icon} {p.title}</div>
                 <div className="mt-1 text-[12px] text-ink-muted dark:text-stone-400">{p.level} · {p.questions.length} ta savol · +{p.rewardXp} XP</div>
               </button>
@@ -290,7 +306,7 @@ export const ThematicPacksManager: React.FC = () => {
                 <li key={q.id} className="rounded-2xl border border-line/80 bg-white/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-[13.5px] font-semibold text-ink dark:text-white">{i + 1}. {q.prompt}</p>
-                    <button type="button" onClick={() => removeQuestion(q.id)} aria-label={`${i + 1}-savolni o‘chirish`} className="shrink-0 rounded-full p-1.5 text-ink-muted hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button type="button" disabled={!!busy} onClick={() => removeQuestion(q.id)} aria-label={`${i + 1}-savolni o‘chirish`} className="shrink-0 rounded-full p-1.5 text-ink-muted hover:text-rose-600 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                   <ul className="mt-2 grid gap-1 sm:grid-cols-2">
                     {q.options.map((o, oi) => (

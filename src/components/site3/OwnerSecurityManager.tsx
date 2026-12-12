@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, User, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Glass, Button } from '../ui';
@@ -15,19 +15,30 @@ export const OwnerSecurityManager: React.FC = () => {
   const [confirmPass, setConfirmPass] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(true);
+  const [profileError, setProfileError] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  useEffect(() => {
-    fetch('/api/auth/me', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((j) => {
-        if (j?.ownerUsername) {
-          setCurrentLogin(j.ownerUsername);
-          setNewLogin(j.ownerUsername);
-        }
-      })
-      .catch(() => {});
+  const loadProfile = useCallback(async () => {
+    setProfileBusy(true);
+    setProfileError('');
+    try {
+      const response = await fetch('/api/auth/me', { cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.ownerUsername) throw new Error(data?.message || 'Joriy loginni olib bo‘lmadi.');
+      setCurrentLogin(data.ownerUsername);
+      setNewLogin(data.ownerUsername);
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : 'Joriy loginni olib bo‘lmadi.');
+    } finally {
+      setProfileBusy(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadProfile(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadProfile]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +60,8 @@ export const OwnerSecurityManager: React.FC = () => {
       } else {
         setMsg({ ok: false, text: res.message || 'Saqlab bo‘lmadi.' });
       }
+    } catch {
+      setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi. Kiritilgan ma’lumotlar saqlandi, qayta urinishingiz mumkin.' });
     } finally {
       setBusy(false);
     }
@@ -80,19 +93,29 @@ export const OwnerSecurityManager: React.FC = () => {
             </span>
             <div>
               <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-muted dark:text-stone-400">Joriy login</div>
-              <div className="font-display text-[17px] font-bold text-ink dark:text-white">{currentLogin || '—'}</div>
+              <div className="font-display text-[17px] font-bold text-ink dark:text-white">{profileBusy ? 'Yuklanmoqda…' : currentLogin || '—'}</div>
             </div>
           </div>
 
+          {profileError ? (
+            <div role="alert" className="mb-5 flex flex-col gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3.5 text-[13px] font-semibold text-amber-800 sm:flex-row sm:items-center sm:justify-between dark:text-amber-200">
+              <span>{profileError}</span>
+              <button type="button" onClick={() => void loadProfile()} disabled={profileBusy} className="min-h-10 shrink-0 rounded-full border border-current/20 px-4 disabled:opacity-50">
+                {profileBusy ? 'Yuklanmoqda…' : 'Qayta yuklash'}
+              </button>
+            </div>
+          ) : null}
+
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className={label}>Yangi login (ixtiyoriy)</label>
-              <input value={newLogin} onChange={(e) => setNewLogin(e.target.value)} className={field} autoComplete="username" />
+              <label className={label} htmlFor="owner-new-login">Yangi login (ixtiyoriy)</label>
+              <input id="owner-new-login" value={newLogin} onChange={(e) => setNewLogin(e.target.value)} disabled={profileBusy} className={field} autoComplete="username" />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>Yangi parol</label>
+                <label className={label} htmlFor="owner-new-password">Yangi parol</label>
                 <input
+                  id="owner-new-password"
                   type={show ? 'text' : 'password'}
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
@@ -102,8 +125,9 @@ export const OwnerSecurityManager: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={label}>Yangi parolni tasdiqlang</label>
+                <label className={label} htmlFor="owner-confirm-password">Yangi parolni tasdiqlang</label>
                 <input
+                  id="owner-confirm-password"
                   type={show ? 'text' : 'password'}
                   value={confirmPass}
                   onChange={(e) => setConfirmPass(e.target.value)}
@@ -118,9 +142,10 @@ export const OwnerSecurityManager: React.FC = () => {
               ))}
             </div>
             <div className="border-t border-line/70 pt-4 dark:border-white/10">
-              <label className={label}>Joriy parol (tasdiqlash uchun) *</label>
+              <label className={label} htmlFor="owner-current-password">Joriy parol (tasdiqlash uchun) *</label>
               <div className="relative">
                 <input
+                  id="owner-current-password"
                   type={show ? 'text' : 'password'}
                   value={currentPass}
                   onChange={(e) => setCurrentPass(e.target.value)}

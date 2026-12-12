@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { overallBand, countWords, WRITING_SECONDS, WRITING_TARGET, SPEAKING_SECONDS, MINIMAL_PAIRS, DAILY_WORDS, CUE_TOPICS } from '../../lib/edubekTools';
 import { api } from '../../services/api';
 
@@ -18,18 +18,27 @@ const TOOLS: { id: ToolId; title: string; hint: string }[] = [
   { id: 'practice', title: 'Mashq · AI', hint: 'Mavzu bo‘yicha 3 ta savol va javoblar' }
 ];
 
+const subscribeDay = (notify: () => void) => {
+  const interval = setInterval(notify, 60_000);
+  return () => clearInterval(interval);
+};
+const tashkentDay = () => Math.floor((Date.now() + 5 * 3600_000) / 86400_000);
+const serverDay = () => null;
+
 /** A countdown that ticks once a second and stops when the tool is closed. */
 function useCountdown(seconds: number) {
   const [left, setLeft] = useState(seconds);
+  const leftRef = useRef(seconds);
   const [running, setRunning] = useState(false);
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setLeft((v) => Math.max(0, v - 1)), 1000);
+    const id = setInterval(() => {
+      leftRef.current = Math.max(0, leftRef.current - 1);
+      setLeft(leftRef.current);
+      if (leftRef.current === 0) setRunning(false);
+    }, 1000);
     return () => clearInterval(id);
   }, [running]);
-  useEffect(() => {
-    if (running && left === 0) setRunning(false);
-  }, [left, running]);
   return {
     left,
     running,
@@ -37,6 +46,7 @@ function useCountdown(seconds: number) {
     pause: () => setRunning(false),
     reset: (s = seconds) => {
       setRunning(false);
+      leftRef.current = s;
       setLeft(s);
     }
   };
@@ -192,15 +202,17 @@ const PomodoroTool: React.FC = () => {
   const running = timer?.running ?? false;
   const [rest, setRest] = useState<number>(5 * 60);
   const [restLeft, setRestLeft] = useState(5 * 60);
+  const restLeftRef = useRef(5 * 60);
   const [restRunning, setRestRunning] = useState(false);
   useEffect(() => {
     if (!restRunning) return;
-    const id = setInterval(() => setRestLeft((v) => Math.max(0, v - 1)), 1000);
+    const id = setInterval(() => {
+      restLeftRef.current = Math.max(0, restLeftRef.current - 1);
+      setRestLeft(restLeftRef.current);
+      if (restLeftRef.current === 0) setRestRunning(false);
+    }, 1000);
     return () => clearInterval(id);
   }, [restRunning]);
-  useEffect(() => {
-    if (restRunning && restLeft === 0) setRestRunning(false);
-  }, [restLeft, restRunning]);
   const shown = mode === 'work' ? left : restLeft;
   const isRunning = mode === 'work' ? running : restRunning;
   return (
@@ -212,7 +224,10 @@ const PomodoroTool: React.FC = () => {
       <div className="mt-5 flex items-center justify-center font-display text-[64px] font-extrabold tabular-nums tracking-[-0.04em] text-ink dark:text-white">{fmt(shown)}</div>
       <div className="mt-2 flex justify-center gap-2">
         <Btn primary onClick={() => (mode === 'work' ? (running ? work.pause() : work.start()) : setRestRunning((v) => !v))}>{isRunning ? 'To‘xtatish' : 'Boshlash'}</Btn>
-        <Btn onClick={() => (mode === 'work' ? work.reset() : (setRestRunning(false), setRestLeft(rest)))}>Qayta</Btn>
+        <Btn onClick={() => {
+          if (mode === 'work') work.reset();
+          else { setRestRunning(false); restLeftRef.current = rest; setRestLeft(rest); }
+        }}>Qayta</Btn>
       </div>
       <p className="mt-4 text-center text-[12px] text-ink-muted dark:text-stone-400">{mode === 'work' && left === 0 ? 'Ajoyib! Endi 5 daqiqa dam oling.' : 'Har 25 daqiqadan keyin qisqa dam oling.'}</p>
     </Card>
@@ -256,10 +271,14 @@ const PronounceTool: React.FC = () => {
 };
 
 const WordTool: React.FC = () => {
-  const day = Math.floor(Date.now() / 86400000);
-  const [i, setI] = useState(day % DAILY_WORDS.length);
+  // A stable server snapshot avoids hydration drift; the word changes at
+  // Tashkent midnight and never depends on the server's timezone.
+  const day = useSyncExternalStore<number | null>(subscribeDay, tashkentDay, serverDay);
+  const [offset, setOffset] = useState(0);
+  const i = day === null ? 0 : (day + offset) % DAILY_WORDS.length;
   const w = DAILY_WORDS[i];
   const [canSpeak, setCanSpeak] = useState(true);
+  if (day === null) return <Card><p role="status" className="text-[13px] text-ink-muted dark:text-stone-400">Kunlik so‘z yuklanmoqda…</p></Card>;
   return (
     <Card>
       <div className="font-display text-[34px] font-extrabold tracking-[-0.03em] text-ink dark:text-white">{w.en}</div>
@@ -268,7 +287,7 @@ const WordTool: React.FC = () => {
       <div className="mt-4 flex flex-wrap gap-2">
         <Btn onClick={() => setCanSpeak(speak(w.en))}>Tinglash</Btn>
         <Btn onClick={() => setCanSpeak(speak(w.example))}>Misolni tinglash</Btn>
-        <Btn primary onClick={() => setI((v) => (v + 1) % DAILY_WORDS.length)}>Keyingi so‘z</Btn>
+        <Btn primary onClick={() => setOffset((v) => (v + 1) % DAILY_WORDS.length)}>Keyingi so‘z</Btn>
       </div>
       {!canSpeak ? <p className="mt-3 text-[12.5px] text-amber-700 dark:text-amber-300">Bu brauzerda ovoz chiqarish yo‘q.</p> : null}
     </Card>

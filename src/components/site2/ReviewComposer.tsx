@@ -17,12 +17,17 @@ export const ReviewComposer: React.FC = () => {
     setMsg(null);
     if (text.trim().length < 20) return setMsg({ ok: false, text: 'Fikr kamida 20 ta belgidan iborat bo‘lsin.' });
     setBusy(true);
-    const res = await submitReview(text.trim(), rating);
-    setBusy(false);
-    if (res?.success) {
-      setText('');
-      setMsg({ ok: true, text: 'Rahmat! Fikringiz ustozga yuborildi va tasdiqlangach bosh sahifada ko‘rinadi.' });
-    } else setMsg({ ok: false, text: res?.message || 'Yuborib bo‘lmadi.' });
+    try {
+      const res = await submitReview(text.trim(), rating);
+      if (res?.success) {
+        setText('');
+        setMsg({ ok: true, text: 'Rahmat! Fikringiz ustozga yuborildi va tasdiqlangach bosh sahifada ko‘rinadi.' });
+      } else setMsg({ ok: false, text: res?.message || 'Yuborib bo‘lmadi.' });
+    } catch {
+      setMsg({ ok: false, text: 'Server bilan bog‘lanib bo‘lmadi. Fikringiz matni saqlandi, qayta urinishingiz mumkin.' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

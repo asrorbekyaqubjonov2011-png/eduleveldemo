@@ -49,6 +49,7 @@ export const AiQuickMock: React.FC<Props> = ({ track, onCreated }) => {
     }
     setError('');
     setMade(null);
+    let createdTestId: string | null = null;
     try {
       let questions: Q[] = [];
       let title = source.slice(0, 60);
@@ -121,18 +122,23 @@ export const AiQuickMock: React.FC<Props> = ({ track, onCreated }) => {
         setError(t?.message || 'Testni saqlab bo‘lmadi.');
         return;
       }
+      createdTestId = testId;
       for (let i = 0; i < questions.length; i += 5) {
-        await Promise.all(
+        const saved = await Promise.all(
           questions.slice(i, i + 5).map((q) =>
             api.createQuestion({ testId, prompt: q.prompt, options: q.options, correctAnswerIndex: q.correctIndex, explanation: q.explanation || '', difficulty: 'medium' })
           )
         );
+        const failed = saved.find((result) => !result?.success);
+        if (failed) throw new Error(failed.message || 'Test savollaridan biri saqlanmadi.');
       }
       await refreshDb();
       setMade({ id: testId, title: `${title} (${level})`, n: questions.length, published: false });
       onCreated(testId);
-    } catch {
-      setError('Server bilan bog‘lanib bo‘lmadi. Qayta urinib ko‘ring.');
+    } catch (err) {
+      if (createdTestId) await api.deleteTest(createdTestId).catch(() => undefined);
+      await refreshDb();
+      setError(err instanceof Error ? `${err.message} Qisman yaratilgan test bekor qilindi.` : 'Server bilan bog‘lanib bo‘lmadi. Qayta urinib ko‘ring.');
     } finally {
       setBusy(null);
     }
@@ -143,7 +149,7 @@ export const AiQuickMock: React.FC<Props> = ({ track, onCreated }) => {
     setBusy('Nashr qilinmoqda…');
     try {
       const r = await api.updateTest(made.id, { published: true });
-      if (r?.success === false) setError(r.message || 'Nashr qilib bo‘lmadi.');
+      if (r?.success !== true) setError(r?.message || 'Nashr qilib bo‘lmadi.');
       else {
         await refreshDb();
         setMade({ ...made, published: true });

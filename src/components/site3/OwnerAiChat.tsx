@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Loader2, Send } from 'lucide-react';
+import { Bot, Loader2, RotateCcw, Send, Square } from 'lucide-react';
 import { api } from '../../services/api';
 import { cn } from '../ui/styles';
 
@@ -26,7 +26,9 @@ export const OwnerAiChat: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([GREETING]);
   const [keyOk, setKeyOk] = useState<boolean | null>(null);
+  const [lastQuestion, setLastQuestion] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     fetch('/api/ai/status')
@@ -39,22 +41,36 @@ export const OwnerAiChat: React.FC = () => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages]);
 
+  useEffect(() => () => requestRef.current?.abort(), []);
+
   const ask = async (q?: string) => {
     const question = (q ?? input).trim();
     if (!question || busy) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
     setInput('');
+    setLastQuestion(question);
     setMessages((m) => [...m, { role: 'user', text: question }]);
     setBusy(true);
     try {
-      const res = await api.askOwnerAssistant(question);
+      const res = await api.askOwnerAssistant(question, controller.signal);
       if (res?.success && res.reply) setMessages((m) => [...m, { role: 'ai', text: res.reply }]);
       else setMessages((m) => [...m, { role: 'ai', text: res?.message || 'AI javob bermadi.', error: true }]);
-    } catch {
-      setMessages((m) => [...m, { role: 'ai', text: 'Server bilan bog‘lanib bo‘lmadi.', error: true }]);
+    } catch (error) {
+      setMessages((m) => [...m, {
+        role: 'ai',
+        text: error instanceof DOMException && error.name === 'AbortError'
+          ? 'So‘rov to‘xtatildi. Istasangiz qayta urinishingiz mumkin.'
+          : 'Server bilan bog‘lanib bo‘lmadi.',
+        error: true
+      }]);
     } finally {
+      if (requestRef.current === controller) requestRef.current = null;
       setBusy(false);
     }
   };
+
+  const stop = () => requestRef.current?.abort();
 
   const statusText =
     keyOk === null ? 'Tekshirilmoqda…' : keyOk ? 'Ulangan · faqat tavsiya beradi' : 'Kalit ulanmagan: Render’da GEMINI_API_KEY yoki zaxira kalit (Groq, DeepSeek, OpenRouter, Mistral) qo‘shing';
@@ -123,14 +139,37 @@ export const OwnerAiChat: React.FC = () => {
           aria-label="Savol"
           className="h-11 min-w-0 flex-1 rounded-full border border-line/80 bg-white/80 px-4 text-[14px] text-ink outline-none transition-colors focus:border-ember-500/60 dark:border-white/10 dark:bg-white/5 dark:text-white"
         />
-        <button
-          type="submit"
-          disabled={busy || !input.trim()}
-          aria-label="Yuborish"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white transition-transform hover:scale-105 disabled:opacity-50"
-        >
-          <Send className="h-4 w-4" />
-        </button>
+        {busy ? (
+          <button
+            type="button"
+            onClick={stop}
+            aria-label="AI javobini to‘xtatish"
+            className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 text-[13px] font-bold text-rose-700 transition-colors hover:bg-rose-500/15 dark:text-rose-200"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" /> To‘xtatish
+          </button>
+        ) : (
+          <>
+            {lastQuestion ? (
+              <button
+                type="button"
+                onClick={() => ask(lastQuestion)}
+                aria-label="Oxirgi savolni qayta yuborish"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 text-ink-muted transition-colors hover:text-ink dark:border-white/10 dark:text-stone-300 dark:hover:text-white"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              aria-label="Yuborish"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffa149] to-[#f2650f] text-white transition-transform hover:scale-105 disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </>
+        )}
       </form>
     </section>
   );

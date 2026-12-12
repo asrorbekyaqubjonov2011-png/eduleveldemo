@@ -16,7 +16,7 @@ export const StudentLeaderboardView: React.FC = () => {
 
   const ranked = useMemo(() => {
     const list = (db.users as User[])
-      .filter((u) => !u.isBlocked && ((u.points ?? 0) > 0 || (u.xp ?? 0) > 0 || (u.completedLessons?.length ?? 0) > 0))
+      .filter((u) => !u.isBlocked && ((u.points ?? 0) > 0 || (u.xp ?? 0) > 0 || (u.completedLessonCount ?? u.completedLessons?.length ?? 0) > 0))
       .filter((u) => track === 'all' || u.track === track)
       .sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || (b.xp ?? 0) - (a.xp ?? 0) || a.registeredAt.localeCompare(b.registeredAt));
     return list;
@@ -83,7 +83,7 @@ export const StudentLeaderboardView: React.FC = () => {
                     {isMe ? <span className="ml-2 text-[11px] font-bold text-ember-700 dark:text-ember-300">Siz</span> : null}
                   </div>
                   <div className="text-[12px] text-ink-muted dark:text-stone-400">
-                    {u.track ? TRACK_LABEL[u.track] : 'Yo‘nalish tanlanmagan'} · {u.completedLessons?.length ?? 0} ta dars
+                    {u.track ? TRACK_LABEL[u.track] : 'Yo‘nalish tanlanmagan'} · {u.completedLessonCount ?? u.completedLessons?.length ?? 0} ta dars
                   </div>
                 </div>
                 <div className="text-right text-[15px] font-extrabold text-ink dark:text-white">

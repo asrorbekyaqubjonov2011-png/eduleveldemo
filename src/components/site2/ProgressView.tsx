@@ -3,11 +3,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useScrollFx } from '../../lib/motion/useScrollFx';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts';
-import { ArrowRight, BookOpen, Clock, Flame, Headphones, Mic, PenTool, PlayCircle, Target, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Flame, Headphones, Languages, Mic, PenTool, PlayCircle, Puzzle, Target, TrendingUp, Trophy } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { computeStudentAnalytics, attemptPercent, Skill } from '../../lib/studentAnalytics';
 import { getRankByXp, ACADEMIC_RANKS } from '../../lib/eduLogic';
 import { cn } from '../ui/styles';
+import type { ExerciseSkill } from '../../types';
+import { computePracticeAnalytics } from '../../lib/studentPracticeAnalytics';
 
 interface ProgressViewProps {
   onNavigateTab?: (tab: string) => void;
@@ -20,6 +22,14 @@ const SKILL_META: Record<Skill, { icon: React.ElementType; tab: string; label: s
   Listening: { icon: Headphones, tab: 'listening', label: 'Listening' },
   Writing: { icon: PenTool, tab: 'writing', label: 'Writing' },
   Speaking: { icon: Mic, tab: 'speaking', label: 'Speaking' }
+};
+const PRACTICE_META: Record<ExerciseSkill, { icon: React.ElementType; label: string }> = {
+  reading: { icon: BookOpen, label: 'Reading' },
+  listening: { icon: Headphones, label: 'Listening' },
+  speaking: { icon: Mic, label: 'Speaking' },
+  writing: { icon: PenTool, label: 'Writing' },
+  grammar: { icon: Puzzle, label: 'Grammar' },
+  translation: { icon: Languages, label: 'Tarjima' },
 };
 
 const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} soat ${m % 60} daq` : `${m} daq`);
@@ -52,6 +62,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ onNavigateTab }) => 
   const untouched = a.skills.find((s) => s.samples === 0);
   const recent = a.attempts.slice().reverse().slice(0, 6);
   const activeDays = a.daily.filter((d) => d.streakActive).length;
+  const practice = useMemo(
+    () => computePracticeAnalytics(db.exercises || [], db.exerciseAttempts || [], currentUser?.id),
+    [currentUser?.id, db.exerciseAttempts, db.exercises],
+  );
   const [shared, setShared] = useState(false);
   /** A short, honest summary of the last days, ready to paste into a chat. */
   const shareProgress = () => {
@@ -129,6 +143,73 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ onNavigateTab }) => 
           </div>
         ))}
       </div>
+
+      {/* Practice progress: server-confirmed exercise attempts, including Grammar and Translation. */}
+      <section className={cn(CARD, 'relative overflow-hidden')}>
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-ember-400/15 blur-3xl dark:bg-ember-500/10" />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <span className={MICRO}>Amaliy mashqlar</span>
+            <h3 className="mt-1 font-display text-[18px] font-bold text-ink dark:text-white">6 ko‘nikma bo‘yicha natija</h3>
+            <p className="mt-1 text-[12.5px] text-ink-muted dark:text-stone-400">
+              {practice.attempts.length
+                ? `${practice.attempts.length} ta urinish${practice.average !== null ? ` · avtomatik baholanganlar o‘rtachasi ${practice.average}%` : ''}`
+                : 'Birinchi mashqni bajarganingizdan keyin natijalar shu yerda chiqadi.'}
+            </p>
+          </div>
+          <button onClick={() => onNavigateTab?.('mashqlar')} className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-white dark:bg-white dark:text-ink">
+            Mashq bajarish <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="relative mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+          {practice.bySkill.map((item) => {
+            const meta = PRACTICE_META[item.skill];
+            const Icon = meta.icon;
+            return (
+              <button
+                key={item.skill}
+                onClick={() => onNavigateTab?.(item.skill)}
+                className="group rounded-2xl border border-line/70 bg-white/65 p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-ember-500/35 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.025] dark:hover:bg-white/[0.055]"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ember-500/10 text-ember-700 transition-transform group-hover:scale-105 dark:text-ember-300">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="mt-3 block text-[12.5px] font-semibold text-ink dark:text-white">{meta.label}</span>
+                <span className="mt-0.5 block text-[11.5px] text-ink-muted dark:text-stone-500">
+                  {item.attempts ? `${item.attempts} urinish${item.best !== null ? ` · eng yaxshi ${item.best}%` : ' · ko‘rib chiqiladi'}` : 'Hali ishlanmagan'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {practice.attempts.length ? (
+          <div className="relative mt-5 border-t border-line/70 pt-4 dark:border-white/[0.07]">
+            <div className="flex items-center justify-between gap-3">
+              <span className={MICRO}>Oxirgi urinishlar</span>
+              <button onClick={() => onNavigateTab?.('profile')} className="text-[11.5px] font-semibold text-ink-muted hover:text-ink dark:text-stone-400 dark:hover:text-white">Xatolar daftarini ochish</button>
+            </div>
+            <ul className="mt-2 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              {practice.attempts.slice(0, 6).map((attempt) => {
+                const meta = PRACTICE_META[attempt.skill];
+                const percent = attempt.maxScore > 0 ? Math.round((attempt.score / attempt.maxScore) * 100) : null;
+                return (
+                  <li key={attempt.id} className="flex items-center gap-3 rounded-2xl bg-ink/[0.025] px-3.5 py-3 dark:bg-white/[0.035]">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-white">{attempt.exercise?.title || meta.label}</span>
+                      <span className="block text-[11px] text-ink-muted dark:text-stone-500">{meta.label} · {new Date(attempt.createdAt).toLocaleDateString('uz-UZ')}</span>
+                    </span>
+                    <span className={cn('shrink-0 rounded-full px-2 py-1 text-[11.5px] font-bold', percent === null ? 'bg-ink/[0.06] text-ink-muted dark:bg-white/10' : percent >= 70 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>
+                      {percent === null ? 'Ko‘rib chiqiladi' : `${percent}%`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </section>
 
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         {/* Score trend */}

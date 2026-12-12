@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { Award, Sparkles, X, ZoomIn } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -70,7 +71,7 @@ export const ResultsSection: React.FC = () => {
                   <article className="flex h-full flex-col rounded-[26px] border border-line/70 bg-white/80 p-6 shadow-[0_24px_50px_-34px_rgba(18,16,14,0.35)] transition-transform duration-500 hover:-translate-y-1.5 dark:border-white/10 dark:bg-white/[0.04]">
                     <div className="flex items-center gap-4">
                       {r.photoUrl ? (
-                        <img src={r.photoUrl} alt={r.studentName} loading="lazy" className="h-14 w-14 rounded-2xl object-cover ring-1 ring-black/5" />
+                        <Image unoptimized src={r.photoUrl} alt={r.studentName} width={56} height={56} className="h-14 w-14 rounded-2xl object-cover ring-1 ring-black/5" />
                       ) : (
                         <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ffe2c4] to-[#ffb07a] font-display text-[18px] font-extrabold text-[#12100e]">{initials}</span>
                       )}
@@ -87,7 +88,7 @@ export const ResultsSection: React.FC = () => {
                     {r.story ? <p className="mt-4 line-clamp-3 text-[13.5px] leading-relaxed text-ink-muted dark:text-white/65">{r.story}</p> : null}
                     {r.certificateImageUrl ? (
                       <button type="button" onClick={() => setZoom({ url: r.certificateImageUrl as string, name: r.studentName })} className="group/cert relative mt-auto block overflow-hidden rounded-2xl border border-line/70 text-left dark:border-white/10" aria-label={`${r.studentName} sertifikatini kattalashtirish`}>
-                        <img src={r.certificateImageUrl} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover/cert:scale-105" />
+                        <Image unoptimized src={r.certificateImageUrl} alt="" width={720} height={540} className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover/cert:scale-105" />
                         <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/60 to-transparent px-3 pb-2 pt-6 text-[12px] font-semibold text-white"><ZoomIn className="h-3.5 w-3.5" /> Sertifikatni ko‘rish</span>
                       </button>
                     ) : null}
@@ -101,7 +102,7 @@ export const ResultsSection: React.FC = () => {
       {zoom ? (
         <div role="dialog" aria-modal="true" aria-label={`${zoom.name} sertifikati`} onClick={() => setZoom(null)} className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4">
           <button type="button" onClick={() => setZoom(null)} aria-label="Yopish" className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur"><X className="h-5 w-5" /></button>
-          <img src={zoom.url} alt={`${zoom.name} sertifikati`} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full rounded-2xl object-contain shadow-2xl" />
+          <Image unoptimized src={zoom.url} alt={`${zoom.name} sertifikati`} width={1600} height={1200} onClick={(e) => e.stopPropagation()} className="h-auto max-h-[88vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl" />
         </div>
       ) : null}
     </section>

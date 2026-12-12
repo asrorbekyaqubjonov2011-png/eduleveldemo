@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import NextImage from 'next/image';
 import {
   ArrowLeft, Camera, Download, Trophy, BarChart3, CheckCircle2, ChevronRight, Crown, HelpCircle, LogOut, Lock, Moon, Receipt, Save, Send, User as UserIcon, Wallet, Mail, Palette
 } from 'lucide-react';
@@ -62,7 +63,8 @@ export const StudentProfileView: React.FC<{ onNavigateTab?: (tab: string) => voi
       const res = await api.uploadAsset(dataUrl, 'avatar.jpg');
       const url = res?.url || res?.imageUrl;
       if (!url) throw new Error(res?.message || 'Rasmni yuklab bo‘lmadi.');
-      await updateStudentProfile({ avatar: url } as Partial<User>);
+      const saved = await updateStudentProfile({ avatar: url } as Partial<User>);
+      if (!saved?.success) throw new Error(saved?.message || 'Rasm profilga saqlanmadi.');
     } catch (e) {
       setPhotoError((e as Error).message || 'Rasmni yuklab bo‘lmadi.');
     } finally {
@@ -111,7 +113,7 @@ export const StudentProfileView: React.FC<{ onNavigateTab?: (tab: string) => voi
       <header className="liquid-glass flex flex-col items-center gap-3 rounded-[28px] px-6 py-7 text-center">
         <div className="relative">
           {currentUser.avatar && brokenPhoto !== currentUser.avatar && /^(https?:\/\/|\/)/.test(currentUser.avatar) ? (
-            <img src={currentUser.avatar} alt="Profil rasmi" onError={() => setBrokenPhoto(currentUser.avatar || '')} className="h-24 w-24 rounded-full object-cover shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]" />
+            <NextImage unoptimized src={currentUser.avatar} alt="Profil rasmi" width={96} height={96} onError={() => setBrokenPhoto(currentUser.avatar || '')} className="h-24 w-24 rounded-full object-cover shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]" />
           ) : (
             <span className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-[#ffb45c] to-[#e8457a] text-4xl font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(232,69,122,0.7)]">{initial}</span>
           )}
@@ -189,11 +191,12 @@ const InfoScreen: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      await updateStudentProfile({ name: f.name.trim(), surname: f.surname.trim(), region: f.region.trim(), targetScore: f.targetScore.trim(), studyTimeDaily: f.studyTimeDaily.trim(), telegramUsername: f.telegramUsername.trim().replace(/^@/, '') } as Partial<User>);
+      const result = await updateStudentProfile({ name: f.name.trim(), surname: f.surname.trim(), region: f.region.trim(), targetScore: f.targetScore.trim(), studyTimeDaily: f.studyTimeDaily.trim(), telegramUsername: f.telegramUsername.trim().replace(/^@/, '') } as Partial<User>);
+      if (!result?.success) throw new Error(result?.message || 'Profil saqlanmadi.');
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
-    } catch {
-      setError('Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
     } finally {
       setBusy(false);
     }
@@ -249,7 +252,7 @@ const HistoryScreen: React.FC<{ onTopUp: () => void }> = ({ onTopUp }) => {
           {open === t.id ? (
             <div className="space-y-2 bg-ink/[0.02] px-4 pb-4 text-[13px] text-ink-muted dark:bg-white/[0.02] dark:text-stone-400">
               <div>Kod: <span className="font-mono text-ink dark:text-white">{t.paymentCode}</span></div>
-              {t.receiptUrl ? <a href={t.receiptUrl} target="_blank" rel="noopener noreferrer"><img src={t.receiptUrl} alt="Chek" className="mt-1 max-h-56 rounded-xl border border-line object-contain" /></a> : null}
+              {t.receiptUrl ? <a href={t.receiptUrl} target="_blank" rel="noopener noreferrer"><NextImage unoptimized src={t.receiptUrl} alt="Chek" width={800} height={600} className="mt-1 h-auto max-h-56 w-auto max-w-full rounded-xl border border-line object-contain" /></a> : null}
               {t.status === 'completed' && t.approvedAt ? <div>Tasdiqlangan: {new Date(t.approvedAt).toLocaleString('uz-UZ')}</div> : null}
             </div>
           ) : null}
@@ -270,10 +273,11 @@ const GoogleScreen: React.FC = () => {
     setBusy(true);
     setNote('');
     try {
-      await updateStudentProfile({ email: email.trim() } as Partial<User>);
+      const result = await updateStudentProfile({ email: email.trim() } as Partial<User>);
+      if (!result?.success) throw new Error(result?.message || 'E-mail saqlanmadi.');
       setNote('Saqlandi.');
-    } catch {
-      setNote('Saqlab bo‘lmadi.');
+    } catch (cause) {
+      setNote(cause instanceof Error ? cause.message : 'Saqlab bo‘lmadi.');
     } finally {
       setBusy(false);
     }
@@ -398,8 +402,13 @@ const LookScreen: React.FC = () => {
         ))}
       </Group>
       <Group title="Harakat va tezlik">
-        <button type="button" onClick={() => { const next = motionReduced ? 'full' : 'reduced'; try { if (next === 'reduced') localStorage.setItem('edulevel_motion', 'reduced'); else localStorage.removeItem('edulevel_motion'); } catch { /* storage blocked */ } setMotionReduced(next === 'reduced'); }} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left">
-          <span className="flex-1"><span className="block text-[14.5px] font-semibold text-ink dark:text-white">Kam harakat</span><span className="block text-[12px] text-ink-muted dark:text-stone-400">Bezak animatsiyalar to‘xtaydi (sahifa yangilanganda to‘liq amal qiladi)</span></span>
+        <button type="button" onClick={() => {
+          const reduced = !motionReduced;
+          try { if (reduced) localStorage.setItem('edulevel_motion', 'reduced'); else localStorage.removeItem('edulevel_motion'); } catch { /* storage blocked */ }
+          setMotionReduced(reduced);
+          window.dispatchEvent(new CustomEvent('edulevel:motion-preference', { detail: { reduced } }));
+        }} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left">
+          <span className="flex-1"><span className="block text-[14.5px] font-semibold text-ink dark:text-white">Kam harakat</span><span className="block text-[12px] text-ink-muted dark:text-stone-400">Sahifa effektlari darhol to‘xtaydi</span></span>
           <span role="switch" aria-checked={motionReduced} className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${motionReduced ? 'bg-gradient-to-r from-[#ffa149] to-[#f2650f]' : 'bg-ink/15'}`}><span className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${motionReduced ? 'translate-x-5' : ''}`} /></span>
         </button>
         <div className="px-4 py-3.5">

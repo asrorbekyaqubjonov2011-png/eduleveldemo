@@ -3,7 +3,8 @@
  * and an ordered list of fallbacks, and can switch a provider off. The configuration lives in the database
  * (site_settings.ai_routing), so it changes without a deploy.
  *
- * Only the five providers EduLevel uses: Gemini (primary SDK path) and Groq, DeepSeek, OpenRouter, Mistral (aiRouter.ts).
+ * All eight configured integrations are represented: Gemini plus Groq, SambaNova, Cloudflare,
+ * OpenRouter, SiliconFlow, DeepSeek and Mistral (aiRouter.ts).
  * Nothing here calls a provider; it only decides the order. A provider without a key is never part of a route.
  */
 import { FALLBACK_PROVIDERS, availableFallbacks, providerConfigured, providerOverBudget, providerPaymentBlocked, type FallbackProviderId, type ProviderBudget } from './aiRouter';

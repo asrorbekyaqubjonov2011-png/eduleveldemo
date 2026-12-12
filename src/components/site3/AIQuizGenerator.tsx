@@ -22,7 +22,7 @@ import {
 import { ReadingTest, LearningTrack } from '../../types';
 
 export const AIQuizGenerator: React.FC = () => {
-  const { db, createTest, createQuestion, createReadingTest } = useApp();
+  const { db, refreshDb } = useApp();
 
   // STRICT REQUIREMENT: Only 3 tracks to select from
   const [selectedTrack, setSelectedTrack] = useState<LearningTrack>('cefr');
@@ -223,15 +223,21 @@ export const AIQuizGenerator: React.FC = () => {
     if (!generatedTest) return;
 
     setLoading(true);
+    setErrorMsg('');
+    setPublishSuccess(false);
+    let readingId: string | null = null;
+    let testId: string | null = null;
     try {
       // 1. Save to readingTests with exact track
-      await createReadingTest({
+      const readingResult = await api.createReadingTest({
         id: generatedTest.id || 'reading-' + Date.now(),
         title: generatedTest.title,
         track: selectedTrack,
         durationMinutes: generatedTest.durationMinutes || durationMinutes,
         passages: generatedTest.passages
       });
+      if (!readingResult?.success || !readingResult.readingTest?.id) throw new Error(readingResult?.message || 'Reading test saqlanmadi.');
+      readingId = readingResult.readingTest.id;
 
       // 2. Also register in db.tests for full mock examination
       const allQuestions = (generatedTest.passages || []).flatMap(
@@ -240,7 +246,7 @@ export const AIQuizGenerator: React.FC = () => {
       const isCefr = selectedTrack === 'cefr';
       const maxScore = isCefr ? 75 : selectedTrack === 'ielts' ? 9 : 100;
 
-      const newTest = await createTest({
+      const testResult = await api.createTest({
         title: generatedTest.title,
         description: `Owner AI tomonidan professional tarzda tuzilgan ${selectedTrack.toUpperCase()} sinovi (${generatedTest.passages.length} qism, ${allQuestions.length} savol). Faqat ${selectedTrack.toUpperCase()} o‘quvchilariga taqdim etiladi.`,
         durationMinutes: generatedTest.durationMinutes || durationMinutes,
@@ -250,12 +256,15 @@ export const AIQuizGenerator: React.FC = () => {
         category: selectedTrack.toUpperCase(),
         track: selectedTrack
       });
+      if (!testResult?.success || !testResult.test?.id) throw new Error(testResult?.message || 'Mock test saqlanmadi.');
+      const publishedTestId: string = testResult.test.id;
+      testId = publishedTestId;
 
       // Only real multiple-choice questions go into the mock test; text answers stay in the reading test.
       for (const q of allQuestions) {
         if (!Array.isArray(q.options) || q.options.length < 2 || q.options.indexOf(q.correctAnswer) < 0) continue;
-        await createQuestion({
-          testId: newTest.id,
+        const questionResult = await api.createQuestion({
+          testId: publishedTestId,
           prompt: q.prompt,
           options: q.options || ['A', 'B', 'C', 'D'],
           correctAnswerIndex: Array.isArray(q.options)
@@ -265,12 +274,22 @@ export const AIQuizGenerator: React.FC = () => {
           difficulty: 'medium',
           points: isCefr ? 2 : 1
         });
+        if (!questionResult?.success) throw new Error(questionResult?.message || 'Mock test savoli saqlanmadi.');
       }
 
+      await refreshDb();
       setPublishedTestTitle(generatedTest.title);
       setPublishSuccess(true);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'LMS tizimiga saqlashda xatolik yuz berdi');
+      // Publishing creates two linked catalog records. Compensate on any later
+      // failure so the owner never sees a half-published mock with orphan rows.
+      const rollback = await Promise.allSettled([
+        testId ? api.deleteTest(testId) : Promise.resolve({ success: true }),
+        readingId ? api.deleteReadingTest(readingId) : Promise.resolve({ success: true })
+      ]);
+      await refreshDb();
+      const rollbackFailed = rollback.some((result) => result.status === 'rejected' || result.value?.success === false);
+      setErrorMsg(`${err?.message || 'LMS tizimiga saqlashda xatolik yuz berdi'}${rollbackFailed ? ' Qisman yozuvni avtomatik tozalab bo‘lmadi; katalogni tekshiring.' : ' Yaratilgan qisman yozuvlar bekor qilindi.'}`);
     } finally {
       setLoading(false);
     }

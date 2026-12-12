@@ -12,6 +12,7 @@ interface ExamShellProps {
   candidate?: string;
   secondsLeft: number | null;
   saveState?: 'idle' | 'saving' | 'saved' | 'offline' | string;
+  onRetrySave?: () => void;
   onFinish?: () => void;
   finishLabel?: string;
   finishDisabled?: boolean;
@@ -43,6 +44,7 @@ export const ExamShell: React.FC<ExamShellProps> = ({
   candidate,
   secondsLeft,
   saveState,
+  onRetrySave,
   onFinish,
   finishLabel = 'Yakunlash',
   finishDisabled,
@@ -84,7 +86,7 @@ export const ExamShell: React.FC<ExamShellProps> = ({
     <BodyPortal>
     <div className="app-theme fixed inset-0 z-[80] flex flex-col bg-[#f6f4f0] text-ink dark:bg-[#0b0a09] dark:text-white" role="dialog" aria-modal="true" aria-label={title}>
       {/* Candidate bar */}
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-3 sm:h-16 sm:px-5 dark:border-white/10 dark:bg-[#141210]">
+      <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2 sm:flex sm:h-16 sm:gap-3 sm:px-5 sm:py-0 dark:border-white/10 dark:bg-[#141210]">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#ffa149] to-[#f2650f] font-display text-[11px] font-extrabold text-white sm:flex">EL</span>
           <div className="min-w-0">
@@ -112,11 +114,12 @@ export const ExamShell: React.FC<ExamShellProps> = ({
           <span className="font-mono text-[15px] font-bold sm:text-[17px]">{secondsLeft === null ? '--:--' : formatClock(secondsLeft)}</span>
         </div>
 
-        <div className="flex flex-1 items-center justify-end gap-1.5 sm:gap-2">
-          <span className="hidden items-center gap-1.5 text-[11px] font-medium text-ink-muted md:flex dark:text-stone-400" aria-live="polite">
+        <div className="col-span-2 flex min-w-0 items-center justify-between gap-1.5 sm:flex-1 sm:justify-end sm:gap-2">
+          <span className="flex items-center gap-1.5 text-[10px] font-medium text-ink-muted sm:text-[11px] dark:text-stone-400" aria-live="polite">
             {saveState === 'offline' ? <WifiOff className="h-3.5 w-3.5 text-amber-600" /> : <Wifi className="h-3.5 w-3.5 text-emerald-600" />}
-            {saveState === 'saving' ? 'Saqlanmoqda…' : saveState === 'offline' ? 'Oflayn, qayta urinadi' : 'Saqlandi'}
+            {saveState === 'saving' ? 'Saqlanmoqda…' : saveState === 'offline' ? 'Saqlanmadi' : 'Saqlandi'}
           </span>
+          {saveState === 'offline' && onRetrySave ? <button type="button" onClick={onRetrySave} className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] font-semibold text-amber-800 hover:bg-amber-500/10 dark:text-amber-300">Qayta urinish</button> : null}
           {onTextScale ? (
             <div className="hidden items-center rounded-full border border-line sm:flex dark:border-white/10" aria-label="Matn o‘lchami">
               <button onClick={() => onTextScale(Math.max(0.9, +(textScale - 0.1).toFixed(1)))} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-ink/5 dark:hover:bg-white/10" aria-label="Matnni kichraytirish">

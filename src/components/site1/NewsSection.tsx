@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { api } from '../../services/api';
 import { Newspaper, Pin } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -89,7 +90,7 @@ export const NewsSection: React.FC = () => {
                   <article className="liquid-glass group flex h-full flex-col overflow-hidden rounded-[28px] transition-transform duration-500 hover:-translate-y-1">
                     {n.imageUrl ? (
                       <div className="relative overflow-hidden">
-                        <img src={n.imageUrl} alt="" loading="lazy" className={`w-full object-cover transition-transform duration-[1200ms] group-hover:scale-[1.04] ${featured ? 'h-56 sm:h-64' : 'h-44'}`} />
+                        <Image unoptimized src={n.imageUrl} alt="" width={900} height={512} className={`w-full object-cover transition-transform duration-[1200ms] group-hover:scale-[1.04] ${featured ? 'h-56 sm:h-64' : 'h-44'}`} />
                         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
                       </div>
                     ) : null}

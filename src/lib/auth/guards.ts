@@ -1,5 +1,6 @@
 import { isGiftActive } from '../vipGift';
 import { aiMinutesFor } from '../aiTime';
+import { canReadBook, readerTier } from '../bookAccess';
 import { hasVipAccess } from '../vipAccess';
 import { publicThematicQuestions } from '../exam/thematicGrading';
 import { NextRequest, NextResponse } from 'next/server';
@@ -130,12 +131,28 @@ export function publicUser<T extends Partial<User>>(user: T | null | undefined):
   return rest;
 }
 
-const PRIVATE_USER_FIELDS = ['password', 'email', 'phone', 'additionalPhone', 'telegramUsername', 'balance', 'region'] as const;
-
 function stripOtherUser(u: User): User {
-  const copy: any = { ...u };
-  for (const f of PRIVATE_USER_FIELDS) delete copy[f];
-  return copy;
+  // Only leaderboard fields leave the server for other learners. New User
+  // fields stay private by default rather than relying on a growing denylist.
+  return {
+    id: u.id,
+    name: u.name,
+    surname: u.surname,
+    role: u.role,
+    vipTier: u.vipTier,
+    track: u.track,
+    avatar: u.avatar,
+    avatarFrame: u.avatarFrame,
+    rankTitle: u.rankTitle,
+    nameColor: u.nameColor,
+    customTitle: u.customTitle,
+    xp: u.xp,
+    points: u.points,
+    streakDays: u.streakDays,
+    registeredAt: u.registeredAt,
+    isBlocked: u.isBlocked,
+    completedLessonCount: u.completedLessons?.length || 0
+  } as User;
 }
 
 export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): AppDatabase {
@@ -158,11 +175,22 @@ export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): App
   }
 
   // Mashqlar: students see published exercises without answer keys or explanations;
-  // attempts are visible only to their owner. The owner sees everything.
+  // attempts are visible only to their owner. Listening transcripts stay hidden
+  // until that student has submitted an attempt. The owner sees everything.
   const ownerView = auth?.role === 'owner';
+  const attemptedExercises = new Set(
+    (db.exerciseAttempts || []).filter((a) => !!auth && a.userId === auth.userId).map((a) => a.exerciseId)
+  );
   out.exercises = (db.exercises || [])
-    .filter((e) => ownerView || e.status === 'published')
-    .map((e) => (ownerView ? e : { ...e, questions: e.questions.map(({ correct, explanation, ...q }) => { void correct; void explanation; return q; }) }));
+    .filter((e) => ownerView || (
+      e.status === 'published' &&
+      (!e.track || e.track === 'all' || (!!auth?.user?.track && e.track === auth.user.track))
+    ))
+    .map((e) => (ownerView ? e : {
+      ...e,
+      passage: e.skill === 'listening' && !attemptedExercises.has(e.id) ? '' : e.passage,
+      questions: e.questions.map(({ correct, explanation, ...q }) => { void correct; void explanation; return q; })
+    }));
   // Thematic packs: the answer key and explanations stay on the server (graded by /api/thematic-packs/grade).
   if (!ownerView) out.thematicQuizPacks = (db.thematicQuizPacks || []).map((p) => ({ ...p, questions: publicThematicQuestions(p.questions || []) }));
   out.news = (db.news || []).filter((n) => ownerView || n.published);
@@ -244,12 +272,10 @@ export function sanitizeDatabase(db: AppDatabase, auth: AuthContext | null): App
   // Unpublished lessons/courses are drafts: students do not receive them.
   // Lesson media (video, PDF, notes) of a VIP course is sent only to viewers whose active tier allows it.
   // The paywall must hold on the server: the client never receives links it is not allowed to open.
-  const viewer = auth?.user as any;
-  const viewerTier = (() => {
-    if (!viewer || !viewer.vipTier) return 'none';
-    if (viewer.vipExpiresAt && Date.parse(viewer.vipExpiresAt) < Date.now()) return 'none';
-    return String(viewer.vipTier);
-  })();
+  const viewerTier = readerTier(auth?.user);
+  out.digitalBooks = (db.digitalBooks || []).map((book, position) =>
+    canReadBook(book, position, auth?.user) ? book : { ...book, pages: [], pdfUrl: '', downloadAllowed: false }
+  );
   const courseTier = new Map<string, string>((db.courses || []).map((c: any) => [c.id, c.requiredVIP || 'none']));
   out.lessons = (db.lessons || [])
     .filter((l: any) => l.isPublished !== false)

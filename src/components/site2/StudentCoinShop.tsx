@@ -25,6 +25,7 @@ export const StudentCoinShop: React.FC = () => {
   const { db, currentUser, economy } = useApp();
   const [activeCategory, setActiveCategory] = useState<'all' | 'frame' | 'color' | 'book' | 'booster' | 'badge'>('all');
   const [purchaseMsg, setPurchaseMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pendingItemId, setPendingItemId] = useState<string | null>(null);
 
   const defaultShopItems: ShopItem[] = DEFAULT_SHOP_ITEMS;
 
@@ -40,7 +41,7 @@ export const StudentCoinShop: React.FC = () => {
   const purchasedIds = currentUser?.purchasedItemIds || [];
 
   const handleBuyItem = async (item: ShopItem) => {
-    if (!currentUser) return;
+    if (!currentUser || pendingItemId) return;
     setPurchaseMsg(null);
     if (purchasedIds.includes(item.id)) {
       setPurchaseMsg({ type: 'error', text: 'Ushbu mahsulotni allaqachon xarid qilgansiz!' });
@@ -53,25 +54,40 @@ export const StudentCoinShop: React.FC = () => {
       });
       return;
     }
-    const res = await economy({ action: 'shop_purchase', itemId: item.id });
-    if (!res?.success) {
-      setPurchaseMsg({ type: 'error', text: res?.message || 'Xarid amalga oshmadi.' });
-      return;
+    setPendingItemId(item.id);
+    try {
+      const res = await economy({ action: 'shop_purchase', itemId: item.id });
+      if (!res?.success) {
+        setPurchaseMsg({ type: 'error', text: res?.message || 'Xarid amalga oshmadi.' });
+        return;
+      }
+      confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+      setPurchaseMsg({
+        type: 'success',
+        text: `Tabriklaymiz! "${item.title}" muvaffaqiyatli xarid qilindi va hisobingizga qo‘shildi!`
+      });
+    } catch {
+      setPurchaseMsg({ type: 'error', text: 'Server bilan bog‘lanib bo‘lmadi. Qayta xarid qilishdan oldin balans va inventarni tekshiring.' });
+    } finally {
+      setPendingItemId(null);
     }
-    confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-    setPurchaseMsg({
-      type: 'success',
-      text: `Tabriklaymiz! "${item.title}" muvaffaqiyatli xarid qilindi va hisobingizga qo‘shildi!`
-    });
   };
 
   const handleEquipItem = async (item: ShopItem) => {
-    if (!currentUser) return;
+    if (!currentUser || pendingItemId) return;
     const current =
       item.category === 'frame' ? currentUser.avatarFrame : item.category === 'color' ? currentUser.nameColor : currentUser.customTitle;
     const value = item.styleValue === current ? '' : item.styleValue || '';
-    const res = await economy({ action: 'equip', category: item.category, value });
-    if (!res?.success) setPurchaseMsg({ type: 'error', text: res?.message || 'O‘rnatib bo‘lmadi.' });
+    setPendingItemId(item.id);
+    setPurchaseMsg(null);
+    try {
+      const res = await economy({ action: 'equip', category: item.category, value });
+      if (!res?.success) setPurchaseMsg({ type: 'error', text: res?.message || 'O‘rnatib bo‘lmadi.' });
+    } catch {
+      setPurchaseMsg({ type: 'error', text: 'Jihozni o‘rnatib bo‘lmadi. Internet aloqasini tekshiring.' });
+    } finally {
+      setPendingItemId(null);
+    }
   };
 
   return (
@@ -216,6 +232,8 @@ export const StudentCoinShop: React.FC = () => {
                   ) : (
                     <button
                       onClick={() => handleEquipItem(item)}
+                      disabled={pendingItemId !== null}
+                      aria-busy={pendingItemId === item.id}
                       className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         isEquipped
                           ? 'bg-emerald-500 text-stone-950 font-black'
@@ -223,13 +241,14 @@ export const StudentCoinShop: React.FC = () => {
                       }`}
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>{isEquipped ? 'Jihozlangan (Equipped)' : 'Jihozlash (Equip)'}</span>
+                      <span>{pendingItemId === item.id ? 'Saqlanmoqda…' : isEquipped ? 'Jihozlangan (Equipped)' : 'Jihozlash (Equip)'}</span>
                     </button>
                   )
                 ) : (
                   <button
                     onClick={() => handleBuyItem(item)}
-                    disabled={myPoints < item.pricePoints}
+                    disabled={pendingItemId !== null || myPoints < item.pricePoints}
+                    aria-busy={pendingItemId === item.id}
                     className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       myPoints >= item.pricePoints
                         ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-md font-black'
@@ -237,7 +256,7 @@ export const StudentCoinShop: React.FC = () => {
                     }`}
                   >
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Sotib Olish ({item.pricePoints} Ball)</span>
+                    <span>{pendingItemId === item.id ? 'Tekshirilmoqda…' : `Sotib Olish (${item.pricePoints} Ball)`}</span>
                   </button>
                 )}
               </div>

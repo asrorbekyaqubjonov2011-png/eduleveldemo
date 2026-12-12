@@ -340,8 +340,17 @@ export async function runOwnerExtra(name: string, arg: string, db: AppDatabase):
     if (!username || !text) return { owner: true, text: 'Format: /admin_xabar username matn' };
     const chat = await privateChatForUsername(username).catch(() => null);
     if (!chat) return { owner: true, text: 'Bu username botga yozmagan.' };
-    await telegramApi('sendMessage', { chat_id: chat, text: `📩 Ustozdan:\n${esc(text.slice(0, 3000))}` }).catch(() => undefined);
-    return { owner: true, text: `✅ @${username.replace(/^@/, '')} ga yuborildi.` };
+    try {
+      await telegramApi('sendMessage', { chat_id: chat, text: `📩 Ustozdan:\n${esc(text.slice(0, 3000))}` });
+      return { owner: true, text: `✅ @${username.replace(/^@/, '')} ga yuborildi.` };
+    } catch {
+      // Do not claim success when Telegram rejected the message. Keep provider
+      // details private: they can contain chat identifiers or operational data.
+      return {
+        owner: true,
+        text: `❌ @${username.replace(/^@/, '')} ga xabar yuborilmadi. Bot holatini tekshirib, qayta urinib ko‘ring.`
+      };
+    }
   }
   if (name === 'admin_dars') {
     const [code, mode] = arg.trim().split(/\s+/);

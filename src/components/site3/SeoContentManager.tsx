@@ -45,7 +45,8 @@ export const SeoContentManager: React.FC = () => {
     }
   }, []);
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const edit = (p: Page | null) => {
@@ -70,16 +71,32 @@ export const SeoContentManager: React.FC = () => {
       const saved = (data.pages as Page[]).find((p) => p.id === data.saved) || null;
       setMsg({ ok: true, text: status === 'published' ? 'Nashr qilindi. Sahifa saytda ochiladi va xaritaga (sitemap) qo‘shiladi.' : 'Qoralama saqlandi.' });
       if (saved) { setDraft(JSON.parse(JSON.stringify(saved))); setOriginalId(saved.id); }
+    } catch {
+      setMsg({ ok: false, text: 'SEO sahifani saqlashda server bilan aloqa uzildi. Kiritilgan matn saqlandi, qayta urinib ko‘ring.' });
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (id: string) => {
-    if (!confirm(`/${id} sahifasini o‘chirasizmi?`)) return;
-    const res = await fetch(`/api/owner/seo-pages?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    const data = await res.json().catch(() => ({}));
-    if (data.success) { setPages(data.pages); if (draft?.id === id) setDraft(null); }
+    if (busy || !confirm(`/${id} sahifasini o‘chirasizmi?`)) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/owner/seo-pages?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setMsg({ ok: false, text: data.message || 'SEO sahifani o‘chirib bo‘lmadi. Ro‘yxat o‘zgartirilmadi.' });
+        return;
+      }
+      setPages(data.pages || []);
+      if (draft?.id === id) setDraft(null);
+      setMsg({ ok: true, text: `/${id} sahifasi o‘chirildi.` });
+    } catch {
+      setMsg({ ok: false, text: 'O‘chirish so‘rovi tasdiqlanmadi. Ro‘yxat o‘zgartirilmadi, qayta urinib ko‘ring.' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const generate = async () => {
@@ -92,6 +109,8 @@ export const SeoContentManager: React.FC = () => {
       setDraft(data.draft);
       setOriginalId('');
       setMsg({ ok: true, text: 'AI qoralama yozdi. U hali saqlanmagan: o‘qing, faktlarni tekshiring, tahrirlang va saqlang. Nashr uchun o‘zingiz tasdiqlashingiz shart.' });
+    } catch {
+      setMsg({ ok: false, text: 'AI qoralama so‘rovi uzildi. Mavjud matn o‘zgartirilmadi, qayta urinib ko‘ring.' });
     } finally {
       setBusy(false);
     }
@@ -124,7 +143,7 @@ export const SeoContentManager: React.FC = () => {
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => edit(p)} className={cn(btn, 'border border-black/10 dark:border-white/15')}>Tahrirlash</button>
-                <button type="button" onClick={() => remove(p.id)} className={cn(btn, 'border border-rose-500/40 text-rose-600')}>O‘chirish</button>
+                <button type="button" disabled={busy} onClick={() => remove(p.id)} className={cn(btn, 'border border-rose-500/40 text-rose-600')}>O‘chirish</button>
               </div>
             </li>
           ))}

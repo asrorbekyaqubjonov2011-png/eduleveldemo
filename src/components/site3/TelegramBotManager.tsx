@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import { TelegramSetup } from './TelegramSetup';
@@ -18,6 +18,7 @@ export const TelegramBotManager: React.FC = () => {
   const [status, setStatus] = useState<any>(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const students = useMemo(
     () =>
@@ -33,14 +34,20 @@ export const TelegramBotManager: React.FC = () => {
 
   const setReview = async (id: string, next: 'approved' | 'hidden') => {
     setBusy(id);
-    await api.ownerReviews({ action: 'status', id, status: next }).catch(() => undefined);
-    await refreshDb();
-    setBusy(null);
+    setActionError('');
+    try {
+      const result = await api.ownerReviews({ action: 'status', id, status: next });
+      if (!result?.success) {
+        setActionError(result?.message || 'Sharh holati o‘zgarmadi.');
+        return;
+      }
+      await refreshDb();
+    } catch {
+      setActionError('Server bilan bog‘lanib bo‘lmadi. Sharh holati o‘zgartirilmadi.');
+    } finally {
+      setBusy(null);
+    }
   };
-
-  useEffect(() => {
-    api.telegramStatus().then((r) => r?.success && setStatus(r)).catch(() => undefined);
-  }, []);
 
   const linked = db.users.filter((u) => u.role !== 'owner' && (u.telegramUsername || '').trim()).length;
   const tickets = (db.supportTickets || []).filter((t) => t.status === 'new').length;
@@ -63,7 +70,9 @@ export const TelegramBotManager: React.FC = () => {
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      {actionError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{actionError}</p> : null}
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="Telegram bot ko‘rsatkichlari">
         {cards.map(([label, value]) => (
           <div key={label} className="liquid-glass rounded-2xl p-4">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted dark:text-stone-400">{label}</div>
@@ -74,7 +83,7 @@ export const TelegramBotManager: React.FC = () => {
 
       <section className="liquid-glass rounded-[24px] p-5">
         <h2 className="mb-3 font-display text-[18px] font-extrabold text-ink dark:text-white">Holat, xabarlar va kanal</h2>
-        <TelegramSetup />
+        <TelegramSetup onStatusChange={setStatus} />
       </section>
 
       <section className="liquid-glass rounded-[24px] p-5">

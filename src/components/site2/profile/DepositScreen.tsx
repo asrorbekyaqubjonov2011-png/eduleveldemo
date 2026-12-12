@@ -1,5 +1,6 @@
 'use client';
 import React, { useRef, useState } from 'react';
+import NextImage from 'next/image';
 import { CheckCircle2, Copy, ImagePlus, Loader2, Send, X } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { api } from '../../../services/api';
@@ -62,7 +63,7 @@ export const DepositScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     setBusy(true);
     try {
       const res = await requestDeposit(amount, undefined, 'card', receipt.url);
-      if (res && res.success === false) return setError(res.message || 'So‘rovni yuborib bo‘lmadi.');
+      if (res?.success !== true) return setError(res?.message || 'So‘rovni yuborib bo‘lmadi.');
       setSent(true);
     } catch {
       setError('So‘rovni yuborib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.');
@@ -159,7 +160,7 @@ export const DepositScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         <input ref={fileRef} type="file" accept="image/*" className="sr-only" id="receipt-file" onChange={(e) => pick(e.target.files?.[0])} />
         {receipt ? (
           <div className="flex items-center gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-            <img src={receipt.preview} alt="Yuklangan chek" className="h-20 w-20 rounded-xl object-cover" />
+            <NextImage unoptimized src={receipt.preview} alt="Yuklangan chek" width={80} height={80} className="h-20 w-20 rounded-xl object-cover" />
             <div className="min-w-0 flex-1 text-[13px] font-semibold text-emerald-800 dark:text-emerald-200">Chek yuklandi</div>
             <button type="button" onClick={() => setReceipt(null)} aria-label="Chekni olib tashlash" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5"><X className="h-4 w-4" /></button>
           </div>

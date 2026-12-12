@@ -1,25 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Layers,
   Sparkles,
-  Award,
   CheckCircle2,
   XCircle,
-  Clock,
   ArrowRight,
   Flame,
   Zap,
-  BookOpen,
-  Filter,
   Check,
   RotateCcw,
   Trophy
 } from 'lucide-react';
 import { ThematicQuizPack, Question } from '../../types';
 import confetti from 'canvas-confetti';
+import { parseThematicDraft, serializeThematicDraft, thematicDraftKey } from '../../lib/thematicDraft';
+
+const createSubmissionId = () => globalThis.crypto?.randomUUID?.() || `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 export const ThematicQuizPacksView: React.FC = () => {
   const { currentUser, db, setCurrentUser } = useApp();
@@ -36,10 +35,14 @@ export const ThematicQuizPacksView: React.FC = () => {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const submissionIdRef = useRef('');
+  const submittedRef = useRef(false);
   const [graded, setGraded] = useState<null | {
     result: { correctCount: number; totalQuestions: number; score: number; maxScore: number; percentage: number };
     review: { questionId: string; given: number | null; correct: boolean; expected: number; explanation: string }[];
     rewarded: { xp: number; points: number } | null;
+    duplicate: boolean;
   }>(null);
   const isCompleted = graded !== null;
   const selectedOption = selectedPack ? answers[selectedPack.questions[currentQIndex]?.id] ?? null : null;
@@ -48,10 +51,41 @@ export const ThematicQuizPacksView: React.FC = () => {
     (p) => activeCategory === 'all' || p.category === activeCategory
   );
 
+  useEffect(() => {
+    if (!selectedPack || !currentUser?.id || isCompleted || !submissionIdRef.current) return;
+    if (submittedRef.current) return;
+    let warningTimer: number | null = null;
+    try {
+      // The payload is tiny. Persist synchronously so a refresh immediately after
+      // choosing an answer cannot race a debounce timer and restore stale data.
+      localStorage.setItem(
+        thematicDraftKey(currentUser.id, selectedPack.id),
+        serializeThematicDraft(currentUser.id, selectedPack.id, { answers, currentQIndex, submissionId: submissionIdRef.current })
+      );
+    } catch {
+      warningTimer = window.setTimeout(() => {
+        setStorageWarning('Qurilma xotirasi yopiq. Sahifani yangilasangiz, paket javoblari tiklanmasligi mumkin.');
+      }, 0);
+    }
+    return () => { if (warningTimer !== null) window.clearTimeout(warningTimer); };
+  }, [answers, currentQIndex, currentUser?.id, isCompleted, selectedPack]);
+
   const handleStartPack = (pack: ThematicQuizPack) => {
+    if (!pack.questions.length) return;
+    let restored = null;
+    if (currentUser?.id) {
+      try {
+        restored = parseThematicDraft(localStorage.getItem(thematicDraftKey(currentUser.id, pack.id)), currentUser.id, pack.id, pack.questions);
+        setStorageWarning(null);
+      } catch {
+        setStorageWarning('Qurilma xotirasi yopiq. Javoblar faqat shu sahifa ochiq turganda saqlanadi.');
+      }
+    }
     setSelectedPack(pack);
-    setCurrentQIndex(0);
-    setAnswers({});
+    submittedRef.current = false;
+    submissionIdRef.current = restored?.submissionId || createSubmissionId();
+    setCurrentQIndex(restored?.currentQIndex || 0);
+    setAnswers(restored?.answers || {});
     setSubmitError(null);
     setGraded(null);
   };
@@ -71,14 +105,18 @@ export const ThematicQuizPacksView: React.FC = () => {
       const res = await fetch('/api/thematic-packs/grade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packId: selectedPack.id, answers })
+        body: JSON.stringify({ packId: selectedPack.id, answers, submissionId: submissionIdRef.current })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         setSubmitError(data.message || 'Natijani yuborib bo‘lmadi. Qayta urinib ko‘ring.');
         return;
       }
-      setGraded({ result: data.result, review: data.review, rewarded: data.rewarded ?? null });
+      submittedRef.current = true;
+      setGraded({ result: data.result, review: data.review, rewarded: data.rewarded ?? null, duplicate: data.duplicate === true });
+      if (currentUser?.id) {
+        try { localStorage.removeItem(thematicDraftKey(currentUser.id, selectedPack.id)); } catch { /* result is already safe on the server */ }
+      }
       if (data.user && setCurrentUser) setCurrentUser(data.user);
       if (data.result?.correctCount > 0) confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
     } catch {
@@ -114,14 +152,14 @@ export const ThematicQuizPacksView: React.FC = () => {
             seriyangizni (streak) oshiring va reytingda yuqoriga chiqing!
           </p>
 
-          <div className="flex items-center gap-4 mt-4 text-xs font-semibold text-stone-300">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4 text-xs font-semibold text-stone-300">
             <div className="flex items-center gap-1.5 text-cyan-400">
               <Zap className="w-4 h-4" />
-              <span>Har bir to‘plamdan +150 XP</span>
+              <span>Ustoz belgilagan XP va ball</span>
             </div>
             <div className="flex items-center gap-1.5 text-amber-400">
               <Flame className="w-4 h-4" />
-              <span>Streak o‘sishi</span>
+              <span>Streak faolligi</span>
             </div>
             <div className="flex items-center gap-1.5 text-purple-400">
               <Trophy className="w-4 h-4" />
@@ -143,7 +181,9 @@ export const ThematicQuizPacksView: React.FC = () => {
           ].map((cat) => (
             <button
               key={cat.id}
+              type="button"
               onClick={() => setActiveCategory(cat.id)}
+              aria-pressed={activeCategory === cat.id}
               className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeCategory === cat.id
                   ? 'bg-[#FF8A2B] text-stone-950 font-black shadow-md'
@@ -160,18 +200,19 @@ export const ThematicQuizPacksView: React.FC = () => {
       {/* QUIZ PACK RUNNER SCREEN */}
       {selectedPack ? (
         <div className="bg-white/85 dark:bg-stone-900/85 backdrop-blur-xl border border-stone-200/80 dark:border-stone-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-stone-200 dark:border-stone-800">
-            <div>
+          <div className="flex flex-col gap-3 pb-4 border-b border-stone-200 sm:flex-row sm:items-center sm:justify-between dark:border-stone-800">
+            <div className="min-w-0">
               <span className="text-[10px] font-black uppercase text-cyan-500 tracking-wider">
                 {selectedPack.badge} · {selectedPack.level}
               </span>
-              <h2 className="text-xl font-black text-stone-900 dark:text-white mt-0.5">
+              <h2 className="break-words text-xl font-black text-stone-900 dark:text-white mt-0.5">
                 {selectedPack.title}
               </h2>
             </div>
             <button
+              type="button"
               onClick={() => setSelectedPack(null)}
-              className="text-xs text-stone-400 hover:text-white transition-colors"
+              className="min-h-[40px] self-start rounded-full border border-stone-200 px-3 text-xs font-semibold text-stone-600 transition-colors hover:border-cyan-500 hover:text-cyan-700 sm:self-auto dark:border-stone-700 dark:text-stone-300 dark:hover:text-cyan-300"
             >
               To‘plamlarga Qaytish ✕
             </button>
@@ -186,7 +227,14 @@ export const ThematicQuizPacksView: React.FC = () => {
                 </span>
                 <span className="font-mono text-cyan-400 font-bold">Javoblar: {Object.keys(answers).length}/{selectedPack.questions.length}</span>
               </div>
-              <div className="w-full bg-stone-100 dark:bg-stone-800 h-2 rounded-full overflow-hidden">
+              <div
+                role="progressbar"
+                aria-label="Paket savollari progressi"
+                aria-valuemin={1}
+                aria-valuemax={selectedPack.questions.length}
+                aria-valuenow={currentQIndex + 1}
+                className="w-full bg-stone-100 dark:bg-stone-800 h-2 rounded-full overflow-hidden"
+              >
                 <div
                   className="bg-[#FF8A2B] h-full transition-all duration-300"
                   style={{ width: `${((currentQIndex + 1) / selectedPack.questions.length) * 100}%` }}
@@ -203,7 +251,7 @@ export const ThematicQuizPacksView: React.FC = () => {
                   {selectedPack.questions[currentQIndex].options.map((opt, idx) => {
                     const isSelected = selectedOption === idx;
                     const style = isSelected
-                      ? 'border-cyan-500 bg-cyan-500/15 text-cyan-200 ring-2 ring-cyan-500/40'
+                      ? 'border-cyan-500 bg-cyan-500/15 text-cyan-900 ring-2 ring-cyan-500/40 dark:text-cyan-200'
                       : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 text-stone-800 dark:text-stone-200 hover:border-cyan-500/50';
 
                     return (
@@ -229,6 +277,7 @@ export const ThematicQuizPacksView: React.FC = () => {
               </div>
 
               {submitError && <p role="alert" className="text-xs font-semibold text-rose-400">{submitError}</p>}
+              {storageWarning && <p role="status" className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">{storageWarning}</p>}
 
               {/* Next Question / Submit CTA. Answers are graded only on the server, after submit. */}
               <div className="flex justify-between items-center pt-4 border-t border-stone-200 dark:border-stone-800">
@@ -263,26 +312,31 @@ export const ThematicQuizPacksView: React.FC = () => {
                 Muborakbod etamiz! To‘plam Muvaffaqiyatli Yakunlandi
               </h3>
               <p className="text-xs text-stone-400 max-w-md mx-auto">
-                Siz "{selectedPack.title}" to‘plamini to‘liq ishlab, profilingizga va hisobingizga yangi ochkolarni
-                qo‘shdingiz!
+                {graded?.rewarded
+                  ? `Siz "${selectedPack.title}" to‘plamini birinchi marta yakunladingiz. Mukofot profilingizga qo‘shildi.`
+                  : graded?.duplicate
+                    ? 'Oldingi yuborish natijasi xavfsiz tiklandi. Mukofot takror yozilmadi.'
+                    : 'Natija saqlandi. Bu paketning bir martalik mukofoti avval berilgan.'}
               </p>
 
-              <div className="inline-flex items-center gap-6 bg-stone-950/80 px-6 py-4 rounded-2xl border border-stone-800 font-mono">
+              <div className="inline-grid grid-cols-2 gap-x-6 gap-y-4 bg-stone-950/80 px-6 py-4 rounded-2xl border border-stone-800 font-mono sm:grid-cols-4">
                 <div>
                   <span className="text-[10px] text-stone-400 uppercase font-sans block">To‘plangan Ball</span>
                   <span className="text-2xl font-black text-cyan-400">{graded?.result.score ?? 0} ball</span>
                 </div>
-                <div className="h-8 w-px bg-stone-800" />
                 <div>
                   <span className="text-[10px] text-stone-400 uppercase font-sans block">To‘g‘ri javoblar</span>
                   <span className="text-2xl font-black text-emerald-400">
                     {graded?.result.correctCount ?? 0}/{graded?.result.totalQuestions ?? selectedPack.questions.length}
                   </span>
                 </div>
-                <div className="h-8 w-px bg-stone-800" />
                 <div>
                   <span className="text-[10px] text-stone-400 uppercase font-sans block">Mukofot XP</span>
-                  <span className="text-2xl font-black text-amber-400">+{graded?.rewarded?.xp ?? 0} XP</span>
+                  <span className="text-2xl font-black text-amber-400">{graded?.rewarded ? `+${graded.rewarded.xp} XP` : '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-stone-400 uppercase font-sans block">Mukofot Ball</span>
+                  <span className="text-2xl font-black text-purple-400">{graded?.rewarded ? `+${graded.rewarded.points}` : '—'}</span>
                 </div>
               </div>
 
@@ -368,11 +422,14 @@ export const ThematicQuizPacksView: React.FC = () => {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleStartPack(pack)}
-                  className="px-5 py-2.5 rounded-xl bg-[#FF8A2B] hover:bg-[#00D6BA] text-stone-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                  disabled={!pack.questions.length}
+                  aria-label={pack.questions.length ? `${pack.title} paketini boshlash` : `${pack.title} hali tayyor emas`}
+                  className="px-5 py-2.5 rounded-xl bg-[#FF8A2B] hover:bg-[#00D6BA] text-stone-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none dark:disabled:bg-stone-800"
                 >
-                  <span>Boshlash</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{pack.questions.length ? 'Boshlash' : 'Tayyorlanmoqda'}</span>
+                  {pack.questions.length ? <ArrowRight className="w-3.5 h-3.5" /> : null}
                 </button>
               </div>
             </div>
