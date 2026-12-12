@@ -689,11 +689,12 @@ class ApiService {
     return res.json();
   }
 
-  async askOwnerAssistant(question: string) {
+  async askOwnerAssistant(question: string, signal?: AbortSignal) {
     const res = await fetch('/api/ai/owner-assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question })
+      body: JSON.stringify({ question }),
+      signal
     });
     return res.json();
   }

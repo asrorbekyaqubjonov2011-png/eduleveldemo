@@ -3622,7 +3622,7 @@ async function handlePost(req: NextRequest, { params }: { params: Promise<{ path
           `Kurslar: ${(db.courses || []).length}, darslar: ${(db.lessons || []).length}, mock testlar: ${(db.tests || []).length}`,
           `Bugungi AI so‘rovlar: ${aiToday}`
         ].join('\n');
-        const reply = await ownerAssistantReply({ question, summary, apiKey: key });
+        const reply = await ownerAssistantReply({ question, summary, apiKey: key, signal: req.signal });
         track('owner-assistant');
         
         return NextResponse.json({ success: true, reply });

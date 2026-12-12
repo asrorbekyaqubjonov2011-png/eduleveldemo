@@ -1832,17 +1832,21 @@ Output strictly valid JSON:
  * 8. Owner assistant.
  * Answers management questions from a compact platform summary. It can only advise: it never performs actions.
  */
-export async function ownerAssistantReply(params: { question: string; summary: string; apiKey?: string }) {
+export async function ownerAssistantReply(
+  params: { question: string; summary: string; apiKey?: string; signal?: AbortSignal },
+  execute: (options: UniversalAiCallOptions) => Promise<string> = executeUniversalAi
+) {
   const systemInstruction = `Sen Edu Level platformasi egasining AI yordamchisisan.
 Faqat quyida berilgan platforma xulosasiga tayan. Xulosada yo'q ma'lumot so'ralsa, "bu ma'lumot menda yo'q" deb ayt va qayerdan topish mumkinligini ko'rsat.
 Sen hech qanday amal bajara olmaysan: o'chirmaysan, o'zgartirmaysan, to'lovni tasdiqlamaysan. Faqat tavsiya ber va qaysi bo'limga o'tish kerakligini ayt.
 Raqamlarni o'zgartirma. Javob qisqa, aniq, o'zbek tilida, kerak bo'lsa ro'yxat bilan.`;
   try {
-    return await executeUniversalAi({ task: 'analysis',
+    return await execute({ task: 'analysis',
       apiKey: params.apiKey,
       systemInstruction,
       prompt: `Platforma xulosasi:\n${params.summary}\n\nOwner savoli: ${params.question}`,
-      temperature: 0.2
+      temperature: 0.2,
+      signal: params.signal
     });
   } catch (e: any) {
     throw new AiUnavailableError('AI yordamchi', e);

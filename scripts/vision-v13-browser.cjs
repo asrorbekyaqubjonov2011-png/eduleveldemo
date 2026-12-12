@@ -571,6 +571,37 @@ async function navigation(browser) {
     assert.equal(await ownerPage.getByText('Hisobot muvaffaqiyatli tayyorlandi', { exact: false }).count(), 0);
     await shot(ownerPage, 'v13-owner-analytics-filtered-1440');
     console.log('PASS Owner analytics filters real activity and reports AI failure without false success');
+    await filter.fill('AI');
+    await ownerPage.getByRole('button', { name: 'AI', exact: true }).click();
+    let ownerAiCalls = 0;
+    const ownerAiRoute = async route => {
+      ownerAiCalls += 1;
+      if (ownerAiCalls === 1) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: true, reply: 'Kechikkan fixture javobi' }),
+        }).catch(() => {});
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, reply: 'Qayta urinish muvaffaqiyatli' }),
+      });
+    };
+    await ownerPage.route('**/api/ai/owner-assistant', ownerAiRoute);
+    await ownerPage.getByLabel('Savol', { exact: true }).fill('AI cancellation fixture');
+    await ownerPage.getByRole('button', { name: 'Yuborish', exact: true }).click();
+    await ownerPage.getByRole('button', { name: 'AI javobini to‘xtatish', exact: true }).click();
+    await ownerPage.getByText('So‘rov to‘xtatildi.', { exact: false }).waitFor();
+    await ownerPage.getByRole('button', { name: 'Oxirgi savolni qayta yuborish', exact: true }).click();
+    await ownerPage.getByText('Qayta urinish muvaffaqiyatli', { exact: true }).waitFor();
+    assert.equal(ownerAiCalls, 2);
+    await ownerPage.unroute('**/api/ai/owner-assistant', ownerAiRoute);
+    await shot(ownerPage, 'v13-owner-ai-cancel-retry-1440');
+    console.log('PASS Owner AI cancellation releases the request and keeps retry available');
     await filter.fill('Test paketlari');
     await ownerPage.getByRole('button', { name: 'Test paketlari', exact: true }).click();
     await ownerPage.getByRole('button', { name: 'Yangi paket', exact: true }).click();

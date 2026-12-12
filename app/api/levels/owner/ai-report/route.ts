@@ -64,7 +64,7 @@ async function handlePost(req: NextRequest) {
   const summary = lines.join('\n');
 
   try {
-    const answer = await ownerAssistantReply({ question, summary });
+    const answer = await ownerAssistantReply({ question, summary, signal: req.signal });
     return NextResponse.json({ success: true, answer, summary });
   } catch (err) {
     if (err instanceof AiUnavailableError) {

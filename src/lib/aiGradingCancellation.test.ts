@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSpeakingWithAi, gradeWritingEssayWithAi, type UniversalAiCallOptions } from './universalAi';
+import { evaluateSpeakingWithAi, gradeWritingEssayWithAi, ownerAssistantReply, type UniversalAiCallOptions } from './universalAi';
 
 test('writing grader forwards caller cancellation to the provider executor', async () => {
   const controller = new AbortController();
@@ -37,4 +37,24 @@ test('speaking grader forwards caller cancellation to the provider executor', as
   }, execute);
 
   assert.equal(received, controller.signal);
+});
+
+test('owner assistant forwards browser cancellation to the provider executor', async () => {
+  const controller = new AbortController();
+  let received: AbortSignal | undefined;
+  const execute = async (options: UniversalAiCallOptions) => {
+    received = options.signal;
+    return 'Fixture owner answer';
+  };
+
+  const answer = await ownerAssistantReply({
+    question: 'Bugun nimaga e’tibor berish kerak?',
+    summary: 'O‘quvchilar soni: 3',
+    signal: controller.signal
+  }, execute);
+
+  assert.equal(answer, 'Fixture owner answer');
+  assert.equal(received, controller.signal);
+  controller.abort();
+  assert.equal(received?.aborted, true);
 });
