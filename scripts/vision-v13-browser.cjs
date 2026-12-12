@@ -674,6 +674,30 @@ async function navigation(browser) {
     const restoredSettings = await context.request.post(new URL('/api/owner/features', base).href, { data: { edubekSettings: originalEdubekSettings } });
     assert.equal(restoredSettings.status(), 200);
     console.log('PASS Owner EduBek settings reject false success and remain retryable');
+    await filter.fill('Login & parol');
+    await ownerPage.route('**/api/auth/me', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture owner profile outage' }),
+    }), { times: 1 });
+    await ownerPage.getByRole('button', { name: 'Login & parol', exact: true }).click();
+    const profileAlert = ownerPage.getByRole('alert').filter({ hasText: 'Fixture owner profile outage' });
+    await profileAlert.waitFor();
+    await profileAlert.getByRole('button', { name: 'Qayta yuklash', exact: true }).click();
+    await profileAlert.waitFor({ state: 'detached' });
+    const retryLogin = 'fixture-owner-retry';
+    const newOwnerLogin = ownerPage.getByLabel('Yangi login (ixtiyoriy)', { exact: true });
+    await newOwnerLogin.fill(retryLogin);
+    await ownerPage.getByLabel('Joriy parol (tasdiqlash uchun) *', { exact: true }).fill(process.env.OWNER_PASSWORD);
+    await ownerPage.route('**/api/auth/owner-change-password', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'Fixture security outage' }),
+    }), { times: 1 });
+    await ownerPage.getByRole('button', { name: 'Saqlash', exact: true }).click();
+    await ownerPage.getByText('Fixture security outage', { exact: true }).waitFor();
+    assert.equal(await newOwnerLogin.inputValue(), retryLogin);
+    console.log('PASS Owner security profile and rejected credentials remain retryable');
     const logOut = ownerPage.locator('aside').getByRole('button', { name: 'Chiqish', exact: true });
     await ownerPage.route('**/api/auth/logout', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false}' }), { times: 1 });
     const failedLogout = ownerPage.waitForEvent('dialog');

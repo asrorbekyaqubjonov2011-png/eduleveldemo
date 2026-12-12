@@ -108,13 +108,14 @@ export const OwnerSecurityManager: React.FC = () => {
 
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className={label}>Yangi login (ixtiyoriy)</label>
-              <input value={newLogin} onChange={(e) => setNewLogin(e.target.value)} className={field} autoComplete="username" />
+              <label className={label} htmlFor="owner-new-login">Yangi login (ixtiyoriy)</label>
+              <input id="owner-new-login" value={newLogin} onChange={(e) => setNewLogin(e.target.value)} className={field} autoComplete="username" />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>Yangi parol</label>
+                <label className={label} htmlFor="owner-new-password">Yangi parol</label>
                 <input
+                  id="owner-new-password"
                   type={show ? 'text' : 'password'}
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
@@ -124,8 +125,9 @@ export const OwnerSecurityManager: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={label}>Yangi parolni tasdiqlang</label>
+                <label className={label} htmlFor="owner-confirm-password">Yangi parolni tasdiqlang</label>
                 <input
+                  id="owner-confirm-password"
                   type={show ? 'text' : 'password'}
                   value={confirmPass}
                   onChange={(e) => setConfirmPass(e.target.value)}
@@ -140,9 +142,10 @@ export const OwnerSecurityManager: React.FC = () => {
               ))}
             </div>
             <div className="border-t border-line/70 pt-4 dark:border-white/10">
-              <label className={label}>Joriy parol (tasdiqlash uchun) *</label>
+              <label className={label} htmlFor="owner-current-password">Joriy parol (tasdiqlash uchun) *</label>
               <div className="relative">
                 <input
+                  id="owner-current-password"
                   type={show ? 'text' : 'password'}
                   value={currentPass}
                   onChange={(e) => setCurrentPass(e.target.value)}
