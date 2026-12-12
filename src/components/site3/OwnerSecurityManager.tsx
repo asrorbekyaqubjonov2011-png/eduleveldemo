@@ -109,7 +109,7 @@ export const OwnerSecurityManager: React.FC = () => {
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className={label} htmlFor="owner-new-login">Yangi login (ixtiyoriy)</label>
-              <input id="owner-new-login" value={newLogin} onChange={(e) => setNewLogin(e.target.value)} className={field} autoComplete="username" />
+              <input id="owner-new-login" value={newLogin} onChange={(e) => setNewLogin(e.target.value)} disabled={profileBusy} className={field} autoComplete="username" />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>

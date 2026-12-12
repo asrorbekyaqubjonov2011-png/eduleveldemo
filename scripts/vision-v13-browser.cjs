@@ -685,6 +685,7 @@ async function navigation(browser) {
     await profileAlert.waitFor();
     await profileAlert.getByRole('button', { name: 'Qayta yuklash', exact: true }).click();
     await profileAlert.waitFor({ state: 'detached' });
+    await ownerPage.getByText(process.env.OWNER_USERNAME, { exact: true }).waitFor();
     const retryLogin = 'fixture-owner-retry';
     const newOwnerLogin = ownerPage.getByLabel('Yangi login (ixtiyoriy)', { exact: true });
     await newOwnerLogin.fill(retryLogin);
