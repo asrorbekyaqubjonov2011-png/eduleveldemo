@@ -1,5 +1,6 @@
 # V13 o‘zgarishlari
 
+- Owner AI chatiga aniq Stop/Retry boshqaruvi qo‘shildi. `AbortSignal` browser fetchidan ikkala Owner report route’i va universal provider executorigacha uzatiladi; dialog/tab yopilishi ham in-flight ishni bekor qiladi. Cancellation unit kontrakt va Chromium cancel→retry ssenariysi bilan qoplandi.
 - Mashqlar player’i ko‘nikma ikonasi, Liquid Glass bento header, jonli 0–100 progress, responsive autosave status va yengil motionli savol kartalari bilan yangilandi; reduced-motion saqlanadi.
 - Writing/Speaking bekor qilish signali brauzer fetchidan Next request va universal AI provider executorigacha uzatiladi, shuning uchun yopilgan so‘rov serverda kvota sarflashda davom etmaydi. Signal propagation unit kontrakt bilan qoplandi.
 - Owner IndexNow status xatosida panel yo‘qolmaydi: alert va retry ko‘rinadi. Status/action faqat `ok/success` tasdig‘ida yashil bo‘ladi; SEO save, AI draft va delete network xatosida formani/ro‘yxatni saqlaydi.

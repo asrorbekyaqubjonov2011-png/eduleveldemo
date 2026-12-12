@@ -8,7 +8,7 @@
 | 04 | Mobil va desktop | IMPLEMENTED | Chromium, WebKit, Firefox va Linux Microsoft Edge public holatlari; yangi o‘quv shabloni 390/1440 px light/dark’da overflow’siz | Haqiqiy Android va qolgan interaktiv holatlar |
 | 05 | EduBek avatar | LOCAL_VERIFIED | SVG visor, tana va EduLevel identifikatsiyasi. Voice PNG | — |
 | 06 | EduBek mimika/lip-sync | IMPLEMENTED | Bosh, blink, playback va browser word-boundary | Haqiqiy mikrofon va fonema bo‘yicha sinov |
-| 07 | AI real streaming | IMPLEMENTED | Stream unit testlari, brauzer bekor qilish va Writing/Speaking request→provider `AbortSignal` kontrakti | Jonli tasdiqlangan bepul provayderda matn oqimi |
+| 07 | AI real streaming | IMPLEMENTED | Stream unit testlari; Writing/Speaking va Owner AI browser request→provider `AbortSignal`; Owner Stop/Retry Chromium kontrakti | Jonli tasdiqlangan bepul provayderda matn oqimi |
 | 08 | AI bo‘sh/error javob | IMPLEMENTED | Empty/reasoning-only unit va no-key 503 regression | Jonli limit xatti-harakati va barcha retry holatlari |
 | 09 | AI tezligi | BLOCKED | Gemini model katalogiga qisqa cold discovery budjeti | Tasdiqlangan bepul hisoblar va jonli TTFT p50/p95 |
 | 10 | 8 AI provider benchmark | BLOCKED | Sakkiz adapter sintetik kontrakt sinovidan o‘tdi | Hisob va model bo‘yicha bepul limit dalili |
@@ -23,7 +23,7 @@
 | 19 | Video darslar | INVENTORIED | 15 lesson API tekshiruvi; native progress pause/timeupdate bilan birga unmountda ham saqlanadi, YouTube API timeout retryable | Haqiqiy YouTube/Bunny video, subtitle va resume playback |
 | 20 | VIP tizimi | IMPLEMENTED | Parallel VIP xaridi, Edu Coin mukofoti, depozit qarori, stale update; Owner tarif narxi/ID validatsiyasi, mobil create/reject sinovi | Barcha tarif va moliya amallari bo‘yicha yakuniy qamrov |
 | 21 | Profil tizimi | IMPLEMENTED | HTTPS profil, server session, guest-only cache, bloklangan browser storage va refresh paytida oxirgi o‘quvchi holatini olish; boshqa o‘quvchi proyeksiyasi reyting maydonlari bilan cheklangan | Google OAuth, Telegram account link va barcha profil amallari |
-| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi/Site Builder; stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija va EduBek sozlamalari server reject holatini saqlaydi; Global analitika vaqt/track filtrlari real yozuvlarni qayta hisoblaydi | Qolgan boshqaruv amallari va real integratsiyalar |
+| 22 | Owner Panel | IMPLEMENTED | Owner qidiruvi/logout/session; ustoz rasmi/Site Builder; stale-balance, kutubxona/VIP/Edu Coin validatsiyasi; kurs/test/natija va EduBek sozlamalari server reject holatini saqlaydi; Global analitika real yozuvlarni qayta hisoblaydi; Owner AI Stop/Retry CI’da o‘tgan | Qolgan boshqaruv amallari va real integratsiyalar |
 | 23 | Telegram bot | BLOCKED | 33 Telegram fake API tekshiruvi: webhook secret/idempotency, atomik account link, owner identity, direct/broadcast failure truthfulness, preference persistence, sayt bilan parallel depozit tasdiqlash va privacy delete | BotFather, haqiqiy opt-in chat va webhook |
 | 24 | Telegram Mini App | IMPLEMENTED | Mini App HMAC route va oltita browser shortcut | Haqiqiy Telegram ilovasi hamda link oqimi |
 | 25 | Supabase | IMPLEMENTED | 7 migration: barcha app jadvallarida RLS va server-only Data API grant lockdown; production read-only agregat | Yangi migration CI va production backup/restore gate |
@@ -33,10 +33,10 @@
 | 29 | Load test | LOCAL_VERIFIED | Ketma-ket 2×2800 so‘rov, 0 HTTP 503, recovery 200; 24 parallel p95 222/241 ms, RSS 453864/408320 KiB | Uzoq soak, Render profil va production sig‘imi |
 | 30 | SEO | IMPLEMENTED | Canonical, sitemap, robots, preview cheklovi; Owner IndexNow 503/retry va SEO mutation recovery Chromium’da o‘tdi | Search Console va production indeks dalili |
 | 31 | Har bir tugma/funksiya | INVENTORIED | 100 public route va 40 role/tab ssenariysi | Har bir tugma, role va mutatsiya |
-| 32 | Regression tests | LOCAL_VERIFIED | Baseline regressiya suite va yangi fixture testlari | Release oldidan to‘liq qamrov va CI |
-| 33 | Production build | CI_VERIFIED | TypeScript, ESLint, unit va Next.js build | Production release SHA uchun qayta tekshiruv |
+| 32 | Regression tests | CI_VERIFIED | `70856af`: 248/248 unit va barcha disposable-DB/browser/bot suite’lari yashil | Production release SHA uchun yakuniy smoke |
+| 33 | Production build | CI_VERIFIED | `70856af`: TypeScript, ESLint 0/0, unit va 110 sahifali Next.js build | Production release SHA uchun qayta tekshiruv |
 | 34 | Screenshotlar | IMPLEMENTED | Public va protected desktop/tablet/mobile PNG | Qolgan modallar, to‘liq bir xil before/after va real qurilmalar |
-| 35 | GitHub source-code handoff | CI_VERIFIED | `fc4ff62` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
+| 35 | GitHub source-code handoff | CI_VERIFIED | `70856af` ikki CI tekshiruvi, lockfile, konfiguratsiya, migratsiya va assetlar; barcha kod PR #1 da | Production release SHA faqat tashqi gate ochilgach belgilanadi |
 | 36 | Render production deploy | BLOCKED | www CNAME va production sitemap fingerprint edu-level.onrender.com bilan mos | Render production service ID, branch, deploy SHA, backup va ruxsat |
 
 Jadvaldagi status tegishli dalil darajasini bildiradi. Hozirgi checkout va CI dalillari yakuniy release SHA uchun qayta tekshiriladi. Production tasdiqlangan bandlar 0/36.

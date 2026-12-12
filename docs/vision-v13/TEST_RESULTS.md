@@ -1,5 +1,11 @@
 # Test natijalari
 
+## 2026-12-12 Owner AI cancellation va retry
+
+- `70856af07f95a9da0837d4106bed95c3592126db` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/48936231305) va [disposable-DB Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/48936231276) yashil.
+- Verification frozen install, TypeScript, ESLint 0 xato/0 ogohlantirish, 57 faylda 248/248 unit/regression test va 110 sahifali production buildni tasdiqladi.
+- Integration barcha migrationlarni izolyatsiyalangan PostgreSQL’ga qo‘lladi va browser/auth/burst, EduBek, Placement, voice/Mini App, ta’lim, Telegram hamda Owner suite’larini o‘tkazdi. Yangi Chromium ssenariysi Owner AI so‘rovini Stop bilan bekor qilish va aynan oxirgi savolni Retry orqali muvaffaqiyatli qaytarishni tekshirdi.
+
 ## 2026-12-06 AI cancellation, premium Mashqlar va Owner SEO recovery
 
 - `fc4ff62be3792060213e39b78b09fa921accc2bd` uchun [Verification](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47604172223) va [disposable-DB Integration](https://github.com/asrorbekyaqubjonov2011-png/eduleveldemo/actions/runs/47604172193) yashil.
