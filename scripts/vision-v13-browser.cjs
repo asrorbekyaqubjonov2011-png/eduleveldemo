@@ -483,9 +483,9 @@ async function navigation(browser) {
     await ownerPage.getByRole('button', { name: 'Telegram bot', exact: true }).click();
     const telegramStatusAlert = ownerPage.getByRole('alert').filter({ hasText: 'Telegram status fixture vaqtincha band.' });
     await telegramStatusAlert.waitFor();
-    await telegramStatusAlert.getByRole('button', { name: 'Qayta tekshirish', exact: true }).click();
-    await ownerPage.waitForFunction(() => document.querySelector('[aria-label="Telegram bot ko‘rsatkichlari"]')?.getAttribute('aria-busy') === 'false');
+    await telegramStatusAlert.getByRole('button', { name: 'Qayta urinish', exact: true }).click();
     await telegramStatusAlert.waitFor({ state: 'detached' });
+    await ownerPage.getByText('Webhook manzili:', { exact: false }).waitFor();
     await shot(ownerPage, 'v13-owner-telegram-recovered-1440');
     console.log('PASS Owner Telegram status failure is visible and retryable');
     await filter.fill('Levelni aniqlash');

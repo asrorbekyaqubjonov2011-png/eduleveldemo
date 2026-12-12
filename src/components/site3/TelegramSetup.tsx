@@ -23,7 +23,7 @@ type Status = {
  * Owner's checklist for the Telegram deposit bot. Each item is ready (✓) or still to do; no secret value is shown.
  * Steps the server cannot see (creating the bot in @BotFather) are listed as instructions.
  */
-export const TelegramSetup: React.FC = () => {
+export const TelegramSetup: React.FC<{ onStatusChange?: (status: Status | null) => void }> = ({ onStatusChange }) => {
   const [st, setSt] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState('');
   const [busy, setBusy] = useState<'set' | 'info' | 'broadcast' | 'channel' | null>(null);
@@ -45,20 +45,36 @@ export const TelegramSetup: React.FC = () => {
   const load = async () => {
     setStatusError('');
     const r = await api.telegramStatus().catch(() => null);
-    if (r?.success) setSt(r);
-    else setStatusError(r?.message || 'Bot holatini serverdan olib bo‘lmadi.');
+    if (r?.success) {
+      setSt(r);
+      onStatusChange?.(r);
+    } else {
+      setSt(null);
+      onStatusChange?.(null);
+      setStatusError(r?.message || 'Bot holatini serverdan olib bo‘lmadi.');
+    }
   };
   useEffect(() => {
     let active = true;
     api.telegramStatus().then((result) => {
       if (!active) return;
-      if (result?.success) setSt(result);
-      else setStatusError(result?.message || 'Bot holatini serverdan olib bo‘lmadi.');
+      if (result?.success) {
+        setSt(result);
+        onStatusChange?.(result);
+      } else {
+        setSt(null);
+        onStatusChange?.(null);
+        setStatusError(result?.message || 'Bot holatini serverdan olib bo‘lmadi.');
+      }
     }).catch(() => {
-      if (active) setStatusError('Bot holatini serverdan olib bo‘lmadi.');
+      if (active) {
+        setSt(null);
+        onStatusChange?.(null);
+        setStatusError('Bot holatini serverdan olib bo‘lmadi.');
+      }
     });
     return () => { active = false; };
-  }, []);
+  }, [onStatusChange]);
 
   const run = async (action: 'set' | 'info') => {
     setBusy(action);

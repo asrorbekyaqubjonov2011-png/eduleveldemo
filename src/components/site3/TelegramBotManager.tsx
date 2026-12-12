@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import { TelegramSetup } from './TelegramSetup';
@@ -19,8 +19,6 @@ export const TelegramBotManager: React.FC = () => {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const [statusBusy, setStatusBusy] = useState(false);
-  const [statusError, setStatusError] = useState('');
 
   const students = useMemo(
     () =>
@@ -51,30 +49,6 @@ export const TelegramBotManager: React.FC = () => {
     }
   };
 
-  const loadStatus = useCallback(async () => {
-    setStatusBusy(true);
-    setStatusError('');
-    try {
-      const result = await api.telegramStatus();
-      if (!result?.success) {
-        setStatus(null);
-        setStatusError(result?.message || 'Telegram bot holatini olib bo‘lmadi.');
-        return;
-      }
-      setStatus(result);
-    } catch {
-      setStatus(null);
-      setStatusError('Telegram bot holatini olib bo‘lmadi. Tarmoqni tekshirib, qayta urining.');
-    } finally {
-      setStatusBusy(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void loadStatus(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadStatus]);
-
   const linked = db.users.filter((u) => u.role !== 'owner' && (u.telegramUsername || '').trim()).length;
   const tickets = (db.supportTickets || []).filter((t) => t.status === 'new').length;
   const reviews = (db.reviews || []).filter((r) => r.status === 'pending').length;
@@ -97,16 +71,8 @@ export const TelegramBotManager: React.FC = () => {
       </header>
 
       {actionError ? <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">{actionError}</p> : null}
-      {statusError ? (
-        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-[13px] font-semibold text-amber-800 sm:flex-row sm:items-center sm:justify-between dark:text-amber-200">
-          <span>{statusError}</span>
-          <button type="button" onClick={() => void loadStatus()} disabled={statusBusy} className="min-h-10 shrink-0 rounded-full border border-current/20 px-4 transition-colors hover:bg-white/30 disabled:opacity-50">
-            {statusBusy ? 'Tekshirilmoqda…' : 'Qayta tekshirish'}
-          </button>
-        </div>
-      ) : null}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="Telegram bot ko‘rsatkichlari" aria-busy={statusBusy}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="Telegram bot ko‘rsatkichlari">
         {cards.map(([label, value]) => (
           <div key={label} className="liquid-glass rounded-2xl p-4">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted dark:text-stone-400">{label}</div>
@@ -117,7 +83,7 @@ export const TelegramBotManager: React.FC = () => {
 
       <section className="liquid-glass rounded-[24px] p-5">
         <h2 className="mb-3 font-display text-[18px] font-extrabold text-ink dark:text-white">Holat, xabarlar va kanal</h2>
-        <TelegramSetup />
+        <TelegramSetup onStatusChange={setStatus} />
       </section>
 
       <section className="liquid-glass rounded-[24px] p-5">
