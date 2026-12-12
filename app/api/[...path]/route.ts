@@ -308,8 +308,17 @@ const normalizeAnswer = (value: string) => value.trim().toLowerCase().replace(/\
 function cleanLibraryUrl(value: unknown): string | null {
   const url = typeof value === 'string' ? value.trim() : '';
   if (!url) return '';
-  if (url.length > 600) return null;
-  return /^https:\/\//i.test(url) || /^\/(?!\/)/.test(url) ? url : null;
+  if (url.length > 600 || /[\u0000-\u001f\u007f]/.test(url)) return null;
+  // A relative asset must stay on this origin. Backslashes are rejected because
+  // browsers can normalise `/\host` into a protocol-relative external URL.
+  if (/^\/(?![\\/])/.test(url)) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return url;
+  } catch {
+    return null;
+  }
 }
 
 function validateLessonPayload(body: any, db: AppDatabase, current?: Lesson): { value: Partial<Lesson> } | { error: string } {
